@@ -1,21 +1,74 @@
 import { StreamLanguage, syntaxHighlighting, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 
-const keywords = /^(startuml|enduml|class|abstract|interface|enum|package|note|actor|participant|database|queue|entity|control|boundary|activate|deactivate|skinparam|title|caption|legend|header|footer|ref|over|of|right|left|up|down|as|extends|implements|return|autonumber|group|alt|opt|loop|par|critical|break|detach|label|goto|start|stop|if|then|else|elseif|endif|repeat|while)\b/i;
+const KEYWORDS = new Set([
+  'startuml','enduml','startsalt','endsalt','startmindmap','endmindmap',
+  'startgantt','endgantt','startjson','endjson','startyaml','endyaml',
+  'startwbs','endwbs','startregex','endregex',
+  'class','interface','enum','abstract','package','namespace','note',
+  'as','is','extends','implements','component','artifact','actor','boundary',
+  'control','entity','database','collections','queue','node','cloud','frame',
+  'folder','file','rectangle','storage','agent','card','hexagon','label',
+  'participant','activate','deactivate','destroy','create','box','end',
+  'loop','alt','else','opt','break','critical','group','ref','return',
+  'title','header','footer','legend','newpage','autonumber','hide','show',
+  'left','right','top','bottom','over','of','on','link','then','if','endif',
+  'repeat','while','endwhile','fork','again','kill','detach','start','stop',
+  'state','transition','concurrency','skinparam','scale',
+]);
+
+const DIRECTIVES = new Set([
+  'theme','include','include_many','includesub','pragma','define','undef',
+  'ifdef','ifndef','endif','else','import','startsub','endsub',
+]);
+
+const PARTICIPANT_TYPES = new Set([
+  'actor','boundary','control','entity','database','collections','queue','participant',
+]);
 
 export const plantumlLanguage = StreamLanguage.define({
   token(stream) {
+    // Single-line comments
     if (stream.sol() && stream.match(/\s*'.*/)) return 'comment';
     if (stream.match(/'.*/)) return 'comment';
-    if (stream.match(/@(?:startuml|enduml|startsalt|endsalt|startmindmap|endmindmap)\b/i)) return 'keyword';
-    if (stream.match(/![a-zA-Z_][\w-]*/)) return 'atom';
+
+    // Directives
+    if (stream.match(/![a-zA-Z_][\w-]*/i)) {
+      const matched = stream.current().slice(1).toLowerCase();
+      return DIRECTIVES.has(matched) ? 'meta' : 'meta';
+    }
+
+    // @ directives
+    if (stream.match(/@(?:startuml|enduml|startsalt|endsalt|startmindmap|endmindmap|startgantt|endgantt|startjson|endjson|startyaml|endyaml|startwbs|endwbs|startregex|endregex)\b/i)) {
+      return 'keyword';
+    }
+
+    // Strings in double quotes
     if (stream.match(/"(?:[^"\\]|\\.)*"/)) return 'string';
-    if (stream.match(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[a-zA-Z][\w-]*)\b/)) return 'number';
-    if (stream.match(/<<[^>]+>>/)) return 'attribute';
-    if (stream.match(/[-.xo*+#|<>=\[\]:]+(?:left|right|up|down)?[-.xo*+#|<>=\[\]:]*/i)) return 'operator';
-    if (stream.match(keywords)) return 'keyword';
+
+    // Stereotypes
+    if (stream.match(/<<[^>]+>>/)) return 'typeName';
+
+    // Hex colors
+    if (stream.match(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[a-zA-Z][\w-]*)\b/)) return 'string';
+
+    // Numbers
+    if (stream.match(/\d+(?:\.\d+)?/)) return 'number';
+
+    // Arrows
+    if (stream.match(/[-xo*+#|<>=\[\]:]+/i)) return 'operator';
+
+    // Keywords and identifiers
+    if (stream.match(/[a-z_][\w-]*/i)) {
+      const matched = stream.current().toLowerCase();
+      if (KEYWORDS.has(matched)) return 'keyword';
+      if (PARTICIPANT_TYPES.has(matched)) return 'typeName';
+      return 'variableName';
+    }
+
+    // Type names (uppercase)
     if (stream.match(/[A-Z][\w-]*/)) return 'typeName';
-    if (stream.match(/[a-z_][\w-]*/i)) return 'variableName';
+
     stream.next();
     return null;
   },
@@ -23,12 +76,11 @@ export const plantumlLanguage = StreamLanguage.define({
 
 export const plantumlHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: t.keyword, color: 'var(--cm-keyword)', fontWeight: '600' },
-  { tag: t.atom, color: 'var(--cm-directive)', fontWeight: '600' },
+  { tag: t.meta, color: 'var(--cm-directive)', fontWeight: '600' },
   { tag: t.string, color: 'var(--cm-string)' },
   { tag: t.comment, color: 'var(--cm-comment)', fontStyle: 'italic' },
   { tag: t.number, color: 'var(--cm-number)' },
   { tag: t.operator, color: 'var(--cm-operator)' },
-  { tag: t.attributeName, color: 'var(--cm-attribute)' },
   { tag: t.typeName, color: 'var(--cm-type)' },
   { tag: t.variableName, color: 'var(--cm-variable)' },
 ]));
