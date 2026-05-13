@@ -48,6 +48,11 @@ def create_folder(payload: CreateFolderRequest) -> FileResponse:
     return FileResponse(path=folder_path)
 
 
+
+@app.delete('/api/folders', response_model=FileResponse)
+def delete_folder_endpoint(path: str) -> FileResponse:
+    deleted_path = workspace.delete_folder(path)
+    return FileResponse(path=deleted_path)
 @app.post('/api/files/duplicate', response_model=FileResponse, status_code=201)
 def duplicate_file(payload: DuplicateFileRequest) -> FileResponse:
     duplicated_path = workspace.duplicate_file(payload.source_path, payload.target_path)

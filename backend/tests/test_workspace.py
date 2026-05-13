@@ -186,3 +186,30 @@ def test_migration_is_idempotent(tmp_path, monkeypatch):
     root2 = ws.diagrams_root()
 
     assert root1 == root2 == s.diagrams_dir
+
+
+def test_delete_folder_removes_folder_and_contents(tmp_path, monkeypatch):
+    from app import workspace as ws
+    from app.config import Settings
+    s = Settings(data_dir=tmp_path, _env_file=None)
+    monkeypatch.setattr('app.workspace.settings', s)
+    root = ws.diagrams_root()
+    folder = root / 'myfolder'
+    folder.mkdir()
+    (folder / 'file.puml').write_text('@startuml\n@enduml')
+    result = ws.delete_folder('myfolder')
+    assert result == 'myfolder'
+    assert not folder.exists()
+
+
+def test_delete_folder_raises_404_if_missing(tmp_path, monkeypatch):
+    from app import workspace as ws
+    from app.config import Settings
+    from fastapi import HTTPException
+    import pytest
+    s = Settings(data_dir=tmp_path, _env_file=None)
+    monkeypatch.setattr('app.workspace.settings', s)
+    ws.diagrams_root()
+    with pytest.raises(HTTPException) as exc:
+        ws.delete_folder('nonexistent')
+    assert exc.value.status_code == 404

@@ -182,6 +182,16 @@ def create_folder(raw_path: str) -> str:
     return path.relative_to(root).as_posix()
 
 
+
+def delete_folder(raw_path: str) -> str:
+    import shutil
+    root = diagrams_root()
+    path = resolve_workspace_file(root, raw_path, require_allowed_extension=False)
+    if not path.exists() or not path.is_dir():
+        raise HTTPException(status_code=404, detail='Folder not found')
+    rel = path.relative_to(root).as_posix()
+    shutil.rmtree(path)
+    return rel
 def duplicate_file(source_raw_path: str, target_raw_path: str) -> str:
     root = diagrams_root()
     source = resolve_workspace_file(root, source_raw_path)
