@@ -24,3 +24,4 @@ export interface DialogProps {
   onConfirm: (value?: string) => void;
   onCancel: () => void;
 }
+export type PaneMode = 'split' | 'editor' | 'preview';
