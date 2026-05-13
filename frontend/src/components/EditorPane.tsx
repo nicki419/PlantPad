@@ -49,7 +49,7 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
         view.dispatch({ changes: { from, insert: text } });
         view.focus();
       },
-    }));
+    }), []);
 
     const saveKeymap = useMemo(() => keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { onSaveRef.current(); return true; } }]), []);
 

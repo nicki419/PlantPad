@@ -70,7 +70,7 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        style={{ cursor: panning.current ? 'grabbing' : 'grab', overflow: 'auto' }}
+        style={{ overflow: 'auto' }}
       >
         {hasSvg ? (
           <div

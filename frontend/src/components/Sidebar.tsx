@@ -49,7 +49,11 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
         <div
           className="tree-row folder"
           onDragOver={e => { e.preventDefault(); dragOver.current = true; e.currentTarget.classList.add('drag-over'); }}
-          onDragLeave={e => { dragOver.current = false; e.currentTarget.classList.remove('drag-over'); }}
+          onDragLeave={e => {
+            if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+            dragOver.current = false;
+            e.currentTarget.classList.remove('drag-over');
+          }}
           onDrop={e => {
             e.preventDefault();
             e.currentTarget.classList.remove('drag-over');
