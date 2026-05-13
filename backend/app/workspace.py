@@ -11,19 +11,49 @@ from .security import ALLOWED_EXTENSIONS, resolve_workspace_file
 
 VERSION_ID_PATTERN = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d{2})?$')
 
+# Module-level sentinel to prevent migration from running multiple times per process
+_migration_done: bool = False
+
 
 def _migrate_legacy_data() -> None:
     """Move /data/diagrams -> /data/users/1/diagrams on first run after upgrade."""
+    global _migration_done
+    if _migration_done:
+        return
+
     legacy = settings.data_dir / 'diagrams'
     new_root = settings.diagrams_dir
     if legacy.exists() and not new_root.exists():
         new_root.parent.mkdir(parents=True, exist_ok=True)
-        legacy.rename(new_root)
+        try:
+            legacy.rename(new_root)
+        except FileNotFoundError:
+            pass  # another worker already moved it
+        except OSError as exc:
+            import errno as errno_mod
+            if exc.errno != errno_mod.EXDEV:
+                raise
+            import shutil
+            shutil.copytree(legacy, new_root)
+            shutil.rmtree(legacy)
+
     legacy_versions = settings.data_dir / '.versions'
     new_versions = settings.versions_dir
     if legacy_versions.exists() and not new_versions.exists():
         new_versions.parent.mkdir(parents=True, exist_ok=True)
-        legacy_versions.rename(new_versions)
+        try:
+            legacy_versions.rename(new_versions)
+        except FileNotFoundError:
+            pass  # another worker already moved it
+        except OSError as exc:
+            import errno as errno_mod
+            if exc.errno != errno_mod.EXDEV:
+                raise
+            import shutil
+            shutil.copytree(legacy_versions, new_versions)
+            shutil.rmtree(legacy_versions)
+
+    _migration_done = True
 
 
 def diagrams_root() -> Path:

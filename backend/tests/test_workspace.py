@@ -143,3 +143,46 @@ def test_versions_root_is_user_scoped(tmp_path, monkeypatch):
     from app.config import Settings
     s = Settings(data_dir=tmp_path, _env_file=None)
     assert 'users/1/.versions' in str(s.versions_dir)
+
+
+def test_migration_moves_legacy_diagrams(tmp_path, monkeypatch):
+    """Migration moves /data/diagrams to /data/users/1/diagrams on first run."""
+    from app.config import Settings
+    import app.workspace as ws
+
+    # Reset the migration sentinel so this test runs fresh
+    ws._migration_done = False
+
+    s = Settings(data_dir=tmp_path, _env_file=None)
+    monkeypatch.setattr('app.workspace.settings', s)
+    monkeypatch.setattr('app.config.settings', s)
+
+    # Create legacy layout
+    legacy_dir = tmp_path / 'diagrams'
+    legacy_dir.mkdir()
+    (legacy_dir / 'test.puml').write_text('@startuml\n@enduml')
+
+    # Call diagrams_root() — should trigger migration
+    root = ws.diagrams_root()
+
+    assert root == s.diagrams_dir
+    assert (s.diagrams_dir / 'test.puml').exists()
+    assert not legacy_dir.exists()
+
+
+def test_migration_is_idempotent(tmp_path, monkeypatch):
+    """Calling diagrams_root() twice with new layout does not raise."""
+    from app.config import Settings
+    import app.workspace as ws
+
+    ws._migration_done = False
+
+    s = Settings(data_dir=tmp_path, _env_file=None)
+    monkeypatch.setattr('app.workspace.settings', s)
+    monkeypatch.setattr('app.config.settings', s)
+
+    # New layout already in place — no legacy paths
+    root1 = ws.diagrams_root()
+    root2 = ws.diagrams_root()
+
+    assert root1 == root2 == s.diagrams_dir
