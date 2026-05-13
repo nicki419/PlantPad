@@ -41,17 +41,14 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
   onDuplicate: (n: FileNode) => void; onDelete: (n: FileNode) => void;
   onDeleteFolder: (n: FileNode) => void; onMoveFile: (src: string, targetFolder: string) => void;
 }) {
-  const dragOver = useRef(false);
-
   if (node.type === 'folder') {
     return (
       <div className="tree-group">
         <div
           className="tree-row folder"
-          onDragOver={e => { e.preventDefault(); dragOver.current = true; e.currentTarget.classList.add('drag-over'); }}
+          onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }}
           onDragLeave={e => {
             if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-            dragOver.current = false;
             e.currentTarget.classList.remove('drag-over');
           }}
           onDrop={e => {
@@ -63,8 +60,8 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
         >
           <span className="tree-label"><Icon name="folder" size={13} /> {node.name}</span>
           <span className="tree-actions">
-            <button className="tree-action" onClick={() => onRename(node)}>rename</button>
-            <button className="tree-action danger" onClick={() => onDeleteFolder(node)}>delete</button>
+            <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
+            <button className="tree-action danger" title="Delete" onClick={() => onDeleteFolder(node)}><Icon name="x" size={11} /></button>
           </span>
         </div>
         {node.open !== false && (
@@ -90,16 +87,27 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
         <Icon name="fileText" size={13} /> {node.name}
       </button>
       <span className="tree-actions">
-        <button className="tree-action" onClick={() => onRename(node)}>rename</button>
-        <button className="tree-action" onClick={() => onDuplicate(node)}>dup</button>
-        <button className="tree-action danger" onClick={() => onDelete(node)}>del</button>
+        <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
+        <button className="tree-action" title="Duplicate" onClick={() => onDuplicate(node)}><Icon name="copy" size={11} /></button>
+        <button className="tree-action danger" title="Delete" onClick={() => onDelete(node)}><Icon name="x" size={11} /></button>
       </span>
     </div>
   );
 }
 
 export function Sidebar({ tree, activePath, searchQuery, onSearchQueryChange, onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: SidebarProps) {
+  const treeRef = useRef<HTMLDivElement>(null);
   const visibleTree = filterTree(tree, searchQuery);
+
+  function handleDragOver(e: React.DragEvent) {
+    const el = treeRef.current;
+    if (!el) return;
+    const { top, bottom } = el.getBoundingClientRect();
+    const edge = 40;
+    if (e.clientY < top + edge) el.scrollTop -= 8;
+    else if (e.clientY > bottom - edge) el.scrollTop += 8;
+  }
+
   return (
     <aside className="sidebar">
       <div className="side-title">PROJECT · DIAGRAMS</div>
@@ -111,7 +119,7 @@ export function Sidebar({ tree, activePath, searchQuery, onSearchQueryChange, on
         <Icon name="search" size={12} />
         <input placeholder="Find in project…" value={searchQuery} onChange={e => onSearchQueryChange(e.target.value)} />
       </label>
-      <div className="tree">
+      <div className="tree" ref={treeRef} onDragOver={handleDragOver}>
         {visibleTree.length > 0
           ? visibleTree.map(node => (
             <TreeNode key={node.path} node={node} activePath={activePath}

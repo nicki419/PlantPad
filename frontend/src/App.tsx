@@ -10,6 +10,7 @@ import { StyleAssistant } from './components/StyleAssistant';
 import { TemplateGallery } from './components/TemplateGallery';
 import { SettingsModal } from './components/SettingsModal';
 import { Dialog } from './components/Dialog';
+import { CommandPalette } from './components/CommandPalette';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
@@ -83,6 +84,14 @@ export function App() {
   // Dialog (replaces window.prompt / window.confirm)
   const [dialog, setDialog] = useState<DialogProps | null>(null);
 
+  // Dark mode
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try { return localStorage.getItem('plantpad_dark') === 'true'; } catch { return false; }
+  });
+
+  // Command palette
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
 
   // --- Dialog helpers ---
@@ -122,6 +131,23 @@ export function App() {
     refreshTree()
       .then(() => setStatusMessage('workspace connected'))
       .catch(() => setStatusMessage('backend offline'));
+  }, []);
+
+  // --- Dark mode ---
+  useEffect(() => {
+    document.body.classList.toggle('dark', darkMode);
+    try { localStorage.setItem('plantpad_dark', String(darkMode)); } catch {}
+  }, [darkMode]);
+
+  // --- Keyboard shortcuts ---
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key === 'k') { e.preventDefault(); setShowCommandPalette(p => !p); }
+      if (e.key === 'b') { e.preventDefault(); setSidebarVisible(v => !v); }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   // --- Tab management ---
@@ -389,6 +415,19 @@ export function App() {
     : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
     : { gridTemplateColumns: `${splitPercent}fr 6px ${100 - splitPercent}fr` };
 
+  const commands = [
+    { id: 'new-file', label: 'New File', kbd: '⌘N', onRun: handleNewFile },
+    { id: 'new-folder', label: 'New Folder', onRun: handleNewFolder },
+    { id: 'save', label: 'Save', kbd: '⌘S', onRun: handleSave },
+    { id: 'export', label: 'Export…', kbd: '⌘E', onRun: () => setShowExport(true) },
+    { id: 'templates', label: 'Browse Templates', onRun: () => setShowTemplates(true) },
+    { id: 'style', label: 'Style Assistant', onRun: () => setShowStyle(true) },
+    { id: 'settings', label: 'Settings', onRun: () => setShowSettings(true) },
+    { id: 'sidebar', label: 'Toggle Sidebar', kbd: '⌘B', onRun: () => setSidebarVisible(v => !v) },
+    { id: 'dark', label: `${darkMode ? 'Disable' : 'Enable'} Dark Mode`, onRun: () => setDarkMode(d => !d) },
+    { id: 'render', label: `Switch to ${renderMode === 'live' ? 'Manual' : 'Live'} Render`, onRun: () => handleRenderModeChange(renderMode === 'live' ? 'manual' : 'live') },
+  ];
+
   return (
     <div className="app">
       <Header
@@ -400,6 +439,13 @@ export function App() {
         onOpenSettings={() => setShowSettings(true)}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
+        onNewFile={handleNewFile}
+        onNewFolder={handleNewFolder}
+        onSave={handleSave}
+        hasActiveFile={!!activeTab}
+        darkMode={darkMode}
+        onToggleDark={() => setDarkMode(d => !d)}
+        onQuickAction={() => setShowCommandPalette(true)}
       />
       <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}`}>
         <Sidebar
@@ -458,6 +504,9 @@ export function App() {
       {showTemplates && <TemplateGallery onClose={() => setShowTemplates(false)} onCreate={handleCreateTemplate} />}
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
       {dialog && <Dialog {...dialog} />}
+      {showCommandPalette && (
+        <CommandPalette commands={commands} onClose={() => setShowCommandPalette(false)} />
+      )}
     </div>
   );
 }
