@@ -110,3 +110,30 @@ button { cursor: pointer; }
 .dialog-input:focus { outline: none; border-color: var(--accent); }
 .btn.danger { background: #b42318; border-color: #b42318; color: #fff; }
 .btn.danger:hover { background: #991b18; }
+
+/* Tab close button */
+.tab-close { border: 0; background: transparent; color: var(--text-3); padding: 0 2px; margin-left: 4px; border-radius: 3px; line-height: 1; cursor: pointer; font-size: 14px; }
+.tab-close:hover { background: rgba(194,65,12,.15); color: var(--accent); }
+.tab-empty { font-size: 12px; color: var(--text-3); padding: 10px 12px; }
+
+/* Sidebar hidden */
+.workspace.sidebar-hidden { grid-template-columns: 0px 1fr; }
+.workspace.sidebar-hidden .sidebar { width: 0; overflow: hidden; padding: 0; border: 0; }
+
+/* Drag-and-drop */
+.tree-row.folder.drag-over { background: rgba(194,65,12,.15); outline: 1.5px dashed var(--accent); }
+
+/* Pane maximize */
+.editor-pane.maximized, .preview-pane.maximized { z-index: 5; }
+.split:has(.editor-pane.maximized) { grid-template-columns: 1fr 0px 0px !important; }
+.split:has(.preview-pane.maximized) { grid-template-columns: 0px 0px 1fr !important; }
+
+/* Zoom label */
+.zoom-label { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); min-width: 38px; text-align: center; }
+
+/* Sidebar toggle active */
+.btn.active { background: var(--accent-soft); border-color: rgba(194,65,12,.3); color: var(--accent); }
+
+/* Preview canvas pan cursor */
+.preview-canvas { cursor: grab; }
+.preview-canvas:active { cursor: grabbing; }

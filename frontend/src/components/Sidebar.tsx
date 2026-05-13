@@ -1,0 +1,121 @@
+import { useRef } from 'react';
+import type { FileNode } from '../types';
+import { Icon } from './Icon';
+
+interface SidebarProps {
+  tree: FileNode[];
+  activePath: string;
+  searchQuery: string;
+  onSearchQueryChange: (q: string) => void;
+  onPick: (node: FileNode) => void;
+  onNewFile: () => void;
+  onNewFolder: () => void;
+  onRename: (node: FileNode) => void;
+  onDuplicate: (node: FileNode) => void;
+  onDelete: (node: FileNode) => void;
+  onDeleteFolder: (node: FileNode) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+}
+
+function nodeMatches(node: FileNode, query: string): boolean {
+  if (!query.trim()) return true;
+  const q = query.trim().toLowerCase();
+  return node.name.toLowerCase().includes(q) || node.path.toLowerCase().includes(q);
+}
+
+function filterTree(nodes: FileNode[], query: string): FileNode[] {
+  if (!query.trim()) return nodes;
+  return nodes.flatMap(node => {
+    if (node.type === 'folder') {
+      const children = filterTree(node.children ?? [], query);
+      if (nodeMatches(node, query) || children.length > 0) return [{ ...node, open: true, children }];
+      return [];
+    }
+    return nodeMatches(node, query) ? [node] : [];
+  });
+}
+
+function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: {
+  node: FileNode; activePath: string;
+  onPick: (n: FileNode) => void; onRename: (n: FileNode) => void;
+  onDuplicate: (n: FileNode) => void; onDelete: (n: FileNode) => void;
+  onDeleteFolder: (n: FileNode) => void; onMoveFile: (src: string, targetFolder: string) => void;
+}) {
+  const dragOver = useRef(false);
+
+  if (node.type === 'folder') {
+    return (
+      <div className="tree-group">
+        <div
+          className="tree-row folder"
+          onDragOver={e => { e.preventDefault(); dragOver.current = true; e.currentTarget.classList.add('drag-over'); }}
+          onDragLeave={e => { dragOver.current = false; e.currentTarget.classList.remove('drag-over'); }}
+          onDrop={e => {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            const src = e.dataTransfer.getData('text/plain');
+            if (src) onMoveFile(src, node.path);
+          }}
+        >
+          <span className="tree-label"><Icon name="folder" size={13} /> {node.name}</span>
+          <span className="tree-actions">
+            <button className="tree-action" onClick={() => onRename(node)}>rename</button>
+            <button className="tree-action danger" onClick={() => onDeleteFolder(node)}>delete</button>
+          </span>
+        </div>
+        {node.open !== false && (
+          <div className="tree-children">
+            {node.children?.map(child => (
+              <TreeNode key={child.path} node={child} activePath={activePath}
+                onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
+                onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`tree-row file${node.path === activePath ? ' active' : ''}`}
+      draggable
+      onDragStart={e => e.dataTransfer.setData('text/plain', node.path)}
+    >
+      <button className="tree-open" onClick={() => onPick(node)} title={`Open ${node.path}`}>
+        <Icon name="fileText" size={13} /> {node.name}
+      </button>
+      <span className="tree-actions">
+        <button className="tree-action" onClick={() => onRename(node)}>rename</button>
+        <button className="tree-action" onClick={() => onDuplicate(node)}>dup</button>
+        <button className="tree-action danger" onClick={() => onDelete(node)}>del</button>
+      </span>
+    </div>
+  );
+}
+
+export function Sidebar({ tree, activePath, searchQuery, onSearchQueryChange, onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: SidebarProps) {
+  const visibleTree = filterTree(tree, searchQuery);
+  return (
+    <aside className="sidebar">
+      <div className="side-title">PROJECT · DIAGRAMS</div>
+      <div className="side-actions">
+        <button className="btn sm" onClick={onNewFile}><Icon name="plus" size={12} /> File</button>
+        <button className="btn sm" onClick={onNewFolder}><Icon name="folder" size={12} /> Folder</button>
+      </div>
+      <label className="searchbox">
+        <Icon name="search" size={12} />
+        <input placeholder="Find in project…" value={searchQuery} onChange={e => onSearchQueryChange(e.target.value)} />
+      </label>
+      <div className="tree">
+        {visibleTree.length > 0
+          ? visibleTree.map(node => (
+            <TreeNode key={node.path} node={node} activePath={activePath}
+              onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
+              onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
+          ))
+          : <div className="empty-tree">{searchQuery ? `No files match "${searchQuery}".` : 'No files yet.'}</div>}
+      </div>
+    </aside>
+  );
+}
