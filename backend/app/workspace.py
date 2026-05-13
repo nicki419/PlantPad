@@ -12,7 +12,22 @@ from .security import ALLOWED_EXTENSIONS, resolve_workspace_file
 VERSION_ID_PATTERN = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d{2})?$')
 
 
+def _migrate_legacy_data() -> None:
+    """Move /data/diagrams -> /data/users/1/diagrams on first run after upgrade."""
+    legacy = settings.data_dir / 'diagrams'
+    new_root = settings.diagrams_dir
+    if legacy.exists() and not new_root.exists():
+        new_root.parent.mkdir(parents=True, exist_ok=True)
+        legacy.rename(new_root)
+    legacy_versions = settings.data_dir / '.versions'
+    new_versions = settings.versions_dir
+    if legacy_versions.exists() and not new_versions.exists():
+        new_versions.parent.mkdir(parents=True, exist_ok=True)
+        legacy_versions.rename(new_versions)
+
+
 def diagrams_root() -> Path:
+    _migrate_legacy_data()
     root = settings.diagrams_dir
     root.mkdir(parents=True, exist_ok=True)
     return root
@@ -23,8 +38,7 @@ def _relative(path: Path, root: Path) -> str:
 
 
 def versions_root() -> Path:
-    root = settings.data_dir / '.versions'
-    return root
+    return settings.versions_dir
 
 
 def _version_directory(raw_path: str) -> Path:

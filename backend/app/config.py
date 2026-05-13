@@ -7,6 +7,7 @@ class Settings(BaseSettings):
 
     app_version: str = '0.1.0'
     data_dir: Path = Path('/data')
+    default_user_id: int = 1
     max_render_seconds: int = 20
     max_source_bytes: int = 1_048_576
     java_binary: str = 'java'
@@ -15,7 +16,11 @@ class Settings(BaseSettings):
 
     @property
     def diagrams_dir(self) -> Path:
-        return self.data_dir / 'diagrams'
+        return self.data_dir / 'users' / str(self.default_user_id) / 'diagrams'
+
+    @property
+    def versions_dir(self) -> Path:
+        return self.data_dir / 'users' / str(self.default_user_id) / '.versions'
 
 
 settings = Settings()
