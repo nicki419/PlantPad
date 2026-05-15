@@ -5,10 +5,12 @@ from fastapi.responses import FileResponse as StaticFileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import export as exporter, renderer, workspace
+from .admin import router as admin_router
 from .config import settings
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
 
 app = FastAPI(title='PlantPad API', version=settings.app_version)
+app.include_router(admin_router)
 
 
 @app.get('/api/health')

@@ -93,3 +93,16 @@ class RenderResponse(BaseModel):
     error: str | None = None
     line: int | None = None
     details: str | None = None
+
+
+class UserStorageStats(BaseModel):
+    user_id: int
+    email: str | None       # None if user_id has no DB record (orphaned data dir)
+    display_name: str | None
+    file_count: int
+    total_bytes: int
+
+
+class StorageOverview(BaseModel):
+    users: list[UserStorageStats]
+    total_bytes: int

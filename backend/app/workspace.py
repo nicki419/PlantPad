@@ -215,3 +215,43 @@ def rename_file(old_raw_path: str, new_raw_path: str) -> str:
     new_path.parent.mkdir(parents=True, exist_ok=True)
     old_path.rename(new_path)
     return new_path.relative_to(diagrams_root()).as_posix()
+
+
+def _build_tree(path: Path, root: Path) -> TreeNode | None:
+    """Recursively build a TreeNode for path, relative to root."""
+    if path.is_dir():
+        children = [
+            node
+            for child in sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+            if not child.name.startswith('.')
+            for node in [_build_tree(child, root)]
+            if node is not None
+        ]
+        return TreeNode(type='folder', name=path.name, path=_relative(path, root), children=children)
+    if path.suffix.lower() in ALLOWED_EXTENSIONS:
+        return TreeNode(type='file', name=path.name, path=_relative(path, root))
+    return None
+
+
+def list_tree_for_user(user_id: int) -> list:
+    """List the file tree for a specific user (admin use)."""
+    root = settings.data_dir / 'users' / str(user_id) / 'diagrams'
+    if not root.exists():
+        return []
+    return [
+        node
+        for child in sorted(root.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        if not child.name.startswith('.')
+        for node in [_build_tree(child, root)]
+        if node is not None
+    ]
+
+
+def delete_file_for_user(user_id: int, path: str) -> str:
+    """Delete a file belonging to a specific user (admin use)."""
+    root = settings.data_dir / 'users' / str(user_id) / 'diagrams'
+    target = resolve_workspace_file(root, path)
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail='File not found')
+    target.unlink()
+    return target.relative_to(root).as_posix()
