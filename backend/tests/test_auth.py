@@ -120,3 +120,36 @@ def test_config_requires_jwt_secret(monkeypatch):
     from app import config
     importlib.reload(config)
     assert config.settings.jwt_secret is None
+
+
+import pytest
+from fastapi.testclient import TestClient
+
+@pytest.fixture
+def auth_app(tmp_path, monkeypatch):
+    monkeypatch.setenv('PLANTPAD_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('PLANTPAD_JWT_SECRET', 'test-secret-32-chars-long-minimum!')
+    monkeypatch.setenv('ADMIN_AUTH_STUB_ENABLED', '1')
+    import importlib
+    from app import config, database, main
+    importlib.reload(config)
+    importlib.reload(database)
+    importlib.reload(main)
+    database.init_db()
+    return TestClient(main.app)
+
+def test_login_returns_401_for_unknown_user(auth_app):
+    resp = auth_app.post('/api/auth/login', json={'email': 'x@x.com', 'password': 'bad'})
+    assert resp.status_code == 401
+
+def test_me_returns_401_when_not_logged_in(auth_app):
+    resp = auth_app.get('/api/auth/me')
+    assert resp.status_code == 401
+
+def test_invite_requires_admin(auth_app):
+    resp = auth_app.post('/api/admin/users/invite', json={'email': 'new@test.com', 'role': 'user'})
+    assert resp.status_code == 401  # not logged in
+
+def test_list_users_requires_admin(auth_app):
+    resp = auth_app.get('/api/admin/users')
+    assert resp.status_code == 401
