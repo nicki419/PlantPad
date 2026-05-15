@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback } from 'react';
 import { Icon } from './Icon';
 import type { RenderResult } from '../api/client';
+import type { RenderMode } from '../types';
 
 interface PreviewPaneProps {
   result: RenderResult | null;
@@ -8,7 +9,7 @@ interface PreviewPaneProps {
   onOpenExport: () => void;
   maximized: boolean;
   onMaximize: () => void;
-  renderMode: 'live' | 'manual';
+  renderMode: RenderMode;
   onManualRender: () => void;
 }
 

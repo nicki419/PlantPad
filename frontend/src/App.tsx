@@ -271,6 +271,10 @@ export function App() {
       const renamedPath = payload.path;
       setDocuments(d => { const n = { ...d }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
+      if (node.path in renderCacheRef.current) {
+        renderCacheRef.current[renamedPath] = renderCacheRef.current[node.path];
+        delete renderCacheRef.current[node.path];
+      }
       setOpenTabs(tabs => tabs.map(t => t.path === node.path ? { ...t, id: renamedPath, path: renamedPath, name: renamedPath.split('/').pop() ?? renamedPath } : t));
       if (activeTabId === node.path) setActiveTabId(renamedPath);
       await refreshTree();
@@ -307,6 +311,7 @@ export function App() {
       await deleteFile(node.path);
       setDocuments(d => { const n = { ...d }; delete n[node.path]; return n; });
       setSavedDocuments(s => { const n = { ...s }; delete n[node.path]; return n; });
+      delete renderCacheRef.current[node.path];
       closeTab(node.path);
       await refreshTree();
       setStatusMessage(`deleted ${node.path}`);
@@ -325,6 +330,9 @@ export function App() {
       setOpenTabs(tabs => tabs.filter(t => !t.path.startsWith(folderPrefix)));
       setDocuments(d => { const n = { ...d }; for (const k of Object.keys(n)) if (k.startsWith(folderPrefix)) delete n[k]; return n; });
       setSavedDocuments(s => { const n = { ...s }; for (const k of Object.keys(n)) if (k.startsWith(folderPrefix)) delete n[k]; return n; });
+      for (const k of Object.keys(renderCacheRef.current)) {
+        if (k.startsWith(folderPrefix)) delete renderCacheRef.current[k];
+      }
       await refreshTree();
       setStatusMessage(`deleted folder ${node.path}`);
     } catch (error) {
@@ -340,6 +348,10 @@ export function App() {
       const payload = await renameFile(sourcePath, newPath);
       setDocuments(d => { const n = { ...d }; if (sourcePath in n) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (sourcePath in s) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
+      if (sourcePath in renderCacheRef.current) {
+        renderCacheRef.current[payload.path] = renderCacheRef.current[sourcePath];
+        delete renderCacheRef.current[sourcePath];
+      }
       setOpenTabs(tabs => tabs.map(t => t.path === sourcePath ? { ...t, id: payload.path, path: payload.path, name: payload.path.split('/').pop() ?? payload.path } : t));
       if (activeTabId === sourcePath) setActiveTabId(payload.path);
       await refreshTree();
@@ -359,7 +371,6 @@ export function App() {
     const cached = renderCacheRef.current[path];
     if (cached && cached.source === source) {
       setRenderResult(cached.result);
-      setRendering(false);
       return;
     }
 
