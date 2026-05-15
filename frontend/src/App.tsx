@@ -15,6 +15,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
+import { ProfileModal } from './components/ProfileModal';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
@@ -96,6 +97,9 @@ export function App() {
 
   // Command palette
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+
+  // Profile modal
+  const [showProfile, setShowProfile] = useState(false);
 
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
@@ -507,6 +511,8 @@ export function App() {
         darkMode={darkMode}
         onToggleDark={() => setDarkMode(d => !d)}
         onQuickAction={() => setShowCommandPalette(true)}
+        onOpenProfile={() => setShowProfile(true)}
+        currentUser={user}
       />
       <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}`}>
         <Sidebar
@@ -578,6 +584,7 @@ export function App() {
         </div>
       )}
       {dialog && <Dialog {...dialog} />}
+      {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
       {newItemMode && (
         <NewItemDialog
           mode={newItemMode}

@@ -47,12 +47,15 @@ interface HeaderProps {
   darkMode: boolean;
   onToggleDark: () => void;
   onQuickAction: () => void;
+  onOpenProfile?: () => void;
+  currentUser?: { display_name: string | null; email: string } | null;
 }
 
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar, plantyOpen, onTogglePlanty,
   onNewFile, onNewFolder, onSave, hasActiveFile, darkMode, onToggleDark, onQuickAction,
+  onOpenProfile, currentUser,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
@@ -144,6 +147,17 @@ export function Header({
       >
         <Icon name="moon" size={13} />
       </button>
+      {currentUser && (
+        <button
+          className="btn sm icon profile-btn"
+          title="Profile & Account"
+          onClick={onOpenProfile}
+        >
+          <span className="user-avatar-sm">
+            {(currentUser.display_name || currentUser.email)[0].toUpperCase()}
+          </span>
+        </button>
+      )}
       <button className="btn sm icon" title="Settings" onClick={onOpenSettings}>
         <Icon name="settings" size={13} />
       </button>

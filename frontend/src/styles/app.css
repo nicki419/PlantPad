@@ -263,3 +263,21 @@ body.dark .new-item-error { color: #f87171; }
 .login-error { font-size: 0.78rem; color: #b42318; }
 .login-hint { font-size: 0.75rem; color: var(--text-3); margin: 0; text-align: center; }
 body.dark .login-error { color: #f87171; }
+
+/* ===== Profile Modal ===== */
+.profile-modal { width: 420px; }
+.profile-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+.profile-tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 0.5rem 1rem; font-size: 0.8rem; color: var(--text-2); cursor: pointer; }
+.profile-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.profile-form, .invite-panel { padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.profile-avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 600; align-self: center; }
+.profile-email { color: var(--text-3); text-align: center; }
+.profile-message { color: var(--text-2); font-size: 0.78rem; }
+.profile-actions { display: flex; justify-content: space-between; padding-top: 0.25rem; }
+.profile-btn { display: flex; align-items: center; padding: 2px; }
+.user-search-results { display: flex; flex-direction: column; gap: 0.35rem; max-height: 160px; overflow-y: auto; }
+.user-card { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0; font-size: 0.8rem; }
+.user-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 600; flex-shrink: 0; }
+.invite-form { display: flex; flex-direction: column; gap: 0.6rem; }
+.invite-result { font-size: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem; white-space: pre-wrap; word-break: break-all; }
+.field-label select { border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; background: var(--panel); color: var(--text); font: inherit; }
