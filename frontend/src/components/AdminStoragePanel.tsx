@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { FileNode } from '../types';
 import {
   fetchStorageOverview, fetchAdminUserFiles, adminDeleteFile, adminDeleteFolder,
@@ -77,6 +77,7 @@ export function AdminStoragePanel() {
   const [userFiles, setUserFiles] = useState<FileNode[]>([]);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [error, setError] = useState('');
+  const loadingForRef = useRef<number | null>(null);
 
   async function load() {
     try {
@@ -93,22 +94,38 @@ export function AdminStoragePanel() {
     if (expanded === userId) {
       setExpanded(null);
       setUserFiles([]);
+      loadingForRef.current = null;
       return;
     }
     setExpanded(userId);
     setLoadingFiles(true);
+    loadingForRef.current = userId;
     try {
-      setUserFiles(await fetchAdminUserFiles(userId));
+      const files = await fetchAdminUserFiles(userId);
+      if (loadingForRef.current === userId) {
+        setUserFiles(files);
+      }
+    } catch {
+      if (loadingForRef.current === userId) {
+        setUserFiles([]);
+        setError('Failed to load files for this user.');
+      }
     } finally {
-      setLoadingFiles(false);
+      if (loadingForRef.current === userId) {
+        setLoadingFiles(false);
+      }
     }
   }
 
   async function handleFileDeleted() {
-    if (expanded !== null) {
-      setUserFiles(await fetchAdminUserFiles(expanded));
+    try {
+      if (expanded !== null) {
+        setUserFiles(await fetchAdminUserFiles(expanded));
+      }
+      await load();
+    } catch {
+      setError('File deleted, but failed to refresh data.');
     }
-    await load();
   }
 
   if (error) return <div className="admin-storage-error">{error}</div>;
@@ -140,10 +157,10 @@ export function AdminStoragePanel() {
               >
                 <td>
                   <span className="user-avatar-sm">
-                    {((u.display_name ?? u.email ?? `User ${u.user_id}`)[0]).toUpperCase()}
+                    {((u.display_name || u.email || `User ${u.user_id}`)[0]).toUpperCase()}
                   </span>
                   <span>
-                    <strong>{u.display_name ?? u.email ?? `User ${u.user_id}`}</strong>
+                    <strong>{u.display_name || u.email || `User ${u.user_id}`}</strong>
                     {u.email && u.display_name && <small> {u.email}</small>}
                   </span>
                 </td>
