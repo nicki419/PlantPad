@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile } from './api/client';
+import { useAuth } from './contexts/AuthContext';
+import { LoginPage } from './components/LoginPage';
 import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -100,6 +102,12 @@ export function App() {
 
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
   const renderCacheRef = useRef<Record<string, { source: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
+
+  const { user, loading: authLoading, authEnabled } = useAuth();
+
+  // Auth guard — must come after all hook declarations
+  if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
+  if (authEnabled && !user) return <LoginPage />;
 
   // --- Dialog helpers ---
   function showPrompt(title: string, inputLabel: string, defaultValue = '', placeholder = ''): Promise<string> {

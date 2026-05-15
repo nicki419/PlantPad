@@ -171,3 +171,63 @@ export async function adminDeleteFile(userId: number, path: string): Promise<voi
 export async function adminDeleteFolder(userId: number, path: string): Promise<void> {
   await request<unknown>(`/api/admin/folders?user_id=${userId}&path=${encodeURIComponent(path)}`, { method: 'DELETE' });
 }
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  display_name: string | null;
+  role: string;
+}
+
+export async function fetchMe(): Promise<AuthUser> {
+  const r = await fetch('/api/auth/me');
+  if (!r.ok) throw new Error('Not authenticated');
+  return r.json();
+}
+
+export async function apiLogin(email: string, password: string): Promise<AuthUser> {
+  const r = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Login failed');
+  return r.json();
+}
+
+export async function apiLogout(): Promise<void> {
+  await fetch('/api/auth/logout', { method: 'POST' });
+}
+
+export async function updateProfile(data: {
+  display_name?: string;
+  current_password?: string;
+  new_password?: string;
+}): Promise<AuthUser> {
+  const r = await fetch('/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Update failed');
+  return r.json();
+}
+
+export async function searchUsers(q: string): Promise<AuthUser[]> {
+  const r = await fetch(`/api/admin/users/search?q=${encodeURIComponent(q)}`);
+  if (!r.ok) return [];
+  return r.json();
+}
+
+export async function createInvite(
+  email: string,
+  role: string
+): Promise<{ token: string; email: string }> {
+  const r = await fetch('/api/admin/users/invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, role }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Invite failed');
+  return r.json();
+}
