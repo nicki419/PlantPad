@@ -141,3 +141,33 @@ export async function renameFile(oldPath: string, newPath: string): Promise<File
     body: JSON.stringify({ old_path: oldPath, new_path: newPath }),
   });
 }
+
+export interface UserStorageStats {
+  user_id: number;
+  email: string | null;
+  display_name: string | null;
+  file_count: number;
+  total_bytes: number;
+}
+
+export interface StorageOverview {
+  users: UserStorageStats[];
+  total_bytes: number;
+}
+
+export async function fetchStorageOverview(): Promise<StorageOverview> {
+  return request<StorageOverview>('/api/admin/storage');
+}
+
+export async function fetchAdminUserFiles(userId: number): Promise<FileNode[]> {
+  const payload = await request<FileNode[]>(`/api/admin/files?user_id=${userId}`);
+  return Array.isArray(payload) ? payload : [];
+}
+
+export async function adminDeleteFile(userId: number, path: string): Promise<void> {
+  await request<unknown>(`/api/admin/files?user_id=${userId}&path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+}
+
+export async function adminDeleteFolder(userId: number, path: string): Promise<void> {
+  await request<unknown>(`/api/admin/folders?user_id=${userId}&path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+}

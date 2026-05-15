@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile } from './api/client';
+import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
@@ -79,6 +80,7 @@ export function App() {
   const [showStyle, setShowStyle] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAdminStorage, setShowAdminStorage] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
 
   // Dialog (replaces window.prompt / window.confirm)
@@ -487,6 +489,7 @@ export function App() {
         onOpenStyle={() => setShowStyle(true)}
         onOpenTemplates={() => setShowTemplates(true)}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenAdminStorage={() => setShowAdminStorage(true)}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
         onNewFile={handleNewFile}
@@ -555,6 +558,17 @@ export function App() {
       {showStyle && <StyleAssistant onClose={() => setShowStyle(false)} onApply={handleApplyStyle} />}
       {showTemplates && <TemplateGallery onClose={() => setShowTemplates(false)} onCreate={handleCreateTemplate} />}
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
+      {showAdminStorage && (
+        <div className="scrim" onMouseDown={() => setShowAdminStorage(false)}>
+          <div className="modal admin-storage-modal" onMouseDown={e => e.stopPropagation()}>
+            <div className="modal-hdr">
+              <div className="ttl">Admin — Storage &amp; Files</div>
+              <button className="modal-close" onClick={() => setShowAdminStorage(false)}>×</button>
+            </div>
+            <AdminStoragePanel />
+          </div>
+        </div>
+      )}
       {dialog && <Dialog {...dialog} />}
       {showCommandPalette && (
         <CommandPalette commands={commands} onClose={() => setShowCommandPalette(false)} />

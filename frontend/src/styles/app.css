@@ -212,3 +212,26 @@ body.dark .statusbar { background: #1a1814; }
 }
 .tree-action:hover:not(:disabled) { border-color: var(--border); color: var(--text); background: rgba(255,255,255,.6); }
 .tree-action.danger:hover:not(:disabled) { color: #b42318; border-color: rgba(180,35,24,.25); background: rgba(180,35,24,.06); }
+
+/* ===== Admin Storage Panel ===== */
+.admin-storage-panel { padding: 0 1rem 1rem; }
+.admin-storage-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
+.admin-storage-header h2 { margin: 0; font-size: 1rem; }
+.admin-storage-total { font-size: 0.8rem; color: var(--text-3); }
+.admin-storage-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.admin-storage-table th { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); color: var(--text-3); font-weight: 500; }
+.admin-storage-table td { padding: 0.4rem 0.5rem; vertical-align: middle; }
+.admin-storage-row:hover { background: var(--accent-soft); }
+.admin-storage-row.expanded { background: var(--accent-soft); }
+.admin-storage-files-row td { padding: 0; background: var(--bg); }
+.admin-tree { padding: 0.5rem 0; }
+.admin-tree-row { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.75rem; font-size: 0.8rem; }
+.admin-tree-row:hover { background: var(--accent-soft); }
+.admin-tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-tree-delete { opacity: 0; }
+.admin-tree-row:hover .admin-tree-delete { opacity: 1; }
+.admin-tree-empty, .admin-tree-loading { padding: 0.5rem 0.75rem; font-size: 0.8rem; color: var(--text-3); }
+.admin-storage-error { padding: 1rem; color: #b42318; }
+.admin-storage-loading { padding: 1rem; color: var(--text-3); }
+.admin-storage-modal { width: 580px; max-height: 70vh; overflow-y: auto; }
+.user-avatar-sm { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); font-size: 0.7rem; font-weight: 600; margin-right: 0.5rem; flex-shrink: 0; }

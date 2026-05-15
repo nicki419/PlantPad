@@ -35,6 +35,7 @@ interface HeaderProps {
   onOpenStyle: () => void;
   onOpenTemplates: () => void;
   onOpenSettings: () => void;
+  onOpenAdminStorage?: () => void;
   sidebarVisible: boolean;
   onToggleSidebar: () => void;
   plantyOpen?: boolean;
@@ -49,7 +50,7 @@ interface HeaderProps {
 }
 
 export function Header({
-  renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings,
+  renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar, plantyOpen, onTogglePlanty,
   onNewFile, onNewFolder, onSave, hasActiveFile, darkMode, onToggleDark, onQuickAction,
 }: HeaderProps) {
@@ -80,6 +81,7 @@ export function Header({
 
   const editItems: MenuItemDef[] = [
     { label: 'Preferences…', onClick: onOpenSettings },
+    ...(onOpenAdminStorage ? [{ sep: true } as MenuItemDef, { label: 'Admin: Storage…', onClick: onOpenAdminStorage } as MenuItemDef] : []),
   ];
 
   const helpItems: MenuItemDef[] = [
