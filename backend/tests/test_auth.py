@@ -112,3 +112,11 @@ def test_init_db_creates_tables(tmp_path, monkeypatch):
     assert 'invites' in tables
     assert 'sessions' in tables
     conn.close()
+
+
+def test_config_requires_jwt_secret(monkeypatch):
+    monkeypatch.delenv('PLANTPAD_JWT_SECRET', raising=False)
+    import importlib
+    from app import config
+    importlib.reload(config)
+    assert config.settings.jwt_secret is None

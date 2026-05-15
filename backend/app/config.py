@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     java_binary: str = 'java'
     plantuml_jar_path: str = '/opt/plantuml/plantuml.jar'
     static_dir: Path = Path('/app/static')
+    jwt_secret: str | None = None
+    admin_email: str | None = None
+    admin_password: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    auth_enabled: bool = False
 
     @property
     def diagrams_dir(self) -> Path:
@@ -24,3 +33,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+settings.auth_enabled = settings.jwt_secret is not None
