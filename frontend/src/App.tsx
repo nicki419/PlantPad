@@ -93,6 +93,7 @@ export function App() {
   const [showCommandPalette, setShowCommandPalette] = useState(false);
 
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
+  const renderCacheRef = useRef<Record<string, { source: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
 
   // --- Dialog helpers ---
   function showPrompt(title: string, inputLabel: string, defaultValue = '', placeholder = ''): Promise<string> {
@@ -208,6 +209,21 @@ export function App() {
   const handleChange = (nextSource: string) => {
     if (!activeTab) return;
     setDocuments(d => ({ ...d, [activeTab.path]: nextSource }));
+  };
+
+  const handleManualRender = () => {
+    if (!activeTab) return;
+    const path = activeTab.path;
+    const filename = path.split('/').pop() ?? 'diagram.puml';
+    setRendering(true);
+    renderSvg(source, filename)
+      .then(result => {
+        setRenderResult(result);
+        renderCacheRef.current[path] = { source, result };
+        setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
+      })
+      .catch(() => setRenderResult({ ok: false, error: 'Preview unavailable', details: '' }))
+      .finally(() => setRendering(false));
   };
 
   const handleNewFile = async () => {
@@ -336,14 +352,37 @@ export function App() {
   // --- Render ---
   useEffect(() => {
     if (!activeTab) return;
+    const path = activeTab.path;
+    const filename = path.split('/').pop() ?? 'diagram.puml';
+
+    // Cache hit: source hasn't changed since the last successful render for this file.
+    const cached = renderCacheRef.current[path];
+    if (cached && cached.source === source) {
+      setRenderResult(cached.result);
+      setRendering(false);
+      return;
+    }
+
+    // Manual mode: never auto-render — user clicks the Render button in PreviewPane.
+    if (renderMode === 'manual') return;
+
+    // Live mode: debounce 450 ms, then render and update cache.
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
-      renderSvg(source, activeTab.path.split('/').pop() ?? 'diagram.puml')
-        .then(result => { if (!cancelled) { setRenderResult(result); setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed')); } })
-        .catch(() => { if (!cancelled) setRenderResult({ ok: false, error: 'Preview unavailable', details: '' }); })
+      renderSvg(source, filename)
+        .then(result => {
+          if (!cancelled) {
+            setRenderResult(result);
+            renderCacheRef.current[path] = { source, result };
+            setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setRenderResult({ ok: false, error: 'Preview unavailable', details: '' });
+        })
         .finally(() => { if (!cancelled) setRendering(false); });
-    }, renderMode === 'live' ? 450 : 0);
+    }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [activeTab?.path, source, renderMode]);
 
@@ -494,6 +533,8 @@ export function App() {
               onOpenExport={() => setShowExport(true)}
               maximized={paneMode === 'preview'}
               onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
+              renderMode={renderMode}
+              onManualRender={handleManualRender}
             />
           </div>
         </main>

@@ -8,9 +8,11 @@ interface PreviewPaneProps {
   onOpenExport: () => void;
   maximized: boolean;
   onMaximize: () => void;
+  renderMode: 'live' | 'manual';
+  onManualRender: () => void;
 }
 
-export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize }: PreviewPaneProps) {
+export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender }: PreviewPaneProps) {
   const hasSvg = result?.ok && result.svg;
   const [zoom, setZoom] = useState(1);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -53,6 +55,11 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
       <div className="preview-toolbar">
         <span className={`status-pill${hasSvg ? ' live' : ''}`}><span className="dot" /> {rendering ? 'Rendering…' : hasSvg ? 'Live · synced' : 'Preview pending'}</span>
         <span className="preview-meta">{result?.render_ms != null ? `${result.render_ms} ms` : 'PlantUML SVG'}</span>
+        {renderMode === 'manual' && (
+          <button className="btn sm" onClick={onManualRender} title="Render diagram (manual mode)">
+            ▶ Render
+          </button>
+        )}
         <span className="spacer" />
         <button className="btn sm icon" onClick={() => setZoom(z => Math.max(0.25, z / 1.2))} title="Zoom out">−</button>
         <span className="zoom-label">{Math.round(zoom * 100)}%</span>
