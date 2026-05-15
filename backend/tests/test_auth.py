@@ -97,3 +97,18 @@ def test_admin_endpoints_blocked_without_stub(tmp_path, monkeypatch):
     client = TestClient(app)
     r = client.get('/api/admin/storage')
     assert r.status_code in (401, 403, 501), f"Expected auth failure, got {r.status_code}"
+
+
+def test_init_db_creates_tables(tmp_path, monkeypatch):
+    monkeypatch.setenv('PLANTPAD_DATA_DIR', str(tmp_path))
+    import importlib
+    from app import database
+    importlib.reload(database)
+    database.init_db()
+    import sqlite3
+    conn = sqlite3.connect(str(tmp_path / 'auth.db'))
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    assert 'users' in tables
+    assert 'invites' in tables
+    assert 'sessions' in tables
+    conn.close()
