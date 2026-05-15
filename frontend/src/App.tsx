@@ -110,16 +110,6 @@ export function App() {
 
   const { user, loading: authLoading, authEnabled } = useAuth();
 
-  // Invite route detection — must come before auth guard
-  const params = new URLSearchParams(window.location.search);
-  const inviteToken = params.get('token');
-  const isAcceptInvite = window.location.pathname === '/accept-invite' && !!inviteToken;
-  if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
-
-  // Auth guard — must come after all hook declarations
-  if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
-  if (authEnabled && !user) return <LoginPage />;
-
   // --- Dialog helpers ---
   function showPrompt(title: string, inputLabel: string, defaultValue = '', placeholder = ''): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -481,6 +471,16 @@ export function App() {
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };
+
+  // --- Auth guard (after ALL hooks) ---
+  // Invite route detection
+  const params = new URLSearchParams(window.location.search);
+  const inviteToken = params.get('token');
+  const isAcceptInvite = window.location.pathname === '/accept-invite' && !!inviteToken;
+  if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
+
+  if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
+  if (authEnabled && !user) return <LoginPage />;
 
   const splitStyle = paneMode === 'editor' ? { gridTemplateColumns: '1fr 0px 0px' }
     : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
