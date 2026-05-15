@@ -6,11 +6,22 @@ from fastapi.staticfiles import StaticFiles
 
 from . import export as exporter, renderer, workspace
 from .admin import router as admin_router
+from .auth import router as auth_router
 from .config import settings
+from .database import init_db
+from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
 
 app = FastAPI(title='PlantPad API', version=settings.app_version)
 app.include_router(admin_router)
+app.include_router(auth_router)
+app.include_router(styles_router)
+
+@app.on_event('startup')
+def on_startup():
+    init_db()
+    from .auth import create_admin_user_if_needed
+    create_admin_user_if_needed()
 
 
 @app.get('/api/health')
@@ -80,7 +91,7 @@ def restore_file_version(payload: RestoreVersionRequest) -> FileResponse:
 
 @app.post('/api/render/svg', response_model=RenderResponse)
 def render_svg(payload: RenderRequest) -> RenderResponse:
-    return renderer.render_svg(payload.source, payload.filename)
+    return renderer.render_svg(payload.source, payload.filename, payload.global_style)
 
 
 @app.post('/api/export/{export_kind}')

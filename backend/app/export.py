@@ -54,9 +54,20 @@ def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
     export_format = EXPORT_FORMATS[export_kind]
     basename = _safe_basename(payload.filename)
 
+    # Inject global_style after @startuml if provided
+    effective_source = payload.source
+    if payload.global_style:
+        lines = payload.source.split('\n')
+        insert_at = next(
+            (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
+            0
+        )
+        lines.insert(insert_at, payload.global_style)
+        effective_source = '\n'.join(lines)
+
     with tempfile.TemporaryDirectory(prefix='plantpad-export-') as tmp:
         input_path = Path(tmp) / f'{basename}.puml'
-        input_path.write_text(payload.source, encoding='utf-8')
+        input_path.write_text(effective_source, encoding='utf-8')
         command = [
             settings.java_binary,
             '-DPLANTUML_SECURITY_PROFILE=SECURE',

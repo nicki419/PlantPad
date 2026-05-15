@@ -29,7 +29,7 @@ def _extract_error_line(stderr: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def render_svg(source: str, filename: str = 'diagram.puml') -> RenderResponse:
+def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | None = None) -> RenderResponse:
     if len(source.encode('utf-8')) > settings.max_source_bytes:
         raise HTTPException(status_code=413, detail='PlantUML source exceeds maximum size')
 
@@ -37,10 +37,21 @@ def render_svg(source: str, filename: str = 'diagram.puml') -> RenderResponse:
     if not safe_name.endswith(('.puml', '.plantuml', '.iuml')):
         safe_name = f'{safe_name}.puml'
 
+    # Inject global_style after @startuml if provided
+    effective_source = source
+    if global_style:
+        lines = source.split('\n')
+        insert_at = next(
+            (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
+            0
+        )
+        lines.insert(insert_at, global_style)
+        effective_source = '\n'.join(lines)
+
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix='plantpad-render-') as tmp:
         input_path = Path(tmp) / safe_name
-        input_path.write_text(source, encoding='utf-8')
+        input_path.write_text(effective_source, encoding='utf-8')
         command = [
             settings.java_binary,
             '-DPLANTUML_SECURITY_PROFILE=SECURE',

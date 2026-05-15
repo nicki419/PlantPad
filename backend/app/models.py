@@ -58,6 +58,7 @@ class WorkspaceTree(BaseModel):
 class RenderRequest(BaseModel):
     source: str
     filename: str = 'diagram.puml'
+    global_style: str | None = None
 
 
 class ExportOptions(BaseModel):
@@ -80,6 +81,7 @@ class ExportOptions(BaseModel):
 class ExportRequest(BaseModel):
     source: str
     filename: str = 'diagram'
+    global_style: str | None = None
     options: ExportOptions = ExportOptions()
 
 
@@ -106,3 +108,56 @@ class UserStorageStats(BaseModel):
 class StorageOverview(BaseModel):
     users: list[UserStorageStats]
     total_bytes: int
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+class ProfileUpdateRequest(BaseModel):
+    display_name: str | None = None
+    current_password: str | None = None
+    new_password: str | None = None
+
+class UserResponse(BaseModel):
+    id: int
+    email: str
+    display_name: str | None
+    role: str
+
+class InviteRequest(BaseModel):
+    email: str
+    role: str = 'user'
+
+class InviteResponse(BaseModel):
+    id: int
+    email: str
+    role: str
+    token: str
+    accepted: bool
+
+class AcceptInviteRequest(BaseModel):
+    token: str
+    password: str
+    display_name: str | None = None
+
+class StyleRecord(BaseModel):
+    id: str
+    name: str
+    description: str | None
+    source: str
+    is_global: bool
+    share_token: str | None
+    created_at: str
+    updated_at: str
+
+class CreateStyleRequest(BaseModel):
+    name: str
+    source: str
+    description: str | None = None
+
+class UpdateStyleRequest(BaseModel):
+    name: str | None = None
+    source: str | None = None
+    description: str | None = None
+    is_global: bool | None = None
