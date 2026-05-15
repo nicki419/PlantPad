@@ -12,6 +12,7 @@ import { TemplateGallery } from './components/TemplateGallery';
 import { SettingsModal } from './components/SettingsModal';
 import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
+import { NewItemDialog } from './components/NewItemDialog';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
@@ -93,6 +94,9 @@ export function App() {
 
   // Command palette
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+
+  // New item dialog
+  const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
 
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
   const renderCacheRef = useRef<Record<string, { source: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
@@ -228,36 +232,32 @@ export function App() {
       .finally(() => setRendering(false));
   };
 
-  const handleNewFile = async () => {
-    let requestedPath: string;
-    try { requestedPath = await showPrompt('New diagram', 'Path', 'network/cloudflare.puml'); }
-    catch { return; }
-    const path = normalizeDiagramPath(requestedPath);
-    if (!path) return;
-    const content = minimalPlantUml(path);
-    try {
-      await createFile(path, content);
-      setSavedDocuments(s => ({ ...s, [path]: content }));
-      openTab(path, content);
-      await refreshTree();
-      setStatusMessage(`created ${path}`);
-    } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'file creation failed');
-    }
-  };
+  const handleNewFile = () => setNewItemMode('file');
 
-  const handleNewFolder = async () => {
-    let requestedPath: string;
-    try { requestedPath = await showPrompt('New folder', 'Folder name', 'network'); }
-    catch { return; }
-    const path = requestedPath.trim().replace(/^\/+/, '');
-    if (!path) return;
-    try {
-      await createFolder(path);
-      await refreshTree();
-      setStatusMessage(`created folder ${path}`);
-    } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'folder creation failed');
+  const handleNewFolder = () => setNewItemMode('folder');
+
+  const handleNewItemConfirm = async (path: string) => {
+    const mode = newItemMode; // capture before clearing
+    setNewItemMode(null);
+    if (mode === 'file') {
+      const content = minimalPlantUml(path);
+      try {
+        await createFile(path, content);
+        setSavedDocuments(s => ({ ...s, [path]: content }));
+        openTab(path, content);
+        await refreshTree();
+        setStatusMessage(`created ${path}`);
+      } catch (error) {
+        setStatusMessage(error instanceof Error ? error.message : 'file creation failed');
+      }
+    } else if (mode === 'folder') {
+      try {
+        await createFolder(path);
+        await refreshTree();
+        setStatusMessage(`created folder ${path}`);
+      } catch (error) {
+        setStatusMessage(error instanceof Error ? error.message : 'folder creation failed');
+      }
     }
   };
 
@@ -570,6 +570,15 @@ export function App() {
         </div>
       )}
       {dialog && <Dialog {...dialog} />}
+      {newItemMode && (
+        <NewItemDialog
+          mode={newItemMode}
+          tree={tree}
+          initialFolder={activeTab?.path.includes('/') ? activeTab.path.split('/').slice(0, -1).join('/') : ''}
+          onConfirm={handleNewItemConfirm}
+          onCancel={() => setNewItemMode(null)}
+        />
+      )}
       {showCommandPalette && (
         <CommandPalette commands={commands} onClose={() => setShowCommandPalette(false)} />
       )}
