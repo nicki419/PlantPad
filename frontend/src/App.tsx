@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile } from './api/client';
 import { useAuth } from './contexts/AuthContext';
 import { LoginPage } from './components/LoginPage';
+import { AcceptInvitePage } from './components/AcceptInvitePage';
 import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -108,6 +109,12 @@ export function App() {
   const renderCacheRef = useRef<Record<string, { source: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
 
   const { user, loading: authLoading, authEnabled } = useAuth();
+
+  // Invite route detection — must come before auth guard
+  const params = new URLSearchParams(window.location.search);
+  const inviteToken = params.get('token');
+  const isAcceptInvite = window.location.pathname === '/accept-invite' && !!inviteToken;
+  if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
 
   // Auth guard — must come after all hook declarations
   if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
