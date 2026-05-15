@@ -1,0 +1,233 @@
+import shutil
+from datetime import datetime, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from .auth import get_current_user
+from .config import settings
+from .database import get_db
+from .email import send_project_invite
+
+router = APIRouter(prefix='/api/projects', tags=['projects'])
+
+ProjectRole = Literal['owner', 'editor', 'viewer']
+
+
+class ProjectOut(BaseModel):
+    id: int
+    name: str
+    owner_id: int
+    role: ProjectRole
+
+
+class ProjectRequest(BaseModel):
+    name: str
+
+
+class MemberRequest(BaseModel):
+    email: str
+    role: Literal['editor', 'viewer'] = 'viewer'
+
+
+class MemberOut(BaseModel):
+    id: int
+    email: str
+    role: Literal['editor', 'viewer']
+
+
+def _normalize_name(name: str) -> str:
+    normalized = name.strip()
+    if not normalized:
+        raise HTTPException(status_code=400, detail='Project name is required')
+    return normalized[:120]
+
+
+def _role_rank(role: str) -> int:
+    return {'viewer': 1, 'editor': 2, 'owner': 3}.get(role, 0)
+
+
+def _project_role(project_id: int, user_id: int) -> str | None:
+    with get_db() as conn:
+        owner = conn.execute(
+            'SELECT owner_id FROM projects WHERE id = ?',
+            (project_id,),
+        ).fetchone()
+        if owner is None:
+            return None
+        if owner['owner_id'] == user_id:
+            return 'owner'
+        member = conn.execute(
+            'SELECT role FROM project_members WHERE project_id = ? AND user_id = ?',
+            (project_id, user_id),
+        ).fetchone()
+    return member['role'] if member else None
+
+
+def require_project_access(project_id: int, user: dict, minimum: Literal['viewer', 'editor', 'owner'] = 'viewer') -> str:
+    role = _project_role(project_id, user['id'])
+    if role is None:
+        raise HTTPException(status_code=404, detail='Project not found')
+    if _role_rank(role) < _role_rank(minimum):
+        raise HTTPException(status_code=403, detail='Project access denied')
+    return role
+
+
+def _ensure_personal_project(user: dict) -> None:
+    """Every user gets a 'My Diagrams' project on first request. Idempotent."""
+    with get_db() as conn:
+        existing = conn.execute(
+            '''
+            SELECT 1 FROM projects WHERE owner_id = ?
+            UNION
+            SELECT 1 FROM project_members WHERE user_id = ?
+            LIMIT 1
+            ''',
+            (user['id'], user['id']),
+        ).fetchone()
+        if existing:
+            return
+        now = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            'INSERT INTO projects (name, owner_id, created_at) VALUES (?, ?, ?)',
+            ('My Diagrams', user['id'], now),
+        )
+        project_id = conn.execute('SELECT last_insert_rowid() AS id').fetchone()['id']
+    settings.projects_diagrams_dir(project_id).mkdir(parents=True, exist_ok=True)
+
+
+@router.get('', response_model=list[ProjectOut])
+def list_projects(user: dict = Depends(get_current_user)) -> list[ProjectOut]:
+    _ensure_personal_project(user)
+    with get_db() as conn:
+        rows = conn.execute(
+            '''
+            SELECT id, name, owner_id, 'owner' AS role
+            FROM projects
+            WHERE owner_id = ?
+            UNION
+            SELECT p.id, p.name, p.owner_id, pm.role
+            FROM projects p
+            JOIN project_members pm ON pm.project_id = p.id
+            WHERE pm.user_id = ?
+            ORDER BY id
+            ''',
+            (user['id'], user['id']),
+        ).fetchall()
+    return [ProjectOut(**dict(row)) for row in rows]
+
+
+@router.post('', response_model=ProjectOut, status_code=201)
+def create_project(payload: ProjectRequest, user: dict = Depends(get_current_user)) -> ProjectOut:
+    now = datetime.now(timezone.utc).isoformat()
+    name = _normalize_name(payload.name)
+    with get_db() as conn:
+        conn.execute(
+            'INSERT INTO projects (name, owner_id, created_at) VALUES (?, ?, ?)',
+            (name, user['id'], now),
+        )
+        project_id = conn.execute('SELECT last_insert_rowid() AS id').fetchone()['id']
+    settings.projects_diagrams_dir(project_id).mkdir(parents=True, exist_ok=True)
+    return ProjectOut(id=project_id, name=name, owner_id=user['id'], role='owner')
+
+
+@router.patch('/{project_id}', response_model=ProjectOut)
+def rename_project(project_id: int, payload: ProjectRequest, user: dict = Depends(get_current_user)) -> ProjectOut:
+    require_project_access(project_id, user, 'owner')
+    name = _normalize_name(payload.name)
+    with get_db() as conn:
+        conn.execute('UPDATE projects SET name = ? WHERE id = ?', (name, project_id))
+        row = conn.execute('SELECT id, name, owner_id FROM projects WHERE id = ?', (project_id,)).fetchone()
+    return ProjectOut(**dict(row), role='owner')
+
+
+@router.delete('/{project_id}')
+def delete_project(project_id: int, user: dict = Depends(get_current_user)) -> dict:
+    require_project_access(project_id, user, 'owner')
+    with get_db() as conn:
+        conn.execute('DELETE FROM projects WHERE id = ?', (project_id,))
+    project_path = settings.data_dir / 'projects' / str(project_id)
+    if project_path.exists():
+        shutil.rmtree(project_path)
+    return {'ok': True}
+
+
+@router.get('/{project_id}/members', response_model=list[MemberOut])
+def list_members(project_id: int, user: dict = Depends(get_current_user)) -> list[MemberOut]:
+    require_project_access(project_id, user, 'owner')
+    with get_db() as conn:
+        rows = conn.execute(
+            '''
+            SELECT u.id, u.email, pm.role
+            FROM project_members pm
+            JOIN users u ON u.id = pm.user_id
+            WHERE pm.project_id = ?
+            ORDER BY u.email
+            ''',
+            (project_id,),
+        ).fetchall()
+    return [MemberOut(**dict(row)) for row in rows]
+
+
+@router.post('/{project_id}/members', response_model=MemberOut, status_code=201)
+def add_member(project_id: int, payload: MemberRequest, user: dict = Depends(get_current_user)) -> MemberOut:
+    require_project_access(project_id, user, 'owner')
+    email = payload.email.lower().strip()
+    with get_db() as conn:
+        target = conn.execute('SELECT id, email FROM users WHERE lower(email) = ?', (email,)).fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail='User not found')
+        owner_row = conn.execute('SELECT owner_id, name FROM projects WHERE id = ?', (project_id,)).fetchone()
+        if owner_row and owner_row['owner_id'] == target['id']:
+            raise HTTPException(status_code=400, detail='Owner is already a project member')
+        already_member = conn.execute(
+            'SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?',
+            (project_id, target['id']),
+        ).fetchone()
+        conn.execute(
+            '''
+            INSERT INTO project_members (project_id, user_id, role)
+            VALUES (?, ?, ?)
+            ON CONFLICT(project_id, user_id) DO UPDATE SET role = excluded.role
+            ''',
+            (project_id, target['id'], payload.role),
+        )
+        project_name = owner_row['name'] if owner_row else f'project {project_id}'
+        inviter_name = user.get('display_name') or user.get('email') or 'A teammate'
+    if not already_member:
+        send_project_invite(target['email'], inviter_name, project_name, payload.role)
+    return MemberOut(id=target['id'], email=target['email'], role=payload.role)
+
+
+@router.patch('/{project_id}/members/{user_id}', response_model=MemberOut)
+def update_member(project_id: int, user_id: int, payload: MemberRequest, user: dict = Depends(get_current_user)) -> MemberOut:
+    require_project_access(project_id, user, 'owner')
+    with get_db() as conn:
+        row = conn.execute(
+            '''
+            SELECT u.id, u.email
+            FROM project_members pm
+            JOIN users u ON u.id = pm.user_id
+            WHERE pm.project_id = ? AND pm.user_id = ?
+            ''',
+            (project_id, user_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail='Member not found')
+        conn.execute(
+            'UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?',
+            (payload.role, project_id, user_id),
+        )
+    return MemberOut(id=row['id'], email=row['email'], role=payload.role)
+
+
+@router.delete('/{project_id}/members/{user_id}')
+def remove_member(project_id: int, user_id: int, user: dict = Depends(get_current_user)) -> dict:
+    require_project_access(project_id, user, 'owner')
+    with get_db() as conn:
+        conn.execute(
+            'DELETE FROM project_members WHERE project_id = ? AND user_id = ?',
+            (project_id, user_id),
+        )
+    return {'ok': True}

@@ -1,0 +1,15 @@
+export const PLANTUML_SNIPPETS = [
+  { label: '@startuml / @enduml', detail: 'diagram wrapper', apply: '@startuml ${1:name}\n\n$0\n\n@enduml' },
+  { label: 'sequence', detail: 'sequence diagram template', apply: '@startuml ${1:sequence}\nactor User\nparticipant Service\nUser -> Service: ${2:request}\nService --> User: ${3:response}\n@enduml' },
+  { label: 'class', detail: 'class diagram template', apply: '@startuml ${1:classes}\nclass ${2:MyClass} {\n  +${3:field}: ${4:Type}\n  +${5:method}(): ${6:void}\n}\n@enduml' },
+  { label: 'component', detail: 'component diagram template', apply: '@startuml ${1:components}\npackage "${2:System}" {\n  component ${3:Frontend}\n  component ${4:Backend}\n}\n${3:Frontend} --> ${4:Backend}: ${5:HTTP}\n@enduml' },
+  { label: 'state', detail: 'state diagram template', apply: '@startuml ${1:states}\n[*] --> ${2:State1}\n${2:State1} --> ${3:State2}: ${4:event}\n${3:State2} --> [*]\n@enduml' },
+  { label: 'activity', detail: 'activity diagram template', apply: '@startuml ${1:activity}\nstart\n:${2:Step one};\nif (${3:condition}?) then (yes)\n  :${4:Branch A};\nelse (no)\n  :${5:Branch B};\nendif\nstop\n@enduml' },
+  { label: 'usecase', detail: 'use case diagram', apply: '@startuml ${1:usecases}\nactor ${2:User}\nrectangle "${3:System}" {\n  usecase "${4:UC1}" as UC1\n}\n${2:User} --> UC1\n@enduml' },
+  { label: 'mindmap', detail: 'mind map template', apply: '@startmindmap\n* ${1:Root}\n** ${2:Branch 1}\n*** ${3:Leaf}\n** ${4:Branch 2}\n@endmindmap' },
+  { label: 'gantt', detail: 'Gantt chart template', apply: "@startgantt\nProject starts ${1:2026-01-01}\n[${2:Task 1}] lasts ${3:5} days\n[${4:Task 2}] lasts ${5:3} days\n@endgantt" },
+  { label: 'json', detail: 'JSON diagram', apply: '@startjson\n{\n  "${1:key}": "${2:value}"\n}\n@endjson' },
+  { label: 'note', detail: 'note block', apply: 'note ${1:right}\n${2:note text}\nend note' },
+  { label: 'skinparam', detail: 'skinparam block', apply: 'skinparam ${1:classFontName} ${2:Arial}' },
+  { label: '!theme', detail: 'apply theme', apply: '!theme ${1:plain}' },
+];

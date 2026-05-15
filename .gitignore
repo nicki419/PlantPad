@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+*.egg-info/
+
+# Data (live diagram files — not source code)
+data/
+
+# Secrets
+.env
+*.env
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# OS
+.DS_Store
+Thumbs.db
+tsconfig.tsbuildinfo
+
+# IDE
+.idea/
+.vscode/

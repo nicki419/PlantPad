@@ -1,0 +1,37 @@
+import type { RenderMode } from './types';
+
+const SETTINGS_KEY = 'plantpad.settings.v1';
+
+export interface PlantPadSettings {
+  renderMode: RenderMode;
+  autosave: boolean;
+  defaultExport: 'svg' | 'png' | 'pdf' | 'tex';
+  sidebarVisible: boolean;
+  splitPercent: number;
+  plantyMode: 'floating' | 'sidebar';
+  globalStyleId?: string;
+  globalStyleSource?: string;
+}
+
+export const DEFAULT_SETTINGS: PlantPadSettings = {
+  renderMode: 'live',
+  autosave: true,
+  defaultExport: 'svg',
+  sidebarVisible: true,
+  splitPercent: 50,
+  plantyMode: 'sidebar',
+};
+
+export function loadSettings(): PlantPadSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(settings: PlantPadSettings): void {
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}

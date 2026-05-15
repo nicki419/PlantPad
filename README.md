@@ -1,0 +1,110 @@
+# PlantPad
+
+A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed styles, AI-assisted authoring (Planty), multi-user collaboration, and exports to SVG / PNG / PDF / LaTeX.
+
+![status](https://img.shields.io/badge/status-self--hosted-22c55e)
+![python](https://img.shields.io/badge/backend-FastAPI-009688)
+![ts](https://img.shields.io/badge/frontend-React%20%2B%20Vite-61dafb)
+
+---
+
+## What's inside
+
+| Area | Highlights |
+|---|---|
+| **Editor** | CodeMirror 6 with PlantUML syntax + snippets, autosave (debounced), tab management, per-file version history, command palette. |
+| **Preview** | Free 2D pannable canvas (mouse drag), wheel-zoom around cursor, fit-to-pane, render cache invalidated by style/global changes. Optional manual-render mode. |
+| **Styles** | Live Style Studio with ~90 controls across 8 sections (Global / Sequence / Class / Activity / Component / State / Use Case / Notes). Color picker + hex input, swappable preview templates, optional auto-render. Built-in themes grouped by category (Serious / Stylish / Fun / Dark / Paper / Advanced). Fork any built-in into your own editable style. Per-file or **global** application, share via link or directly to a user. |
+| **Visual editor** | SVG canvases for sequence and class diagrams with parser + code-gen round-trip. |
+| **Planty (AI assistant)** | Streams from a local Ollama model. Docked sidebar or floating-draggable panel (resizable). Two modes: *Diagram* (output `@startuml`…`@enduml`) and *Q&A* (plain-text answers). One-click "Apply to editor" when a diagram is detected. Admin-controlled per-user. |
+| **Multi-user** | Email/password and Google OAuth. Admin invites either as email-only (recipient picks Google or sets a password on accept) or with a starter password. Pending-invite manager: copy link, resend, cancel. Per-project member roles (owner / editor / viewer) with collab notification emails. Per-user storage with admin-side storage panel. |
+| **Profile** | Gravatar avatar with optional custom URL. Create-password (for Google-only accounts), change-password, forgot-password (signed reset link, 30 min TTL). Sign-in-method chips. |
+| **Exports** | SVG, PNG (Cairo), PDF (XeTeX), and PGF/TikZ `.tex`. Global style is bundled into the exported source. |
+
+## Stack
+
+- **Backend**: Python 3.13, FastAPI, SQLite (auth + projects + styles), passlib + bcrypt, JWT cookies, Java + PlantUML jar for rendering, CairoSVG + XeTeX for export.
+- **Frontend**: React 19, TypeScript, Vite, CodeMirror 6.
+- **Deploy**: Docker Compose. Multi-stage Dockerfile builds the frontend with Node 20 then runs FastAPI on Python 3.13 slim. Designed to live behind Cloudflare via [DockFlare](https://github.com/dockflare) labels.
+
+## Quick start (Docker Compose)
+
+```bash
+git clone https://github.com/Tokushiro/PlantPad.git
+cd PlantPad
+cp .env.example .env
+# Fill in PLANTPAD_JWT_SECRET (openssl rand -hex 32), admin email/password, and optionally
+# Google OAuth + SMTP. See .env.example for every variable.
+docker compose up -d
+# UI on http://localhost:3000 (or whatever PLANTPAD_APP_URL points at).
+```
+
+First request after startup creates the admin user from `PLANTPAD_ADMIN_EMAIL` / `PLANTPAD_ADMIN_PASSWORD`. Sign in, open `/admin` (Edit → Admin), invite teammates.
+
+## Local development
+
+```bash
+# Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+PLANTPAD_DATA_DIR=./data uvicorn app.main:app --reload
+
+# Frontend (separate terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+Vite dev server proxies `/api/*` to the backend.
+
+## Architecture
+
+```
+plantpad/
+├── backend/
+│   └── app/
+│       ├── main.py         FastAPI app + workspace/render/export endpoints
+│       ├── auth.py         JWT session cookies, login, Google OAuth, password reset
+│       ├── admin.py        admin invites, user list, Planty toggle, storage panel
+│       ├── projects.py     projects + members + auto-create personal project
+│       ├── styles.py       per-user style CRUD + share-by-link + share-with-user
+│       ├── planty.py       Ollama streaming bridge for the AI assistant
+│       ├── email.py        transactional emails (HTML templates)
+│       ├── workspace.py    per-project diagram tree, file CRUD, version history
+│       ├── renderer.py     PlantUML SVG rendering + sanitizer for deprecated skinparams
+│       ├── export.py       SVG/PNG/PDF/TikZ export pipeline
+│       ├── database.py     SQLite schema + idempotent migrations
+│       ├── config.py       Pydantic settings (env-driven)
+│       ├── security.py     workspace path resolution + extension allow-list
+│       └── models.py       Pydantic request/response models
+├── frontend/
+│   └── src/
+│       ├── App.tsx
+│       ├── components/     Header, Sidebar, Tabs, EditorPane, PreviewPane, …
+│       │                   ProfileModal, LoginPage, AcceptInvitePage,
+│       │                   ResetPasswordPage, AdminStoragePanel, MemberModal,
+│       │                   PlantyPanel, StyleAssistant, StyleCreator,
+│       │                   StylePreviewPane, visual/{Sequence,Class}Canvas
+│       ├── api/client.ts   typed REST + streaming clients
+│       ├── contexts/AuthContext.tsx
+│       ├── editor/         CodeMirror language + snippets + built-in style presets
+│       ├── lib/            PlantUML parser/codegen + style property model
+│       └── styles/app.css
+├── Dockerfile              multi-stage build
+├── docker-compose.yml      one-shot service
+├── .env.example
+└── README.md
+```
+
+## Notable defaults & behaviours
+
+- **Autosave**: 1.5s debounced; per-user, per-project file persistence.
+- **Render cache**: keyed by `(path, source, globalStyle)` — change a style and the preview re-renders.
+- **Deprecated skinparams**: `skinparam handwritten` is rewritten to `!option handwritten`, `skinparam padding` is dropped server-side, so user-imported styles render cleanly.
+- **Block unknown Google accounts**: OAuth callback only accepts emails that match an existing user or an unaccepted invite — random Google users can't create accounts.
+- **Storage**: each user gets a `My Diagrams` project on first login; admins can browse all users' file trees from `/admin → Storage`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
