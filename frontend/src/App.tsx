@@ -584,7 +584,14 @@ export function App() {
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
       {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
-      {showStyle && <StyleAssistant onClose={() => setShowStyle(false)} onApply={handleApplyStyle} />}
+      {showStyle && (
+        <StyleAssistant
+          onClose={() => setShowStyle(false)}
+          onApply={handleApplyStyle}
+          onSetGlobal={handleSetGlobalStyle}
+          globalStyleId={settings.globalStyleId}
+        />
+      )}
       {showTemplates && <TemplateGallery onClose={() => setShowTemplates(false)} onCreate={handleCreateTemplate} />}
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
       {showAdminStorage && (
