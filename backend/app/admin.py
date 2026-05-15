@@ -1,3 +1,4 @@
+import os
 import shutil
 from pathlib import Path
 
@@ -11,10 +12,10 @@ router = APIRouter(prefix='/api/admin', tags=['admin'])
 
 
 def require_admin() -> dict:
-    """Stub: no auth yet — returns a placeholder admin identity.
-    Replace with real JWT/session check when auth (Plan A) is implemented.
-    """
-    return {'role': 'admin'}
+    """Stub: replace with JWT/session check when Plan A auth is implemented."""
+    if not os.getenv("ADMIN_AUTH_STUB_ENABLED"):
+        raise HTTPException(status_code=501, detail="Admin auth not yet implemented — set ADMIN_AUTH_STUB_ENABLED=1 for local testing")
+    return {"role": "admin"}
 
 
 def _dir_stats(dirpath: Path) -> tuple[int, int]:

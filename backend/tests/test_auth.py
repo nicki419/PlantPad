@@ -16,6 +16,7 @@ def _client_with_data_dir(tmp_path, monkeypatch):
 
 
 def test_storage_stats_returns_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_AUTH_STUB_ENABLED", "1")
     client = _client_with_data_dir(tmp_path, monkeypatch)
 
     # Create a user directory with a couple of diagram files
@@ -39,6 +40,7 @@ def test_storage_stats_returns_data(tmp_path, monkeypatch):
 
 
 def test_storage_stats_empty_when_no_users(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_AUTH_STUB_ENABLED", "1")
     client = _client_with_data_dir(tmp_path, monkeypatch)
     # No users directory at all
     r = client.get('/api/admin/storage')
@@ -49,6 +51,7 @@ def test_storage_stats_empty_when_no_users(tmp_path, monkeypatch):
 
 
 def test_admin_list_files_returns_tree(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_AUTH_STUB_ENABLED", "1")
     client = _client_with_data_dir(tmp_path, monkeypatch)
     diagrams_dir = tmp_path / 'users' / '2' / 'diagrams'
     diagrams_dir.mkdir(parents=True)
@@ -62,6 +65,7 @@ def test_admin_list_files_returns_tree(tmp_path, monkeypatch):
 
 
 def test_admin_delete_file_removes_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_AUTH_STUB_ENABLED", "1")
     client = _client_with_data_dir(tmp_path, monkeypatch)
     diagrams_dir = tmp_path / 'users' / '3' / 'diagrams'
     diagrams_dir.mkdir(parents=True)
@@ -74,6 +78,7 @@ def test_admin_delete_file_removes_it(tmp_path, monkeypatch):
 
 
 def test_admin_delete_folder_removes_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_AUTH_STUB_ENABLED", "1")
     client = _client_with_data_dir(tmp_path, monkeypatch)
     folder = tmp_path / 'users' / '4' / 'diagrams' / 'myfolder'
     folder.mkdir(parents=True)
@@ -83,3 +88,12 @@ def test_admin_delete_folder_removes_it(tmp_path, monkeypatch):
     assert r.status_code == 200
     assert r.json() == {'ok': True}
     assert not folder.exists()
+
+
+def test_admin_endpoints_blocked_without_stub(tmp_path, monkeypatch):
+    """Verify admin endpoints are not open when the auth stub env var is absent."""
+    monkeypatch.delenv("ADMIN_AUTH_STUB_ENABLED", raising=False)
+    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+    client = TestClient(app)
+    r = client.get('/api/admin/storage')
+    assert r.status_code in (401, 403, 501), f"Expected auth failure, got {r.status_code}"

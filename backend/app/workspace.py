@@ -235,6 +235,7 @@ def _build_tree(path: Path, root: Path) -> TreeNode | None:
 
 def list_tree_for_user(user_id: int) -> list:
     """List the file tree for a specific user (admin use)."""
+    _migrate_legacy_data()  # ensure one-time migration has run
     root = settings.data_dir / 'users' / str(user_id) / 'diagrams'
     if not root.exists():
         return []
@@ -249,6 +250,7 @@ def list_tree_for_user(user_id: int) -> list:
 
 def delete_file_for_user(user_id: int, path: str) -> str:
     """Delete a file belonging to a specific user (admin use)."""
+    _migrate_legacy_data()  # ensure one-time migration has run
     root = settings.data_dir / 'users' / str(user_id) / 'diagrams'
     target = resolve_workspace_file(root, path)
     if not target.exists() or not target.is_file():
