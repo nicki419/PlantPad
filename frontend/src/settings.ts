@@ -9,6 +9,8 @@ export interface PlantPadSettings {
   sidebarVisible: boolean;
   splitPercent: number;
   plantyMode: 'floating' | 'sidebar';
+  globalStyleId?: string;
+  globalStyleSource?: string;
 }
 
 export const DEFAULT_SETTINGS: PlantPadSettings = {

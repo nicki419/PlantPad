@@ -52,10 +52,18 @@ export async function saveFile(path: string, content: string): Promise<void> {
   });
 }
 
-export async function renderSvg(source: string, filename: string): Promise<RenderResult> {
+export async function renderSvg(
+  source: string,
+  filename?: string,
+  globalStyle?: string
+): Promise<RenderResult> {
   return request<RenderResult>('/api/render/svg', {
     method: 'POST',
-    body: JSON.stringify({ source, filename }),
+    body: JSON.stringify({
+      source,
+      filename: filename ?? 'diagram.puml',
+      global_style: globalStyle ?? null,
+    }),
   });
 }
 
@@ -230,4 +238,68 @@ export async function createInvite(
   });
   if (!r.ok) throw new Error((await r.json()).detail ?? 'Invite failed');
   return r.json();
+}
+
+export interface ServerStyle {
+  id: string;
+  name: string;
+  description: string | null;
+  source: string;
+  is_global: boolean;
+  share_token: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function fetchStyles(): Promise<ServerStyle[]> {
+  const r = await fetch('/api/styles');
+  if (!r.ok) return [];
+  return r.json();
+}
+
+export async function createServerStyle(name: string, source: string, description?: string): Promise<ServerStyle> {
+  const r = await fetch('/api/styles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, source, description }),
+  });
+  if (!r.ok) throw new Error('Failed to save style');
+  return r.json();
+}
+
+export async function updateServerStyle(
+  id: string,
+  updates: Partial<Pick<ServerStyle, 'name' | 'source' | 'description' | 'is_global'>>
+): Promise<ServerStyle> {
+  const r = await fetch(`/api/styles/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(updates),
+  });
+  if (!r.ok) throw new Error('Failed to update style');
+  return r.json();
+}
+
+export async function deleteServerStyle(id: string): Promise<void> {
+  await fetch(`/api/styles/${id}`, { method: 'DELETE' });
+}
+
+export async function generateShareToken(id: string): Promise<string> {
+  const r = await fetch(`/api/styles/${id}/share`, { method: 'POST' });
+  if (!r.ok) throw new Error('Failed to generate share link');
+  return (await r.json()).token;
+}
+
+export async function fetchSharedStyle(token: string): Promise<ServerStyle> {
+  const r = await fetch(`/api/styles/shared/${token}`);
+  if (!r.ok) throw new Error('Shared style not found');
+  return r.json();
+}
+
+export async function shareStyleWithUser(styleId: string, userId: number): Promise<void> {
+  await fetch(`/api/styles/${styleId}/share-with`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: userId }),
+  });
 }

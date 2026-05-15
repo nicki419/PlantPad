@@ -231,7 +231,7 @@ export function App() {
     const path = activeTab.path;
     const filename = path.split('/').pop() ?? 'diagram.puml';
     setRendering(true);
-    renderSvg(source, filename)
+    renderSvg(source, filename, settings.globalStyleSource || undefined)
       .then(result => {
         setRenderResult(result);
         renderCacheRef.current[path] = { source, result };
@@ -392,7 +392,7 @@ export function App() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
-      renderSvg(source, filename)
+      renderSvg(source, filename, settings.globalStyleSource || undefined)
         .then(result => {
           if (!cancelled) {
             setRenderResult(result);
@@ -446,6 +446,14 @@ export function App() {
     setRenderMode(next.renderMode);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setSidebarVisible((next as any).sidebarVisible ?? true);
+  };
+
+  const handleSetGlobalStyle = (source: string | null, id?: string) => {
+    setSettings(s => ({
+      ...s,
+      globalStyleSource: source ?? undefined,
+      globalStyleId: id,
+    }));
   };
 
   const handleRenderModeChange = (mode: RenderMode) => {
