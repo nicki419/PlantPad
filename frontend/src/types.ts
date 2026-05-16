@@ -25,3 +25,16 @@ export interface DialogProps {
   onCancel: () => void;
 }
 export type PaneMode = 'split' | 'editor' | 'preview';
+
+export interface Project {
+  id: number;
+  name: string;
+  owner_id: number;
+  role: 'owner' | 'editor' | 'viewer';
+}
+
+export interface Member {
+  id: number;
+  email: string;
+  role: 'editor' | 'viewer';
+}

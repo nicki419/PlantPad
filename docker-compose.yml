@@ -1,0 +1,29 @@
+services:
+  plantpad:
+    build: .
+    image: plantpad:local
+    container_name: plantpad
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      - PLANTPAD_DATA_DIR=/data
+      - PLANTPAD_MAX_RENDER_SECONDS=20
+      - PLANTPAD_MAX_SOURCE_BYTES=1048576
+      - PLANTPAD_STATIC_DIR=/app/static
+      - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_JAVA_BINARY=java
+    labels:
+      - "dockflare.enable=true"
+      - "dockflare.hostname=plantuml.tokushiro.com"
+      - "dockflare.service=http://plantpad:3000"
+      - "dockflare.access.policy=authenticate"
+      - "dockflare.access.group=approved-google-users"
+    networks:
+      - cloudflare-net
+
+networks:
+  cloudflare-net:
+    external: true

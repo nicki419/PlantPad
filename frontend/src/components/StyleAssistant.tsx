@@ -8,9 +8,10 @@ import {
 import { StyleCreator } from './StyleCreator';
 
 // Import STYLE_PRESETS from the project's canonical location:
-import { STYLE_PRESETS, type StylePreset } from '../editor/styleBlocks';
+import { STYLE_PRESETS, CATEGORY_LABELS, type StylePreset, type StyleCategory } from '../editor/styleBlocks';
 
 type Tab = 'library' | 'create' | 'shared';
+type CategoryFilter = 'all' | StyleCategory;
 
 interface Props {
   onClose: () => void;
@@ -25,6 +26,8 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   const [sharedWithMeStyles, setSharedWithMeStyles] = useState<ServerStyle[]>([]);
   const [loadingStyles, setLoadingStyles] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const [forkSource, setForkSource] = useState<string | undefined>(undefined);
   // Share panel state
   const [showSharePanel, setShowSharePanel] = useState(false);
   const [shareToken, setShareToken] = useState<string | null>(null);
@@ -34,6 +37,30 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   // Import shared tab
   const [shareInput, setShareInput] = useState('');
   const [shareError, setShareError] = useState('');
+  // Raw skinparam paste import
+  const [rawPaste, setRawPaste] = useState('');
+  const [rawPasteName, setRawPasteName] = useState('');
+  const [rawPasteError, setRawPasteError] = useState('');
+
+  async function handleImportRawPaste() {
+    setRawPasteError('');
+    const cleaned = rawPaste.trim();
+    if (!cleaned) { setRawPasteError('Paste a block of skinparam / !option lines first.'); return; }
+    if (!/skinparam|!option|!include/i.test(cleaned)) {
+      setRawPasteError("Doesn't look like a PlantUML style block — expected `skinparam` or `!option` lines.");
+      return;
+    }
+    const name = rawPasteName.trim() || `Pasted style ${new Date().toISOString().slice(0, 16)}`;
+    try {
+      const saved = await createServerStyle(name, cleaned);
+      setServerStyles(s => [saved, ...s]);
+      setRawPaste('');
+      setRawPasteName('');
+      setTab('library');
+    } catch (err) {
+      setRawPasteError(err instanceof Error ? err.message : 'Failed to save style');
+    }
+  }
   // JSON import
   const [importError, setImportError] = useState('');
 
@@ -152,14 +179,44 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   const builtinStyles: Array<StylePreset & { _builtin: true }> = STYLE_PRESETS.map(s => ({ ...s, _builtin: true as const }));
   const serverStylesAsPresets = serverStyles.map(s => ({
     id: s.id, name: s.name, description: s.description ?? '', block: s.source,
+    category: 'serious' as StyleCategory,
     _builtin: false as const, _serverId: s.id, _isGlobal: s.id === globalStyleId,
   }));
   const sharedAsPresets = sharedWithMeStyles.map(s => ({
     id: `shared-${s.id}`, name: s.name, description: s.description ?? '', block: s.source,
-    _builtin: false as const, _serverId: s.id, _isGlobal: false,
+    category: 'serious' as StyleCategory,
+    _builtin: false as const, _serverId: s.id, _isGlobal: false, _shared: true as const,
   }));
 
   const allLibraryStyles = [...builtinStyles, ...serverStylesAsPresets];
+  const visibleStyles = categoryFilter === 'all'
+    ? allLibraryStyles
+    : allLibraryStyles.filter(s => s.category === categoryFilter);
+
+  async function handleForkBuiltin(style: StylePreset) {
+    setForkSource(style.block);
+    setTab('create');
+  }
+
+  async function handleCopyShared(style: ServerStyle) {
+    try {
+      const saved = await createServerStyle(`${style.name} (copy)`, style.source, style.description ?? undefined);
+      setServerStyles(s => [saved, ...s]);
+      setSelectedId(saved.id);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Copy failed');
+    }
+  }
+
+  function handleExportSharedStyle(style: ServerStyle) {
+    const data = JSON.stringify({ name: style.name, description: style.description, source: style.source }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${style.name.replace(/\s+/g, '-').toLowerCase()}.style.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
   const selectedStyle = allLibraryStyles.find(s => s.id === selectedId) ?? allLibraryStyles[0] ?? null;
   const selectedServerStyle = selectedStyle && !('_builtin' in selectedStyle && selectedStyle._builtin)
     ? serverStyles.find(s => s.id === (selectedStyle as { _serverId?: string })._serverId) ?? null
@@ -192,7 +249,19 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
 
               {loadingStyles && <div className="style-loading">Loading…</div>}
 
-              {allLibraryStyles.map(style => (
+              <div className="style-category-pills">
+                {(['all', 'serious', 'stylish', 'fun', 'dark', 'paper', 'advanced'] as CategoryFilter[]).map(cat => (
+                  <button
+                    key={cat}
+                    className={`pill${categoryFilter === cat ? ' active' : ''}`}
+                    onClick={() => setCategoryFilter(cat)}
+                  >
+                    {cat === 'all' ? 'All' : CATEGORY_LABELS[cat]}
+                  </button>
+                ))}
+              </div>
+
+              {visibleStyles.map(style => (
                 <button
                   key={style.id}
                   className={`style-card${style.id === selectedStyle?.id ? ' active' : ''}${'_isGlobal' in style && style._isGlobal ? ' global' : ''}`}
@@ -212,17 +281,54 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
               {sharedAsPresets.length > 0 && (
                 <>
                   <div className="style-section-header">Shared with me</div>
-                  {sharedAsPresets.map(style => (
-                    <button
-                      key={style.id}
-                      className={`style-card${style.id === selectedStyle?.id ? ' active' : ''}`}
-                      onClick={() => setSelectedId(style.id)}
-                    >
-                      <span className="badge blue">Shared</span>
-                      <strong>{style.name}</strong>
-                      <small>{style.description}</small>
-                    </button>
-                  ))}
+                  {sharedAsPresets.map(style => {
+                    const serverStyle = sharedWithMeStyles.find(s => `shared-${s.id}` === style.id);
+                    return (
+                      <div key={style.id} className={`style-card${style.id === selectedStyle?.id ? ' active' : ''}`}>
+                        <button
+                          className="style-card-clickable"
+                          onClick={() => setSelectedId(style.id)}
+                          style={{ background: 'transparent', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+                        >
+                          <span className="badge blue">Shared</span>
+                          <strong>{style.name}</strong>
+                          <small>{style.description}</small>
+                        </button>
+                        {serverStyle && (
+                          <div className="style-shared-actions" style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+                            <button
+                              className="btn sm"
+                              onClick={(e) => { e.stopPropagation(); handleApplyPreset({ id: style.id, name: style.name, description: style.description, block: style.block }); }}
+                              title="Apply this style to the current file"
+                            >
+                              Apply
+                            </button>
+                            <button
+                              className="btn sm"
+                              onClick={(e) => { e.stopPropagation(); onSetGlobal(style.block, style.id); }}
+                              title="Use this as your global style"
+                            >
+                              Set global
+                            </button>
+                            <button
+                              className="btn sm"
+                              onClick={(e) => { e.stopPropagation(); handleCopyShared(serverStyle); }}
+                              title="Save a copy you can edit"
+                            >
+                              Copy to library
+                            </button>
+                            <button
+                              className="btn sm"
+                              onClick={(e) => { e.stopPropagation(); handleExportSharedStyle(serverStyle); }}
+                              title="Download as JSON"
+                            >
+                              Export
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </>
               )}
             </div>
@@ -236,21 +342,26 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
                       <small>{selectedStyle.description}</small>
                     </div>
                     <div className="style-detail-actions">
+                      <button
+                        className={`btn sm${'_isGlobal' in selectedStyle && selectedStyle._isGlobal ? ' active' : ''}${globalStyleId === selectedStyle.id ? ' active' : ''}`}
+                        onClick={() => {
+                          const isCurrentGlobal = ('_isGlobal' in selectedStyle && selectedStyle._isGlobal) || globalStyleId === selectedStyle.id;
+                          if (isCurrentGlobal) {
+                            onSetGlobal(null);
+                          } else {
+                            onSetGlobal(selectedStyle.block, selectedStyle.id);
+                          }
+                        }}
+                        title="Apply this style to every diagram in this project"
+                      >
+                        {(('_isGlobal' in selectedStyle && selectedStyle._isGlobal) || globalStyleId === selectedStyle.id) ? '✓ Global' : 'Set as global'}
+                      </button>
+                      {'_builtin' in selectedStyle && selectedStyle._builtin && (
+                        <button className="btn sm" onClick={() => handleForkBuiltin(selectedStyle)}>Fork to edit</button>
+                      )}
                       {selectedServerStyle && (
                         <>
                           <button className="btn sm" onClick={() => handleExportStyle(selectedServerStyle)}>Export</button>
-                          <button
-                            className={`btn sm${'_isGlobal' in selectedStyle && selectedStyle._isGlobal ? ' active' : ''}`}
-                            onClick={() => {
-                              if ('_isGlobal' in selectedStyle && selectedStyle._isGlobal) {
-                                onSetGlobal(null);
-                              } else {
-                                onSetGlobal(selectedStyle.block, selectedServerStyle.id);
-                              }
-                            }}
-                          >
-                            {'_isGlobal' in selectedStyle && selectedStyle._isGlobal ? 'Remove global' : 'Set as global'}
-                          </button>
                           <button className="btn sm" onClick={() => { setShowSharePanel(p => !p); setShareToken(null); setShareMsg(''); }}>Share</button>
                           <button className="btn sm danger" onClick={() => handleDelete(selectedServerStyle.id)}>Delete</button>
                         </>
@@ -304,8 +415,12 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
 
         {tab === 'create' && (
           <StyleCreator
-            onSave={handleSaveNew}
-            onCancel={() => setTab('library')}
+            initialSource={forkSource}
+            onSave={(name, source) => {
+              handleSaveNew(name, source);
+              setForkSource(undefined);
+            }}
+            onCancel={() => { setTab('library'); setForkSource(undefined); }}
           />
         )}
 
@@ -321,7 +436,35 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
               />
             </label>
             {shareError && <small className="error">{shareError}</small>}
-            <button className="btn primary sm" onClick={handleImportShared}>Import style</button>
+            <button className="btn primary sm" onClick={handleImportShared}>Import shared style</button>
+
+            <div className="style-import-divider" />
+
+            <div className="ttl small">Or paste raw <code>skinparam</code> block</div>
+            <p className="style-import-hint">Drop any PlantUML style snippet (lines starting with <code>skinparam</code>, <code>!option</code>, etc.). Comments and blank lines are kept.</p>
+            <label className="field-label">
+              Style name
+              <input
+                value={rawPasteName}
+                onChange={e => setRawPasteName(e.target.value)}
+                placeholder="e.g. SpeedAdmin teal"
+              />
+            </label>
+            <label className="field-label">
+              Paste style block
+              <textarea
+                value={rawPaste}
+                onChange={e => setRawPaste(e.target.value)}
+                rows={10}
+                spellCheck={false}
+                placeholder={`skinparam backgroundColor #EAF4F6\nskinparam ArrowColor #06485A\nskinparam ClassBorderColor #0B8EA0\n…`}
+                className="style-raw-paste-input"
+              />
+            </label>
+            {rawPasteError && <small className="error">{rawPasteError}</small>}
+            <button className="btn primary sm" onClick={handleImportRawPaste} disabled={!rawPaste.trim()}>
+              Import as new style
+            </button>
           </div>
         )}
       </div>

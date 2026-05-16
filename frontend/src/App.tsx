@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile } from './api/client';
+import {
+  openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport,
+  createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
+  projectsApi,
+} from './api/client';
 import { useAuth } from './contexts/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { AcceptInvitePage } from './components/AcceptInvitePage';
+import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -17,10 +22,13 @@ import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
+import { PlantyPanel } from './components/PlantyPanel';
+import { VisualEditor } from './components/VisualEditor';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
+import { formatPlantUml } from './lib/plantumlFormatter';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
-import type { DialogProps, FileNode, OpenTab, PaneMode, RenderMode } from './types';
+import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
 import type { ExportFormat, ExportOptions } from './api/client';
 
 function minimalPlantUml(path: string): string {
@@ -43,7 +51,6 @@ function suggestedCopyPath(path: string): string {
   return `${folder}${filename.slice(0, dotIndex)}-copy${filename.slice(dotIndex)}`;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function collectFilePaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'file' ? [n.path] : collectFilePaths(n.children ?? []));
 }
@@ -62,6 +69,9 @@ export function App() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [splitPercent, setSplitPercent] = useState<number>(() => (loadSettings() as any).splitPercent ?? 50);
 
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProject, setActiveProject] = useState<Project | null>(null);
+
   // Tabs
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -76,6 +86,16 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusMessage, setStatusMessage] = useState('connecting...');
 
+  // Surface ?google_linked=1 redirect after a Google sign-in attached to an existing account.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('google_linked') === '1') {
+      setStatusMessage('Your Google account is now linked to this PlantPad account.');
+      p.delete('google_linked');
+      window.history.replaceState({}, '', window.location.pathname + (p.toString() ? `?${p}` : ''));
+    }
+  }, []);
+
   // Render
   const [renderResult, setRenderResult] = useState<Awaited<ReturnType<typeof renderSvg>> | null>(null);
   const [rendering, setRendering] = useState(false);
@@ -86,6 +106,7 @@ export function App() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdminStorage, setShowAdminStorage] = useState(false);
+  const [showPlanty, setShowPlanty] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
 
   // Dialog (replaces window.prompt / window.confirm)
@@ -102,11 +123,15 @@ export function App() {
   // Profile modal
   const [showProfile, setShowProfile] = useState(false);
 
+  // Visual editor
+  const [visualMode, setVisualMode] = useState(false);
+  useEffect(() => { setVisualMode(false); }, [activeTabId]);
+
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
 
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
-  const renderCacheRef = useRef<Record<string, { source: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
+  const renderCacheRef = useRef<Record<string, { source: string; globalStyle: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
 
   const { user, loading: authLoading, authEnabled } = useAuth();
 
@@ -136,18 +161,43 @@ export function App() {
     });
   }
 
+  useEffect(() => {
+    if (authEnabled && !user) return;
+    projectsApi.list()
+      .then(loaded => {
+        setProjects(loaded);
+        setActiveProject(current => current ?? loaded[0] ?? null);
+        if (loaded.length === 0) setStatusMessage('No projects yet. Create one from the project switcher.');
+      })
+      .catch(error => setStatusMessage(error instanceof Error ? error.message : 'failed to load projects'));
+  }, [authEnabled, user]);
+
   // --- Tree ---
-  async function refreshTree(): Promise<FileNode[]> {
-    const nodes = await fetchWorkspaceTree();
+  async function refreshTree(projectId = activeProject?.id): Promise<FileNode[]> {
+    if (!projectId) {
+      setTree([]);
+      return [];
+    }
+    const nodes = await fetchWorkspaceTree(projectId);
     setTree(nodes);
     return nodes;
   }
 
   useEffect(() => {
-    refreshTree()
-      .then(() => setStatusMessage('workspace connected'))
+    if (!activeProject) {
+      setTree([]);
+      return;
+    }
+    setOpenTabs([]);
+    setActiveTabId(null);
+    setDocuments({});
+    setSavedDocuments({});
+    renderCacheRef.current = {};
+    refreshTree(activeProject.id)
+      .then(() => setStatusMessage(`project: ${activeProject.name}`))
       .catch(() => setStatusMessage('backend offline'));
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProject?.id]);
 
   // --- Dark mode ---
   useEffect(() => {
@@ -165,6 +215,30 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // Ctrl+S in visual mode (EditorPane is unmounted so its shortcut is gone)
+  useEffect(() => {
+    if (!visualMode) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); handleSave(); }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visualMode, activeTabId]);
+
+  // Shift+Cmd/Ctrl+F: Format current source. Works in both text and visual modes.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        handleFormat();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTabId]);
 
   // --- Tab management ---
   const source = documents[activeTab?.path ?? ''] ?? '';
@@ -197,12 +271,13 @@ export function App() {
 
   // --- File operations ---
   const handleOpenPath = async (path: string) => {
+    if (!activeProject) return;
     if (documents[path] !== undefined) {
       openTab(path, documents[path]);
       return;
     }
     try {
-      const content = await openFile(path);
+      const content = await openFile(path, activeProject.id);
       openTab(path, content);
       setStatusMessage(`opened ${path}`);
     } catch (error) {
@@ -211,9 +286,9 @@ export function App() {
   };
 
   const handleSave = async () => {
-    if (!activeTab) return;
+    if (!activeTab || !activeProject) return;
     try {
-      await saveFile(activeTab.path, source);
+      await saveFile(activeTab.path, source, activeProject.id);
       setSavedDocuments(s => ({ ...s, [activeTab.path]: source }));
       setStatusMessage(`saved ${activeTab.path}`);
     } catch (error) {
@@ -226,15 +301,53 @@ export function App() {
     setDocuments(d => ({ ...d, [activeTab.path]: nextSource }));
   };
 
-  const handleManualRender = () => {
+  const handleFormat = () => {
     if (!activeTab) return;
+    const { source: formatted, stats } = formatPlantUml(source);
+    if (formatted === source) {
+      setStatusMessage('already clean');
+      return;
+    }
+    setDocuments(d => ({ ...d, [activeTab.path]: formatted }));
+    const bits: string[] = [];
+    if (stats.duplicateSkinparamsRemoved) bits.push(`${stats.duplicateSkinparamsRemoved} dup skinparam${stats.duplicateSkinparamsRemoved > 1 ? 's' : ''}`);
+    if (stats.deprecatedRemoved) bits.push(`${stats.deprecatedRemoved} deprecated`);
+    if (stats.handwrittenRewritten) bits.push(`handwritten rewritten`);
+    if (stats.blankLinesCollapsed) bits.push(`${stats.blankLinesCollapsed} blank line${stats.blankLinesCollapsed > 1 ? 's' : ''}`);
+    setStatusMessage(`formatted${bits.length ? ` · ${bits.join(', ')}` : ''}`);
+  };
+
+  // Autosave: debounce 1.5s after the latest edit, persist per-user via the project.
+  useEffect(() => {
+    if (!activeTab || !activeProject) return;
+    const path = activeTab.path;
+    const current = documents[path];
+    if (current === undefined) return;
+    if (savedDocuments[path] === current) return;
+    const timer = window.setTimeout(() => {
+      saveFile(path, current, activeProject.id)
+        .then(() => {
+          setSavedDocuments(s => ({ ...s, [path]: current }));
+          setStatusMessage('autosaved');
+        })
+        .catch(err => {
+          setStatusMessage(err instanceof Error ? `autosave failed: ${err.message}` : 'autosave failed');
+        });
+    }, 1500);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documents, activeTab?.path, activeProject?.id]);
+
+  const handleManualRender = () => {
+    if (!activeTab || !activeProject) return;
     const path = activeTab.path;
     const filename = path.split('/').pop() ?? 'diagram.puml';
     setRendering(true);
-    renderSvg(source, filename, settings.globalStyleSource || undefined)
+    const globalStyle = settings.globalStyleSource ?? '';
+    renderSvg(source, filename, globalStyle || undefined, activeProject.id)
       .then(result => {
         setRenderResult(result);
-        renderCacheRef.current[path] = { source, result };
+        renderCacheRef.current[path] = { source, globalStyle, result };
         setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
       })
       .catch(() => setRenderResult({ ok: false, error: 'Preview unavailable', details: '' }))
@@ -248,10 +361,11 @@ export function App() {
   const handleNewItemConfirm = async (path: string) => {
     const mode = newItemMode; // capture before clearing
     setNewItemMode(null);
+    if (!activeProject) return;
     if (mode === 'file') {
       const content = minimalPlantUml(path);
       try {
-        await createFile(path, content);
+        await createFile(path, content, activeProject.id);
         setSavedDocuments(s => ({ ...s, [path]: content }));
         openTab(path, content);
         await refreshTree();
@@ -261,7 +375,7 @@ export function App() {
       }
     } else if (mode === 'folder') {
       try {
-        await createFolder(path);
+        await createFolder(path, activeProject.id);
         await refreshTree();
         setStatusMessage(`created folder ${path}`);
       } catch (error) {
@@ -271,14 +385,14 @@ export function App() {
   };
 
   const handleRename = async (node: FileNode) => {
-    if (node.type !== 'file') return;
+    if (node.type !== 'file' || !activeProject) return;
     let requestedPath: string;
     try { requestedPath = await showPrompt('Rename file', 'New path', node.path); }
     catch { return; }
     const newPath = normalizeDiagramPath(requestedPath);
     if (!newPath || newPath === node.path) return;
     try {
-      const payload = await renameFile(node.path, newPath);
+      const payload = await renameFile(node.path, newPath, activeProject.id);
       const renamedPath = payload.path;
       setDocuments(d => { const n = { ...d }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
@@ -296,15 +410,15 @@ export function App() {
   };
 
   const handleDuplicate = async (node: FileNode) => {
-    if (node.type !== 'file') return;
+    if (node.type !== 'file' || !activeProject) return;
     let requestedPath: string;
     try { requestedPath = await showPrompt('Duplicate to', 'Target path', suggestedCopyPath(node.path)); }
     catch { return; }
     const targetPath = normalizeDiagramPath(requestedPath);
     if (!targetPath || targetPath === node.path) return;
     try {
-      const payload = await duplicateFile(node.path, targetPath);
-      const content = await openFile(payload.path);
+      const payload = await duplicateFile(node.path, targetPath, activeProject.id);
+      const content = await openFile(payload.path, activeProject.id);
       setSavedDocuments(s => ({ ...s, [payload.path]: content }));
       openTab(payload.path, content);
       await refreshTree();
@@ -315,11 +429,11 @@ export function App() {
   };
 
   const handleDelete = async (node: FileNode) => {
-    if (node.type !== 'file') return;
+    if (node.type !== 'file' || !activeProject) return;
     try { await showConfirm('Delete file', `Delete ${node.path}? This cannot be undone.`, 'Delete', true); }
     catch { return; }
     try {
-      await deleteFile(node.path);
+      await deleteFile(node.path, activeProject.id);
       setDocuments(d => { const n = { ...d }; delete n[node.path]; return n; });
       setSavedDocuments(s => { const n = { ...s }; delete n[node.path]; return n; });
       delete renderCacheRef.current[node.path];
@@ -332,11 +446,11 @@ export function App() {
   };
 
   const handleDeleteFolder = async (node: FileNode) => {
-    if (node.type !== 'folder') return;
+    if (node.type !== 'folder' || !activeProject) return;
     try { await showConfirm('Delete folder', `Delete "${node.path}" and all files inside? This cannot be undone.`, 'Delete folder', true); }
     catch { return; }
     try {
-      await deleteFolder(node.path);
+      await deleteFolder(node.path, activeProject.id);
       const folderPrefix = node.path + '/';
       setOpenTabs(tabs => tabs.filter(t => !t.path.startsWith(folderPrefix)));
       setDocuments(d => { const n = { ...d }; for (const k of Object.keys(n)) if (k.startsWith(folderPrefix)) delete n[k]; return n; });
@@ -352,11 +466,12 @@ export function App() {
   };
 
   const handleMoveFile = async (sourcePath: string, targetFolder: string) => {
+    if (!activeProject) return;
     const filename = sourcePath.split('/').pop() ?? sourcePath;
     const newPath = `${targetFolder}/${filename}`;
     if (newPath === sourcePath) return;
     try {
-      const payload = await renameFile(sourcePath, newPath);
+      const payload = await renameFile(sourcePath, newPath, activeProject.id);
       setDocuments(d => { const n = { ...d }; if (sourcePath in n) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (sourcePath in s) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       if (sourcePath in renderCacheRef.current) {
@@ -374,13 +489,15 @@ export function App() {
 
   // --- Render ---
   useEffect(() => {
-    if (!activeTab) return;
+    if (!activeTab || !activeProject) return;
     const path = activeTab.path;
     const filename = path.split('/').pop() ?? 'diagram.puml';
 
-    // Cache hit: source hasn't changed since the last successful render for this file.
+    const globalStyle = settings.globalStyleSource ?? '';
+
+    // Cache hit: source AND global style both unchanged since the last successful render.
     const cached = renderCacheRef.current[path];
-    if (cached && cached.source === source) {
+    if (cached && cached.source === source && cached.globalStyle === globalStyle) {
       setRenderResult(cached.result);
       return;
     }
@@ -392,11 +509,11 @@ export function App() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
-      renderSvg(source, filename, settings.globalStyleSource || undefined)
+      renderSvg(source, filename, globalStyle || undefined, activeProject.id)
         .then(result => {
           if (!cancelled) {
             setRenderResult(result);
-            renderCacheRef.current[path] = { source, result };
+            renderCacheRef.current[path] = { source, globalStyle, result };
             setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
           }
         })
@@ -406,13 +523,14 @@ export function App() {
         .finally(() => { if (!cancelled) setRendering(false); });
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [activeTab?.path, source, renderMode]);
+  }, [activeTab?.path, source, renderMode, activeProject?.id, settings.globalStyleSource]);
 
   // --- Export ---
   const handleExport = async (format: ExportFormat, options?: ExportOptions) => {
+    if (!activeProject) return;
     setExporting(format);
     try {
-      await downloadExport(format, source, activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'diagram', options);
+      await downloadExport(format, source, activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'diagram', options, activeProject.id, settings.globalStyleSource || undefined);
       setStatusMessage(`exported ${format.toUpperCase()}`);
       setShowExport(false);
     } catch (error) {
@@ -429,9 +547,20 @@ export function App() {
   };
 
   const handleCreateTemplate = async (template: DiagramTemplate) => {
-    const path = `templates/${Date.now()}-${template.filename}`;
+    if (!activeProject) return;
+    const existingPaths = new Set(collectFilePaths(tree));
+    const base = `templates/${template.filename}`;
+    let path = base;
+    if (existingPaths.has(path)) {
+      const dot = base.lastIndexOf('.');
+      const stem = dot >= 0 ? base.slice(0, dot) : base;
+      const ext = dot >= 0 ? base.slice(dot) : '';
+      let n = 2;
+      while (existingPaths.has(`${stem}-${n}${ext}`)) n++;
+      path = `${stem}-${n}${ext}`;
+    }
     try {
-      await createFile(path, template.source);
+      await createFile(path, template.source, activeProject.id);
       setSavedDocuments(s => ({ ...s, [path]: template.source }));
       openTab(path, template.source);
       setShowTemplates(false);
@@ -486,6 +615,8 @@ export function App() {
   const inviteToken = params.get('token');
   const isAcceptInvite = window.location.pathname === '/accept-invite' && !!inviteToken;
   if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
+  const isResetPassword = window.location.pathname === '/reset-password' && !!params.get('token');
+  if (isResetPassword) return <ResetPasswordPage token={params.get('token')!} />;
 
   if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
   if (authEnabled && !user) return <LoginPage />;
@@ -516,20 +647,25 @@ export function App() {
         onOpenStyle={() => setShowStyle(true)}
         onOpenTemplates={() => setShowTemplates(true)}
         onOpenSettings={() => setShowSettings(true)}
-        onOpenAdminStorage={() => setShowAdminStorage(true)}
+        onOpenAdminStorage={user?.role === 'admin' ? () => setShowAdminStorage(true) : undefined}
+        plantyOpen={showPlanty}
+        onTogglePlanty={user ? () => setShowPlanty(p => !p) : undefined}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
         onNewFile={handleNewFile}
         onNewFolder={handleNewFolder}
         onSave={handleSave}
+        onFormat={handleFormat}
         hasActiveFile={!!activeTab}
+        visualMode={visualMode}
+        onToggleVisual={() => setVisualMode(v => !v)}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode(d => !d)}
         onQuickAction={() => setShowCommandPalette(true)}
         onOpenProfile={() => setShowProfile(true)}
         currentUser={user}
       />
-      <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}`}>
+      <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}${showPlanty && settings.plantyMode === 'sidebar' ? ' planty-open' : ''}`}>
         <Sidebar
           tree={tree}
           activePath={activeTab?.path ?? ''}
@@ -543,6 +679,15 @@ export function App() {
           onDelete={handleDelete}
           onDeleteFolder={handleDeleteFolder}
           onMoveFile={handleMoveFile}
+          activeProject={activeProject}
+          projects={projects}
+          onProjectSwitch={setActiveProject}
+          onProjectsChange={nextProjects => {
+            setProjects(nextProjects);
+            if (activeProject && !nextProjects.some(project => project.id === activeProject.id)) {
+              setActiveProject(nextProjects[0] ?? null);
+            }
+          }}
         />
         <main className="main">
           <div className="tabs">
@@ -559,16 +704,20 @@ export function App() {
             {openTabs.length === 0 && <div className="tab-empty">Open a file from the sidebar</div>}
           </div>
           <div className="split" style={splitStyle}>
-            <EditorPane
-              ref={editorRef}
-              source={source}
-              path={activeTab?.path ?? ''}
-              dirty={dirty}
-              onChange={handleChange}
-              onSave={handleSave}
-              maximized={paneMode === 'editor'}
-              onMaximize={() => setPaneMode(m => m === 'editor' ? 'split' : 'editor')}
-            />
+            {visualMode ? (
+              <VisualEditor source={source} onChange={handleChange} onExitVisual={() => setVisualMode(false)} />
+            ) : (
+              <EditorPane
+                ref={editorRef}
+                source={source}
+                path={activeTab?.path ?? ''}
+                dirty={dirty}
+                onChange={handleChange}
+                onSave={handleSave}
+                maximized={paneMode === 'editor'}
+                onMaximize={() => setPaneMode(m => m === 'editor' ? 'split' : 'editor')}
+              />
+            )}
             <div className="split-handle" onMouseDown={handleSplitMouseDown} onDoubleClick={() => setSplitPercent(50)} />
             <PreviewPane
               result={renderResult}
@@ -581,6 +730,25 @@ export function App() {
             />
           </div>
         </main>
+        {showPlanty && user && (
+          <PlantyPanel
+            source={source}
+            mode={settings.plantyMode}
+            hasServerAccess={user.role === 'admin' || !!user.planty_enabled}
+            onApplyDiagram={newSource => {
+              handleChange(newSource);
+              if (activeTab) {
+                setSavedDocuments(s => ({ ...s, [activeTab.path]: newSource }));
+              }
+            }}
+            onClose={() => setShowPlanty(false)}
+            lastRenderError={renderResult && !renderResult.ok ? {
+              error: renderResult.error ?? 'Render failed',
+              line: renderResult.line ?? undefined,
+              details: renderResult.details ?? undefined,
+            } : null}
+          />
+        )}
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
       {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
@@ -594,13 +762,16 @@ export function App() {
       )}
       {showTemplates && <TemplateGallery onClose={() => setShowTemplates(false)} onCreate={handleCreateTemplate} />}
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
-      {showAdminStorage && (
-        <div className="scrim" onMouseDown={() => setShowAdminStorage(false)}>
-          <div className="modal admin-storage-modal" onMouseDown={e => e.stopPropagation()}>
-            <div className="modal-hdr">
-              <div className="ttl">Admin — Storage &amp; Files</div>
-              <button className="modal-close" onClick={() => setShowAdminStorage(false)}>×</button>
+      {showAdminStorage && user?.role === 'admin' && (
+        <div className="admin-page">
+          <div className="admin-page-header">
+            <div className="admin-page-title">
+              <span className="hdr-logo">P</span>
+              <h1>PlantPad Admin</h1>
             </div>
+            <button className="btn" onClick={() => setShowAdminStorage(false)}>← Back to editor</button>
+          </div>
+          <div className="admin-page-body">
             <AdminStoragePanel />
           </div>
         </div>

@@ -118,16 +118,31 @@ class ProfileUpdateRequest(BaseModel):
     display_name: str | None = None
     current_password: str | None = None
     new_password: str | None = None
+    avatar_url: str | None = None
+
+
+class PasswordResetRequest(BaseModel):
+    email: str
+
+
+class PasswordResetComplete(BaseModel):
+    token: str
+    new_password: str
 
 class UserResponse(BaseModel):
     id: int
     email: str
     display_name: str | None
     role: str
+    planty_enabled: bool = False
+    has_password: bool = False
+    has_google: bool = False
+    avatar_url: str | None = None
 
 class InviteRequest(BaseModel):
     email: str
     role: str = 'user'
+    password: str | None = None  # If provided, user can log in immediately; otherwise email-only flow
 
 class InviteResponse(BaseModel):
     id: int

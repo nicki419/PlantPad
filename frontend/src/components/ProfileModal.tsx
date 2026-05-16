@@ -1,60 +1,60 @@
 import { useState } from 'react';
-import { updateProfile, createInvite, searchUsers, type AuthUser } from '../api/client';
+import { updateProfile, requestPasswordReset } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { Avatar } from './Avatar';
+
+type PwMode = 'none' | 'create' | 'change';
 
 export function ProfileModal({ onClose }: { onClose: () => void }) {
   const { user, refresh, logout } = useAuth();
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url ?? '');
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
+  const [pwMode, setPwMode] = useState<PwMode>('none');
   const [message, setMessage] = useState('');
-  const [tab, setTab] = useState<'profile' | 'invite'>('profile');
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'user' | 'admin'>('user');
-  const [inviteResult, setInviteResult] = useState('');
-  const [searchQ, setSearchQ] = useState('');
-  const [searchResults, setSearchResults] = useState<AuthUser[]>([]);
+  const [sendingReset, setSendingReset] = useState(false);
+
+  if (!user) return null;
+
+  const hasPassword = !!user.has_password;
+  const hasGoogle = !!user.has_google;
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     setMessage('');
     try {
-      await updateProfile({
+      const payload: Parameters<typeof updateProfile>[0] = {
         display_name: displayName || undefined,
-        current_password: currentPw || undefined,
-        new_password: newPw || undefined,
-      });
+        avatar_url: avatarUrl !== (user!.avatar_url ?? '') ? avatarUrl : undefined,
+      };
+      if (pwMode !== 'none' && newPw) {
+        payload.new_password = newPw;
+        if (pwMode === 'change') payload.current_password = currentPw;
+      }
+      await updateProfile(payload);
       await refresh();
       setCurrentPw('');
       setNewPw('');
+      setPwMode('none');
       setMessage('Profile updated.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Update failed');
     }
   }
 
-  async function handleInvite(e: React.FormEvent) {
-    e.preventDefault();
-    setInviteResult('');
+  async function handleSendReset() {
+    if (!user) return;
+    setSendingReset(true);
+    setMessage('');
     try {
-      const result = await createInvite(inviteEmail, inviteRole);
-      setInviteResult(
-        `Invite created. Share this link:\n${window.location.origin}/accept-invite?token=${result.token}`
-      );
-      setInviteEmail('');
-    } catch (err) {
-      setInviteResult(err instanceof Error ? err.message : 'Invite failed');
+      await requestPasswordReset(user.email);
+      setMessage(`A reset link has been emailed to ${user.email}. Check your inbox.`);
+    } catch {
+      setMessage('Could not send reset email.');
+    } finally {
+      setSendingReset(false);
     }
-  }
-
-  async function handleSearch(q: string) {
-    setSearchQ(q);
-    if (q.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    const results = await searchUsers(q);
-    setSearchResults(results);
   }
 
   async function handleLogout() {
@@ -69,115 +69,125 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           <div className="ttl">Account</div>
           <button className="modal-close" onClick={onClose}>×</button>
         </div>
-        <div className="profile-tabs">
-          <button
-            className={tab === 'profile' ? 'active' : ''}
-            onClick={() => setTab('profile')}
-          >
-            Profile
-          </button>
-          {user?.role === 'admin' && (
-            <button
-              className={tab === 'invite' ? 'active' : ''}
-              onClick={() => setTab('invite')}
-            >
-              Invite &amp; Users
-            </button>
+
+        <form className="profile-form" onSubmit={handleSaveProfile}>
+          <Avatar
+            email={user.email}
+            nickname={user.display_name}
+            gravatarUrl={user.avatar_url ?? undefined}
+            size={64}
+            className="profile-avatar-img"
+            inline
+          />
+          <small className="profile-email">{user.email} · {user.role}</small>
+
+          <div className="profile-sign-in-methods">
+            <span className={`sign-in-chip${hasGoogle ? ' active' : ''}`}>
+              {hasGoogle ? '✓' : '○'} Google
+            </span>
+            <span className={`sign-in-chip${hasPassword ? ' active' : ''}`}>
+              {hasPassword ? '✓' : '○'} Password
+            </span>
+          </div>
+
+          <label className="field-label">
+            Display name
+            <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your name" />
+          </label>
+
+          <label className="field-label">
+            Avatar URL <small className="profile-hint">(blank uses Gravatar from your email)</small>
+            <input
+              type="url"
+              value={avatarUrl}
+              onChange={e => setAvatarUrl(e.target.value)}
+              placeholder="https://example.com/me.png"
+            />
+          </label>
+
+          {/* Password section: shape depends on whether one exists */}
+          {pwMode === 'none' && (
+            <div className="profile-password-block">
+              {hasPassword ? (
+                <>
+                  <button type="button" className="btn sm" onClick={() => setPwMode('change')}>
+                    Change password
+                  </button>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={handleSendReset}
+                    disabled={sendingReset}
+                  >
+                    {sendingReset ? 'Sending…' : "I don't remember it — email me a reset link"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn sm" onClick={() => setPwMode('create')}>
+                    Create a password
+                  </button>
+                  <small className="profile-hint">
+                    You currently sign in with Google. Adding a password gives you a second way in.
+                  </small>
+                </>
+              )}
+            </div>
           )}
-        </div>
 
-        {tab === 'profile' && (
-          <form className="profile-form" onSubmit={handleSaveProfile}>
-            <div className="profile-avatar">
-              {(user?.display_name || user?.email || '?')[0].toUpperCase()}
-            </div>
-            <small className="profile-email">{user?.email} · {user?.role}</small>
-            <label className="field-label">
-              Display name
-              <input
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                placeholder="Your name"
-              />
-            </label>
-            <label className="field-label">
-              Current password
-              <input
-                type="password"
-                value={currentPw}
-                onChange={e => setCurrentPw(e.target.value)}
-                placeholder="Required to change password"
-              />
-            </label>
-            <label className="field-label">
-              New password
-              <input
-                type="password"
-                value={newPw}
-                onChange={e => setNewPw(e.target.value)}
-                placeholder="Leave blank to keep current"
-              />
-            </label>
-            {message && <small className="profile-message">{message}</small>}
-            <div className="profile-actions">
-              <button type="submit" className="btn primary sm">Save changes</button>
-              <button type="button" className="btn sm danger" onClick={handleLogout}>Sign out</button>
-            </div>
-          </form>
-        )}
-
-        {tab === 'invite' && (
-          <div className="invite-panel">
-            <p className="ttl small">Search existing users</p>
-            <label className="field-label">
-              <input
-                value={searchQ}
-                onChange={e => handleSearch(e.target.value)}
-                placeholder="Name or email…"
-              />
-            </label>
-            {searchResults.length > 0 && (
-              <div className="user-search-results">
-                {searchResults.map(u => (
-                  <div key={u.id} className="user-card">
-                    <div className="user-avatar">
-                      {(u.display_name || u.email)[0].toUpperCase()}
-                    </div>
-                    <div>
-                      <strong>{u.display_name ?? u.email}</strong>
-                      <small> {u.email} · {u.role}</small>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            <p className="ttl small">Invite someone</p>
-            <form onSubmit={handleInvite} className="invite-form">
+          {pwMode === 'change' && (
+            <>
               <label className="field-label">
-                Email address
+                Current password
                 <input
-                  type="email"
-                  value={inviteEmail}
-                  onChange={e => setInviteEmail(e.target.value)}
-                  placeholder="colleague@example.com"
-                  required
+                  type="password"
+                  value={currentPw}
+                  onChange={e => setCurrentPw(e.target.value)}
+                  autoComplete="current-password"
                 />
               </label>
               <label className="field-label">
-                Role
-                <select
-                  value={inviteRole}
-                  onChange={e => setInviteRole(e.target.value as 'user' | 'admin')}
-                >
-                  <option value="user">User</option>
-                  <option value="admin">Admin</option>
-                </select>
+                New password
+                <input
+                  type="password"
+                  value={newPw}
+                  onChange={e => setNewPw(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
+                />
               </label>
-              {inviteResult && <pre className="invite-result">{inviteResult}</pre>}
-              <button type="submit" className="btn primary sm">Send invite</button>
-            </form>
+              <button type="button" className="link-btn" onClick={() => { setPwMode('none'); setCurrentPw(''); setNewPw(''); }}>
+                Cancel password change
+              </button>
+            </>
+          )}
+
+          {pwMode === 'create' && (
+            <>
+              <label className="field-label">
+                New password
+                <input
+                  type="password"
+                  value={newPw}
+                  onChange={e => setNewPw(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                />
+              </label>
+              <button type="button" className="link-btn" onClick={() => { setPwMode('none'); setNewPw(''); }}>
+                Cancel
+              </button>
+            </>
+          )}
+
+          {message && <small className="profile-message">{message}</small>}
+
+          <div className="profile-actions">
+            <button type="submit" className="btn primary sm">Save changes</button>
+            <button type="button" className="btn sm danger" onClick={handleLogout}>Sign out</button>
           </div>
-        )}
+        </form>
       </div>
     </div>
   );

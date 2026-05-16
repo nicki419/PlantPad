@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { Avatar } from './Avatar';
 import type { RenderMode } from '../types';
 
 type MenuItemDef =
@@ -43,18 +44,21 @@ interface HeaderProps {
   onNewFile: () => void;
   onNewFolder: () => void;
   onSave: () => void;
+  onFormat?: () => void;
   hasActiveFile: boolean;
+  visualMode: boolean;
+  onToggleVisual: () => void;
   darkMode: boolean;
   onToggleDark: () => void;
   onQuickAction: () => void;
   onOpenProfile?: () => void;
-  currentUser?: { display_name: string | null; email: string } | null;
+  currentUser?: { display_name: string | null; email: string; avatar_url?: string | null } | null;
 }
 
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar, plantyOpen, onTogglePlanty,
-  onNewFile, onNewFolder, onSave, hasActiveFile, darkMode, onToggleDark, onQuickAction,
+  onNewFile, onNewFolder, onSave, onFormat, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
   onOpenProfile, currentUser,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -79,12 +83,15 @@ export function Header({
     { label: 'New Folder', onClick: onNewFolder },
     { sep: true },
     { label: 'Save', kbd: '⌘S', onClick: onSave, disabled: !hasActiveFile },
+    ...(onFormat ? [
+      { label: 'Format / optimize', kbd: '⇧⌘F', onClick: onFormat, disabled: !hasActiveFile } as MenuItemDef,
+    ] : []),
     { label: 'Export…', kbd: '⌘E', onClick: onOpenExport, disabled: !hasActiveFile },
   ];
 
   const editItems: MenuItemDef[] = [
     { label: 'Preferences…', onClick: onOpenSettings },
-    ...(onOpenAdminStorage ? [{ sep: true } as MenuItemDef, { label: 'Admin: Storage…', onClick: onOpenAdminStorage } as MenuItemDef] : []),
+    ...(onOpenAdminStorage ? [{ sep: true } as MenuItemDef, { label: 'Admin…', onClick: onOpenAdminStorage } as MenuItemDef] : []),
   ];
 
   const helpItems: MenuItemDef[] = [
@@ -122,6 +129,14 @@ export function Header({
       >
         ☰
       </button>
+      <button
+        className={`btn sm${visualMode ? ' active' : ''}`}
+        title="Switch to visual editor"
+        onClick={onToggleVisual}
+        disabled={!hasActiveFile}
+      >
+        Visual
+      </button>
       {onTogglePlanty && (
         <button
           className={`btn sm${plantyOpen ? ' planty-active' : ''}`}
@@ -149,13 +164,18 @@ export function Header({
       </button>
       {currentUser && (
         <button
-          className="btn sm icon profile-btn"
+          className="user-menu-btn"
           title="Profile & Account"
           onClick={onOpenProfile}
         >
-          <span className="user-avatar-sm">
-            {(currentUser.display_name || currentUser.email)[0].toUpperCase()}
-          </span>
+          <Avatar
+            email={currentUser.email}
+            nickname={currentUser.display_name}
+            gravatarUrl={currentUser.avatar_url ?? undefined}
+            size={24}
+            inline
+          />
+          <span className="user-name-tag">{currentUser.display_name || currentUser.email.split('@')[0]}</span>
         </button>
       )}
       <button className="btn sm icon" title="Settings" onClick={onOpenSettings}>

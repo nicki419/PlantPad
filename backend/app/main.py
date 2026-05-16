@@ -1,27 +1,33 @@
-from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Response
+from fastapi import Depends, FastAPI, Response
 from fastapi.responses import FileResponse as StaticFileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import export as exporter, renderer, workspace
+from .auth import get_current_user
 from .admin import router as admin_router
 from .auth import router as auth_router
 from .config import settings
-from .database import init_db
+from .database import ensure_default_project, init_db
+from .planty import router as planty_router
+from .projects import require_project_access, router as projects_router
 from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
 
 app = FastAPI(title='PlantPad API', version=settings.app_version)
 app.include_router(admin_router)
 app.include_router(auth_router)
+app.include_router(projects_router)
 app.include_router(styles_router)
+app.include_router(planty_router)
 
 @app.on_event('startup')
 def on_startup():
     init_db()
     from .auth import create_admin_user_if_needed
     create_admin_user_if_needed()
+    ensure_default_project()
 
 
 @app.get('/api/health')
@@ -33,69 +39,87 @@ def health() -> dict[str, str]:
     }
 
 
+def _viewer(project: int, current_user: Annotated[dict, Depends(get_current_user)]) -> int:
+    require_project_access(project, current_user, 'viewer')
+    return project
+
+
+def _editor(project: int, current_user: Annotated[dict, Depends(get_current_user)]) -> int:
+    require_project_access(project, current_user, 'editor')
+    return project
+
+
 @app.get('/api/workspace/tree', response_model=WorkspaceTree)
-def workspace_tree() -> WorkspaceTree:
-    return WorkspaceTree(nodes=workspace.list_tree())
+def workspace_tree(project_id: int = Depends(_viewer)) -> WorkspaceTree:
+    return WorkspaceTree(nodes=workspace.list_tree(project_id))
 
 
 @app.get('/api/files', response_model=FileResponse)
-def open_file(path: str) -> FileResponse:
-    return FileResponse(path=path, content=workspace.read_file(path))
+def open_file(path: str, project_id: int = Depends(_viewer)) -> FileResponse:
+    return FileResponse(path=path, content=workspace.read_file(path, project_id))
 
 
 @app.put('/api/files', response_model=FileResponse)
-def save_file(path: str, payload: FileContent) -> FileResponse:
-    saved_path = workspace.write_file(path, payload.content, overwrite=True)
+def save_file(path: str, payload: FileContent, project_id: int = Depends(_editor)) -> FileResponse:
+    saved_path = workspace.write_file(path, payload.content, project_id, overwrite=True)
     return FileResponse(path=saved_path)
 
 
 @app.post('/api/files', response_model=FileResponse, status_code=201)
-def create_file(payload: CreateFileRequest) -> FileResponse:
-    saved_path = workspace.write_file(payload.path, payload.content, overwrite=False)
+def create_file(payload: CreateFileRequest, project_id: int = Depends(_editor)) -> FileResponse:
+    saved_path = workspace.write_file(payload.path, payload.content, project_id, overwrite=False)
     return FileResponse(path=saved_path)
 
 
 @app.post('/api/folders', response_model=FileResponse, status_code=201)
-def create_folder(payload: CreateFolderRequest) -> FileResponse:
-    folder_path = workspace.create_folder(payload.path)
+def create_folder(payload: CreateFolderRequest, project_id: int = Depends(_editor)) -> FileResponse:
+    folder_path = workspace.create_folder(payload.path, project_id)
     return FileResponse(path=folder_path)
 
 
 
 @app.delete('/api/folders', response_model=FileResponse)
-def delete_folder_endpoint(path: str) -> FileResponse:
-    deleted_path = workspace.delete_folder(path)
+def delete_folder_endpoint(path: str, project_id: int = Depends(_editor)) -> FileResponse:
+    deleted_path = workspace.delete_folder(path, project_id)
     return FileResponse(path=deleted_path)
 @app.post('/api/files/duplicate', response_model=FileResponse, status_code=201)
-def duplicate_file(payload: DuplicateFileRequest) -> FileResponse:
-    duplicated_path = workspace.duplicate_file(payload.source_path, payload.target_path)
+def duplicate_file(payload: DuplicateFileRequest, project_id: int = Depends(_editor)) -> FileResponse:
+    duplicated_path = workspace.duplicate_file(payload.source_path, payload.target_path, project_id)
     return FileResponse(path=duplicated_path)
 
 
 @app.delete('/api/files', response_model=FileResponse)
-def delete_file(path: str) -> FileResponse:
-    deleted_path = workspace.delete_file(path)
+def delete_file(path: str, project_id: int = Depends(_editor)) -> FileResponse:
+    deleted_path = workspace.delete_file(path, project_id)
     return FileResponse(path=deleted_path)
 
 
 @app.get('/api/files/versions', response_model=FileVersionsResponse)
-def list_file_versions(path: str) -> FileVersionsResponse:
-    return FileVersionsResponse(path=path, versions=workspace.list_versions(path))
+def list_file_versions(path: str, project_id: int = Depends(_viewer)) -> FileVersionsResponse:
+    return FileVersionsResponse(path=path, versions=workspace.list_versions(path, project_id))
 
 
 @app.post('/api/files/restore', response_model=FileResponse)
-def restore_file_version(payload: RestoreVersionRequest) -> FileResponse:
-    restored_path, content = workspace.restore_version(payload.path, payload.version_id)
+def restore_file_version(payload: RestoreVersionRequest, project_id: int = Depends(_editor)) -> FileResponse:
+    restored_path, content = workspace.restore_version(payload.path, payload.version_id, project_id)
     return FileResponse(path=restored_path, content=content)
 
 
 @app.post('/api/render/svg', response_model=RenderResponse)
-def render_svg(payload: RenderRequest) -> RenderResponse:
+def render_svg(
+    payload: RenderRequest,
+    current_user: Annotated[dict, Depends(get_current_user)],
+    project: int | None = None,
+) -> RenderResponse:
+    # Project context is optional — render is pure compute over the request body.
+    # Style Studio previews etc. don't have a project, but still require auth.
+    if project is not None:
+        require_project_access(project, current_user, 'viewer')
     return renderer.render_svg(payload.source, payload.filename, payload.global_style)
 
 
 @app.post('/api/export/{export_kind}')
-def export_diagram(export_kind: str, payload: ExportRequest) -> Response:
+def export_diagram(export_kind: str, payload: ExportRequest, _project_id: int = Depends(_viewer)) -> Response:
     artifact = exporter.export_diagram(payload, export_kind)
     return Response(
         content=artifact.content,
@@ -105,8 +129,8 @@ def export_diagram(export_kind: str, payload: ExportRequest) -> Response:
 
 
 @app.post('/api/files/rename', response_model=FileResponse)
-def rename_file(payload: RenameFileRequest) -> FileResponse:
-    renamed_path = workspace.rename_file(payload.old_path, payload.new_path)
+def rename_file(payload: RenameFileRequest, project_id: int = Depends(_editor)) -> FileResponse:
+    renamed_path = workspace.rename_file(payload.old_path, payload.new_path, project_id)
     return FileResponse(path=renamed_path)
 
 

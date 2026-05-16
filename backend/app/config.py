@@ -19,8 +19,16 @@ class Settings(BaseSettings):
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = None
-    smtp_password: str | None = None
-    smtp_from: str | None = None
+    smtp_pass: str | None = None
+    smtp_starttls: bool = False
+    smtp_from: str = 'noreply@localhost'
+    app_url: str = 'http://localhost:3000'
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    # AI providers for Planty
+    gemini_api_key: str | None = None
+    groq_api_key: str | None = None
+    ollama_base: str = 'http://192.168.1.172:11434'
     auth_enabled: bool = False
 
     @property
@@ -30,6 +38,12 @@ class Settings(BaseSettings):
     @property
     def versions_dir(self) -> Path:
         return self.data_dir / 'users' / str(self.default_user_id) / '.versions'
+
+    def projects_diagrams_dir(self, project_id: int) -> Path:
+        return self.data_dir / 'projects' / str(project_id) / 'diagrams'
+
+    def projects_versions_dir(self, project_id: int) -> Path:
+        return self.data_dir / 'projects' / str(project_id) / '.versions'
 
 
 settings = Settings()

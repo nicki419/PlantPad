@@ -15,11 +15,11 @@ export interface PlantPadSettings {
 
 export const DEFAULT_SETTINGS: PlantPadSettings = {
   renderMode: 'live',
-  autosave: false,
+  autosave: true,
   defaultExport: 'svg',
   sidebarVisible: true,
   splitPercent: 50,
-  plantyMode: 'floating',
+  plantyMode: 'sidebar',
 };
 
 export function loadSettings(): PlantPadSettings {

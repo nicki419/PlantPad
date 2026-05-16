@@ -1,4 +1,4 @@
-import type { FileNode } from '../types';
+import type { FileNode, Member, Project } from '../types';
 
 export interface FilePayload {
   path: string;
@@ -35,18 +35,44 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function fetchWorkspaceTree(): Promise<FileNode[]> {
-  const payload = await request<{ nodes: FileNode[] }>('/api/workspace/tree');
+function projectQuery(projectId: number): string {
+  return `project=${encodeURIComponent(String(projectId))}`;
+}
+
+export const projectsApi = {
+  list: () => request<Project[]>('/api/projects'),
+  create: (name: string) =>
+    request<Project>('/api/projects', { method: 'POST', body: JSON.stringify({ name }) }),
+  rename: (id: number, name: string) =>
+    request<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  remove: (id: number) => request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+  members: (id: number) => request<Member[]>(`/api/projects/${id}/members`),
+  addMember: (id: number, email: string, role: 'viewer' | 'editor') =>
+    request<Member>(`/api/projects/${id}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ email, role }),
+    }),
+  updateMember: (id: number, userId: number, role: 'viewer' | 'editor') =>
+    request<Member>(`/api/projects/${id}/members/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ email: '', role }),
+    }),
+  removeMember: (id: number, userId: number) =>
+    request<void>(`/api/projects/${id}/members/${userId}`, { method: 'DELETE' }),
+};
+
+export async function fetchWorkspaceTree(projectId: number): Promise<FileNode[]> {
+  const payload = await request<{ nodes: FileNode[] }>(`/api/workspace/tree?${projectQuery(projectId)}`);
   return payload.nodes;
 }
 
-export async function openFile(path: string): Promise<string> {
-  const payload = await request<FilePayload>(`/api/files?path=${encodeURIComponent(path)}`);
+export async function openFile(path: string, projectId: number): Promise<string> {
+  const payload = await request<FilePayload>(`/api/files?path=${encodeURIComponent(path)}&${projectQuery(projectId)}`);
   return payload.content ?? '';
 }
 
-export async function saveFile(path: string, content: string): Promise<void> {
-  await request<FilePayload>(`/api/files?path=${encodeURIComponent(path)}`, {
+export async function saveFile(path: string, content: string, projectId: number): Promise<void> {
+  await request<FilePayload>(`/api/files?path=${encodeURIComponent(path)}&${projectQuery(projectId)}`, {
     method: 'PUT',
     body: JSON.stringify({ content }),
   });
@@ -55,9 +81,10 @@ export async function saveFile(path: string, content: string): Promise<void> {
 export async function renderSvg(
   source: string,
   filename?: string,
-  globalStyle?: string
+  globalStyle?: string,
+  projectId?: number
 ): Promise<RenderResult> {
-  return request<RenderResult>('/api/render/svg', {
+  return request<RenderResult>(`/api/render/svg${projectId ? `?${projectQuery(projectId)}` : ''}`, {
     method: 'POST',
     body: JSON.stringify({
       source,
@@ -85,11 +112,11 @@ function exportErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function downloadExport(format: ExportFormat, source: string, filename: string, options: ExportOptions = {}): Promise<void> {
-  const response = await fetch(`/api/export/${format}`, {
+export async function downloadExport(format: ExportFormat, source: string, filename: string, options: ExportOptions = {}, projectId?: number, globalStyle?: string): Promise<void> {
+  const response = await fetch(`/api/export/${format}${projectId ? `?${projectQuery(projectId)}` : ''}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, filename, options }),
+    body: JSON.stringify({ source, filename, options, global_style: globalStyle ?? null }),
   });
   if (!response.ok) {
     let detail = response.statusText;
@@ -114,37 +141,37 @@ export async function downloadExport(format: ExportFormat, source: string, filen
   URL.revokeObjectURL(url);
 }
 
-export async function createFile(path: string, content: string): Promise<FilePayload> {
-  return request<FilePayload>('/api/files', {
+export async function createFile(path: string, content: string, projectId: number): Promise<FilePayload> {
+  return request<FilePayload>(`/api/files?${projectQuery(projectId)}`, {
     method: 'POST',
     body: JSON.stringify({ path, content }),
   });
 }
 
-export async function createFolder(path: string): Promise<FilePayload> {
-  return request<FilePayload>('/api/folders', {
+export async function createFolder(path: string, projectId: number): Promise<FilePayload> {
+  return request<FilePayload>(`/api/folders?${projectQuery(projectId)}`, {
     method: 'POST',
     body: JSON.stringify({ path }),
   });
 }
 
-export async function duplicateFile(sourcePath: string, targetPath: string): Promise<FilePayload> {
-  return request<FilePayload>('/api/files/duplicate', {
+export async function duplicateFile(sourcePath: string, targetPath: string, projectId: number): Promise<FilePayload> {
+  return request<FilePayload>(`/api/files/duplicate?${projectQuery(projectId)}`, {
     method: 'POST',
     body: JSON.stringify({ source_path: sourcePath, target_path: targetPath }),
   });
 }
 
-export async function deleteFile(path: string): Promise<void> {
-  await request<FilePayload>(`/api/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+export async function deleteFile(path: string, projectId: number): Promise<void> {
+  await request<FilePayload>(`/api/files?path=${encodeURIComponent(path)}&${projectQuery(projectId)}`, { method: 'DELETE' });
 }
 
-export async function deleteFolder(path: string): Promise<void> {
-  await request<FilePayload>(`/api/folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+export async function deleteFolder(path: string, projectId: number): Promise<void> {
+  await request<FilePayload>(`/api/folders?path=${encodeURIComponent(path)}&${projectQuery(projectId)}`, { method: 'DELETE' });
 }
 
-export async function renameFile(oldPath: string, newPath: string): Promise<FilePayload> {
-  return request<FilePayload>('/api/files/rename', {
+export async function renameFile(oldPath: string, newPath: string, projectId: number): Promise<FilePayload> {
+  return request<FilePayload>(`/api/files/rename?${projectQuery(projectId)}`, {
     method: 'POST',
     body: JSON.stringify({ old_path: oldPath, new_path: newPath }),
   });
@@ -185,12 +212,47 @@ export interface AuthUser {
   email: string;
   display_name: string | null;
   role: string;
+  planty_enabled?: boolean;
+  has_password?: boolean;
+  has_google?: boolean;
+  avatar_url?: string | null;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await fetch('/api/auth/password-reset/request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function completePasswordReset(token: string, newPassword: string): Promise<AuthUser> {
+  const r = await fetch('/api/auth/password-reset/complete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Reset failed');
+  return r.json();
 }
 
 export async function fetchMe(): Promise<AuthUser> {
   const r = await fetch('/api/auth/me');
   if (!r.ok) throw new Error('Not authenticated');
   return r.json();
+}
+
+export async function fetchAuthConfig(): Promise<{ google_enabled: boolean; auth_enabled: boolean }> {
+  const r = await fetch('/api/auth/config');
+  if (!r.ok) return { google_enabled: false, auth_enabled: true };
+  return r.json();
+}
+
+export async function startGoogleSignIn(): Promise<void> {
+  const r = await fetch('/api/auth/google/url');
+  if (!r.ok) throw new Error('Google sign-in is not configured');
+  const { url } = await r.json();
+  window.location.href = url;
 }
 
 export async function apiLogin(email: string, password: string): Promise<AuthUser> {
@@ -211,6 +273,7 @@ export async function updateProfile(data: {
   display_name?: string;
   current_password?: string;
   new_password?: string;
+  avatar_url?: string;
 }): Promise<AuthUser> {
   const r = await fetch('/api/auth/me', {
     method: 'PATCH',
@@ -227,16 +290,77 @@ export async function searchUsers(q: string): Promise<AuthUser[]> {
   return r.json();
 }
 
+export interface InviteResult {
+  id: number;
+  email: string;
+  role: string;
+  token: string;
+  accepted: boolean;
+}
+
 export async function createInvite(
   email: string,
-  role: string
-): Promise<{ token: string; email: string }> {
+  role: string,
+  password?: string,
+): Promise<InviteResult> {
   const r = await fetch('/api/admin/users/invite', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, role }),
+    body: JSON.stringify({ email, role, password: password || undefined }),
   });
   if (!r.ok) throw new Error((await r.json()).detail ?? 'Invite failed');
+  return r.json();
+}
+
+export async function listAdminUsers(): Promise<AuthUser[]> {
+  const r = await fetch('/api/admin/users');
+  if (!r.ok) throw new Error('Failed to list users');
+  return r.json();
+}
+
+export async function listAdminInvites(): Promise<InviteResult[]> {
+  const r = await fetch('/api/admin/users/invites');
+  if (!r.ok) throw new Error('Failed to list invites');
+  return r.json();
+}
+
+export async function deleteInvite(inviteId: number): Promise<void> {
+  await request<unknown>(`/api/admin/users/invites/${inviteId}`, { method: 'DELETE' });
+}
+
+export async function resendInvite(inviteId: number): Promise<InviteResult> {
+  const r = await fetch(`/api/admin/users/invites/${inviteId}/resend`, { method: 'POST' });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Resend failed');
+  return r.json();
+}
+
+export async function setUserPlanty(userId: number, enabled: boolean): Promise<AuthUser> {
+  const r = await fetch(`/api/admin/users/${userId}/planty`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ planty_enabled: enabled }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Update failed');
+  return r.json();
+}
+
+export async function adminDeleteUser(userId: number): Promise<void> {
+  await request<unknown>(`/api/admin/users/${userId}`, { method: 'DELETE' });
+}
+
+export async function fetchAdminSettings(): Promise<{ byok_planty_enabled: boolean }> {
+  const r = await fetch('/api/admin/settings');
+  if (!r.ok) throw new Error('Failed to load settings');
+  return r.json();
+}
+
+export async function setByokPlanty(enabled: boolean): Promise<{ byok_planty_enabled: boolean }> {
+  const r = await fetch('/api/admin/settings/byok_planty', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ value: enabled ? '1' : '0' }),
+  });
+  if (!r.ok) throw new Error('Failed to update setting');
   return r.json();
 }
 

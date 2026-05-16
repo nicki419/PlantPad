@@ -1,6 +1,7 @@
 import { useRef } from 'react';
-import type { FileNode } from '../types';
+import type { FileNode, Project } from '../types';
 import { Icon } from './Icon';
+import { ProjectSwitcher } from './ProjectSwitcher';
 
 interface SidebarProps {
   tree: FileNode[];
@@ -15,6 +16,10 @@ interface SidebarProps {
   onDelete: (node: FileNode) => void;
   onDeleteFolder: (node: FileNode) => void;
   onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  activeProject: Project | null;
+  projects: Project[];
+  onProjectSwitch: (project: Project) => void;
+  onProjectsChange: (projects: Project[]) => void;
 }
 
 function nodeMatches(node: FileNode, query: string): boolean {
@@ -95,7 +100,11 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
   );
 }
 
-export function Sidebar({ tree, activePath, searchQuery, onSearchQueryChange, onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: SidebarProps) {
+export function Sidebar({
+  tree, activePath, searchQuery, onSearchQueryChange,
+  onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile,
+  activeProject, projects, onProjectSwitch, onProjectsChange,
+}: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
   const visibleTree = filterTree(tree, searchQuery);
 
@@ -110,7 +119,12 @@ export function Sidebar({ tree, activePath, searchQuery, onSearchQueryChange, on
 
   return (
     <aside className="sidebar">
-      <div className="side-title">PROJECT · DIAGRAMS</div>
+      <ProjectSwitcher
+        activeProject={activeProject}
+        projects={projects}
+        onSwitch={onProjectSwitch}
+        onProjectsChange={onProjectsChange}
+      />
       <div className="side-actions">
         <button className="btn sm" onClick={onNewFile}><Icon name="plus" size={12} /> File</button>
         <button className="btn sm" onClick={onNewFolder}><Icon name="folder" size={12} /> Folder</button>
