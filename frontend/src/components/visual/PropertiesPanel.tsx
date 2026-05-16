@@ -7,6 +7,7 @@ import type {
   ActivityNode, ActivityEdge, ActivityNodeKind,
   StateNode, StateTransition, StateNodeKind,
   UseCaseNode, UseCaseLink, UseCaseNodeKind, UseCaseLinkKind,
+  GanttTask, MindmapNode,
 } from '../../lib/visualModel';
 
 interface Props {
@@ -320,6 +321,137 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
             </select>
           </label>
           <label className="field-label">Label<input value={link.label ?? ''} onChange={e => update('label', e.target.value || undefined)} /></label>
+        </div>
+      );
+    }
+  }
+
+  // ── Gantt ─────────────────────────────────────────────────────────────
+  if (diagram.type === 'gantt') {
+    const task = diagram.tasks.find(t => t.id === selectedId);
+    if (task) {
+      const update = (patch: Partial<GanttTask>) => {
+        onChange({ ...diagram, tasks: diagram.tasks.map(t => t.id === selectedId ? { ...t, ...patch } : t) });
+      };
+      const remove = () => {
+        onChange({
+          ...diagram,
+          tasks: diagram.tasks
+            .filter(t => t.id !== selectedId)
+            .map(t => ({ ...t, after: t.after?.filter(d => d !== selectedId) })),
+        });
+      };
+      const otherTasks = diagram.tasks.filter(t => t.id !== selectedId);
+      const after = task.after ?? [];
+      function toggleDep(depId: string) {
+        const next = after.includes(depId) ? after.filter(d => d !== depId) : [...after, depId];
+        // Clearing `start` when adding a dep so the dep actually drives the start.
+        update({ after: next.length ? next : undefined, start: next.length ? undefined : task!.start });
+      }
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">Task</div>
+          <label className="field-label">Name<input value={task.label} onChange={e => update({ label: e.target.value })} placeholder="Task name" /></label>
+          <label className="field-label">Start
+            <input
+              type="date"
+              value={task.start ?? ''}
+              onChange={e => update({ start: e.target.value || undefined, after: undefined })}
+            />
+          </label>
+          <label className="field-label">End
+            <input
+              type="date"
+              value={task.end ?? ''}
+              onChange={e => update({ end: e.target.value || undefined })}
+            />
+          </label>
+          <label className="field-label">Duration (days)
+            <input
+              type="number"
+              min={1}
+              value={task.durationDays ?? ''}
+              onChange={e => {
+                const v = e.target.value;
+                update({ durationDays: v === '' ? undefined : Math.max(1, parseInt(v, 10) || 1) });
+              }}
+              placeholder="used when no explicit end"
+            />
+          </label>
+          <label className="field-label">Color
+            <input
+              type="color"
+              value={task.color ?? '#0ea5e9'}
+              onChange={e => update({ color: e.target.value })}
+            />
+          </label>
+          {otherTasks.length > 0 && (
+            <div className="field-label">
+              <div style={{ marginBottom: 4 }}>Depends on <small style={{ color: 'var(--text-3)' }}>(starts after)</small></div>
+              <div className="prop-dep-list">
+                {otherTasks.map(t => (
+                  <label key={t.id} className="prop-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={after.includes(t.id)}
+                      onChange={() => toggleDep(t.id)}
+                    />
+                    <span>{t.label || '(unnamed)'}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          <button type="button" className="btn sm danger prop-delete-btn" onClick={remove}>🗑 Delete task</button>
+        </div>
+      );
+    }
+  }
+
+  // ── Mindmap ───────────────────────────────────────────────────────────
+  if (diagram.type === 'mindmap') {
+    const node = diagram.nodes.find(n => n.id === selectedId);
+    if (node) {
+      const update = (patch: Partial<MindmapNode>) => {
+        onChange({ ...diagram, nodes: diagram.nodes.map(n => n.id === selectedId ? { ...n, ...patch } : n) });
+      };
+      const remove = () => {
+        // Remove this node and all descendants (cascade).
+        const toRemove = new Set<string>([selectedId]);
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (const n of diagram.nodes) {
+            if (n.parent && toRemove.has(n.parent) && !toRemove.has(n.id)) {
+              toRemove.add(n.id); grew = true;
+            }
+          }
+        }
+        onChange({ ...diagram, nodes: diagram.nodes.filter(n => !toRemove.has(n.id)) });
+      };
+      const isRoot = node.parent === null;
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{isRoot ? 'Root' : 'Branch'}</div>
+          <label className="field-label">Label<input value={node.label} onChange={e => update({ label: e.target.value })} /></label>
+          {!isRoot && (
+            <label className="field-label">Side
+              <select value={node.side ?? 'right'} onChange={e => update({ side: e.target.value as 'left' | 'right' })}>
+                <option value="right">right</option>
+                <option value="left">left</option>
+              </select>
+            </label>
+          )}
+          <label className="field-label">Color
+            <input
+              type="color"
+              value={node.color ?? '#0ea5e9'}
+              onChange={e => update({ color: e.target.value })}
+            />
+          </label>
+          {!isRoot && (
+            <button type="button" className="btn sm danger prop-delete-btn" onClick={remove}>🗑 Delete branch (+ children)</button>
+          )}
         </div>
       );
     }

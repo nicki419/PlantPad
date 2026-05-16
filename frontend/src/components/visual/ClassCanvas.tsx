@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { ClassDiagram, ClassElement, ClassKind, RelationshipType } from '../../lib/visualModel';
 import { makeId } from '../../lib/visualModel';
-import { edgePath } from '../../lib/edgeRouting';
+import { edgePath, parallelEdgeOffsets } from '../../lib/edgeRouting';
 import { InlineRename } from './InlineRename';
 import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
@@ -268,6 +268,26 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
   }
 
   // --- Hover-handle linking ---
+  // — Relationship waypoint drag (bend a relationship line) —
+  function startRelWaypointDrag(e: React.MouseEvent, relId: string) {
+    e.stopPropagation();
+    e.preventDefault();
+    function onMove(ev: MouseEvent) {
+      const pt = clientToSvg(ev.clientX, ev.clientY);
+      onChange({
+        ...diagramRef.current,
+        relationships: diagramRef.current.relationships.map(r =>
+          r.id === relId ? { ...r, waypoint: { x: pt.x, y: pt.y } } : r),
+      });
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
   function startLinkDrag(e: React.MouseEvent, fromId: string) {
     e.stopPropagation();
     e.preventDefault();
@@ -353,7 +373,9 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
         </defs>
 
         {/* Relationships */}
-        {diagram.relationships.map(rel => {
+        {(() => {
+          const relOffsets = parallelEdgeOffsets(diagram.relationships);
+          return diagram.relationships.map(rel => {
           const fromIdx = diagram.classes.findIndex(c => c.id === rel.from);
           const toIdx = diagram.classes.findIndex(c => c.id === rel.to);
           if (fromIdx < 0 || toIdx < 0) return null;
@@ -363,7 +385,10 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
           const tp = getClassPosition(to, toIdx);
           const fromBox = { x: fp.x, y: fp.y, w: CLASS_WIDTH, h: classHeight(from) };
           const toBox   = { x: tp.x, y: tp.y, w: CLASS_WIDTH, h: classHeight(to) };
-          const { d, midPoint } = edgePath(fromBox, toBox, { orthogonal: true });
+          const opts = rel.waypoint
+            ? { waypoint: rel.waypoint }
+            : { orthogonal: true, offset: relOffsets.get(rel.id) ?? 0 };
+          const { d, midPoint } = edgePath(fromBox, toBox, opts);
           const isSelected = selectedIds.has(rel.id);
           const dashed = rel.type === 'implements' || rel.type === 'dependency' || rel.type === 'realization';
           let endMarker: string | undefined;
@@ -409,9 +434,29 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
                 </g>
               )}
               <path d={d} fill="none" stroke="transparent" strokeWidth={12} />
+              {isSelected && (
+                <circle
+                  cx={midPoint.x} cy={midPoint.y} r={5}
+                  className="edge-waypoint-handle"
+                  fill="var(--accent)" stroke="white" strokeWidth={1.5}
+                  style={{ cursor: 'move' }}
+                  onMouseDown={e => startRelWaypointDrag(e, rel.id)}
+                  onDoubleClick={e => {
+                    e.stopPropagation();
+                    onChange({
+                      ...diagramRef.current,
+                      relationships: diagramRef.current.relationships.map(r =>
+                        r.id === rel.id ? { ...r, waypoint: undefined } : r),
+                    });
+                  }}
+                >
+                  <title>Drag to bend · double-click to reset</title>
+                </circle>
+              )}
             </g>
           );
-        })}
+          });
+        })()}
 
         {/* In-progress link drag */}
         {linking && (() => {

@@ -1,7 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import type { ComponentDiagram, ComponentElement, ComponentKind, ComponentLinkStyle } from '../../lib/visualModel';
 import { makeId } from '../../lib/visualModel';
-import { edgePath } from '../../lib/edgeRouting';
+import { edgePath, parallelEdgeOffsets } from '../../lib/edgeRouting';
 import { InlineRename } from './InlineRename';
 import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
@@ -234,6 +234,26 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
     window.addEventListener('mouseup', onUp);
   }
 
+  // — Link waypoint drag (bend a link line) —
+  function startLinkWaypointDrag(e: React.MouseEvent, linkId: string) {
+    e.stopPropagation();
+    e.preventDefault();
+    function onMove(ev: MouseEvent) {
+      const pt = clientToSvg(ev.clientX, ev.clientY);
+      onChange({
+        ...diagramRef.current,
+        links: diagramRef.current.links.map(l =>
+          l.id === linkId ? { ...l, waypoint: { x: pt.x, y: pt.y } } : l),
+      });
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
   function startLinkDrag(e: React.MouseEvent, fromId: string) {
     e.stopPropagation();
     e.preventDefault();
@@ -303,7 +323,9 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
         </defs>
 
         {/* Links */}
-        {diagram.links.map(l => {
+        {(() => {
+          const linkOffsets = parallelEdgeOffsets(diagram.links);
+          return diagram.links.map(l => {
           const fromIdx = diagram.elements.findIndex(e => e.id === l.from);
           const toIdx = diagram.elements.findIndex(e => e.id === l.to);
           if (fromIdx < 0 || toIdx < 0) return null;
@@ -311,7 +333,10 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
           const tp = getPos(diagram.elements[toIdx], toIdx);
           const fromBox = { x: fp.x, y: fp.y, w: BOX_WIDTH, h: BOX_HEIGHT };
           const toBox   = { x: tp.x, y: tp.y, w: BOX_WIDTH, h: BOX_HEIGHT };
-          const { d, midPoint } = edgePath(fromBox, toBox, { orthogonal: true });
+          const opts = l.waypoint
+            ? { waypoint: l.waypoint }
+            : { orthogonal: true, offset: linkOffsets.get(l.id) ?? 0 };
+          const { d, midPoint } = edgePath(fromBox, toBox, opts);
           const isSelected = selectedIds.has(l.id);
           const dashed = l.style === '..>' || l.style === '..';
           const hasArrow = l.style === '-->' || l.style === '->' || l.style === '..>';
@@ -350,9 +375,29 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
                 </g>
               )}
               <path d={d} fill="none" stroke="transparent" strokeWidth={12} />
+              {isSelected && (
+                <circle
+                  cx={midPoint.x} cy={midPoint.y} r={5}
+                  className="edge-waypoint-handle"
+                  fill="var(--accent)" stroke="white" strokeWidth={1.5}
+                  style={{ cursor: 'move' }}
+                  onMouseDown={e => startLinkWaypointDrag(e, l.id)}
+                  onDoubleClick={e => {
+                    e.stopPropagation();
+                    onChange({
+                      ...diagramRef.current,
+                      links: diagramRef.current.links.map(x =>
+                        x.id === l.id ? { ...x, waypoint: undefined } : x),
+                    });
+                  }}
+                >
+                  <title>Drag to bend · double-click to reset</title>
+                </circle>
+              )}
             </g>
           );
-        })}
+          });
+        })()}
 
         {/* In-progress link */}
         {linking && (() => {

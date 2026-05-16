@@ -56,11 +56,36 @@ export function orthogonalWaypoint(from: Rect, to: Rect): Point | null {
   return { x: (fromCx + toCx) / 2, y: fromCy };
 }
 
+export interface EdgePathOptions {
+  /** When true and the boxes are aligned on one axis, bend at right angles. */
+  orthogonal?: boolean;
+  /** Manual user-set waypoint. Overrides the auto orthogonalWaypoint. */
+  waypoint?: Point;
+  /** Lateral offset perpendicular to the line. Used to fan out parallel edges. */
+  offset?: number;
+}
+
 /**
  * Build the SVG path "d" attribute for an edge between two boxes.
- * If a waypoint is requested, draws two segments meeting at right angles.
+ * - If `waypoint` is supplied, routes through it (one bend).
+ * - Else if `orthogonal` and boxes overlap on one axis, picks a right-angle bend.
+ * - `offset` shifts the line perpendicular to its direction so parallel edges
+ *   between the same pair of boxes don't draw on top of each other.
  */
-export function edgePath(from: Rect, to: Rect, options?: { orthogonal?: boolean }): { d: string; endPoint: Point; startPoint: Point; midPoint: Point } {
+export function edgePath(from: Rect, to: Rect, options?: EdgePathOptions): { d: string; endPoint: Point; startPoint: Point; midPoint: Point } {
+  // Manual waypoint wins.
+  if (options?.waypoint) {
+    const wp = options.waypoint;
+    const start = clipToBoxBorder(from, wp);
+    const end = clipToBoxBorder(to, wp);
+    return {
+      d: `M ${start.x} ${start.y} L ${wp.x} ${wp.y} L ${end.x} ${end.y}`,
+      startPoint: start,
+      endPoint: end,
+      midPoint: wp,
+    };
+  }
+
   if (options?.orthogonal) {
     const wp = orthogonalWaypoint(from, to);
     if (wp) {
@@ -74,14 +99,67 @@ export function edgePath(from: Rect, to: Rect, options?: { orthogonal?: boolean 
       };
     }
   }
+
   const fromCenter = { x: from.x + from.w / 2, y: from.y + from.h / 2 };
   const toCenter = { x: to.x + to.w / 2, y: to.y + to.h / 2 };
-  const start = clipToBoxBorder(from, toCenter);
-  const end = clipToBoxBorder(to, fromCenter);
+  let start = clipToBoxBorder(from, toCenter);
+  let end = clipToBoxBorder(to, fromCenter);
+
+  // Apply perpendicular offset so parallel edges don't overlap.
+  if (options?.offset) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const len = Math.hypot(dx, dy) || 1;
+    // Perpendicular unit vector (rotate 90°): (-dy, dx) / len.
+    const nx = -dy / len;
+    const ny = dx / len;
+    start = { x: start.x + nx * options.offset, y: start.y + ny * options.offset };
+    end = { x: end.x + nx * options.offset, y: end.y + ny * options.offset };
+  }
+
   return {
     d: `M ${start.x} ${start.y} L ${end.x} ${end.y}`,
     startPoint: start,
     endPoint: end,
     midPoint: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 },
   };
+}
+
+/**
+ * Compute a per-edge lateral offset so that multiple edges between the same
+ * pair of nodes fan out evenly (and edges between A→B and B→A stay distinct).
+ *
+ * Returns a map of edgeId -> offset in pixels. Edges with no siblings get 0.
+ */
+export function parallelEdgeOffsets<E extends { id: string; from: string; to: string }>(
+  edges: E[],
+  spacing = 12,
+): Map<string, number> {
+  // Group by undirected pair, recording direction within the group.
+  const groups = new Map<string, Array<{ id: string; reverse: boolean }>>();
+  for (const e of edges) {
+    const a = e.from < e.to ? e.from : e.to;
+    const b = e.from < e.to ? e.to : e.from;
+    const key = `${a}::${b}`;
+    const reverse = e.from > e.to;
+    const arr = groups.get(key) ?? [];
+    arr.push({ id: e.id, reverse });
+    groups.set(key, arr);
+  }
+  const out = new Map<string, number>();
+  for (const arr of groups.values()) {
+    if (arr.length === 1) {
+      out.set(arr[0].id, 0);
+      continue;
+    }
+    // Spread offsets symmetrically around 0: e.g. for 3 edges → [-spacing, 0, +spacing].
+    const mid = (arr.length - 1) / 2;
+    arr.forEach((entry, i) => {
+      const base = (i - mid) * spacing;
+      // Flip sign when the edge runs opposite to the canonical group direction
+      // — keeps the fan symmetric around the centerline regardless of order.
+      out.set(entry.id, entry.reverse ? -base : base);
+    });
+  }
+  return out;
 }

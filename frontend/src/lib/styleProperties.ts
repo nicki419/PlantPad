@@ -360,6 +360,19 @@ export function generateSkinparams(props: StyleProperties): string {
   lines.push(`skinparam NoteFontColor ${N.fontColor}`);
   lines.push(`skinparam NoteFontSize ${N.fontSize}`);
 
+  // Gantt — derived from global properties so the global style affects gantt
+  // diagrams too. PlantUML's gantt supports a limited skinparam set; we cover
+  // task bar, border, font, and progress bar.
+  lines.push(`skinparam TaskBackgroundColor ${C.classBg}`);
+  lines.push(`skinparam TaskBorderColor ${C.classBorder}`);
+  lines.push(`skinparam TaskFontName ${q(G.fontName)}`);
+  lines.push(`skinparam TaskFontSize ${G.fontSize}`);
+  lines.push(`skinparam TaskFontColor ${G.fontColor}`);
+  lines.push(`skinparam TaskBarColor ${G.arrowColor}`);
+  lines.push(`skinparam ProgressBarColor ${G.arrowColor}`);
+  lines.push(`skinparam ProgressBarBackgroundColor ${G.backgroundColor}`);
+  lines.push(`skinparam ProgressBarBorderColor ${G.defaultBorderColor}`);
+
   return lines.join('\n');
 }
 

@@ -696,3 +696,92 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
 .sc-preview-loading, .sc-preview-empty { color: var(--text-3); font-size: 12px; }
 .sc-preview-error { color: #b42318; font-size: 12px; padding: 12px; text-align: center; }
 .sc-preview-svg svg { display: block; max-width: 100%; height: auto; background: #fff; border: 1px solid var(--border); padding: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+
+/* ===== Properties panel — Gantt + Mindmap additions ===== */
+.prop-dep-list {
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: 180px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px; background: var(--bg);
+}
+.prop-checkbox-row {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-2); cursor: pointer;
+  padding: 2px 4px; border-radius: 4px;
+}
+.prop-checkbox-row:hover { background: var(--accent-soft); }
+.prop-checkbox-row input { cursor: pointer; }
+.prop-delete-btn { margin-top: 12px; align-self: flex-start; }
+
+/* Edge waypoint handles (draggable bend points on selected edges). */
+.edge-waypoint-handle { transition: r 0.1s; }
+.edge-waypoint-handle:hover { r: 7; }
+
+/* =====================================================================
+   RESPONSIVE LAYOUT
+   Breakpoints:
+   - 1100px: shrink sidebar + planty to give the canvas more room
+   - 900px: stack editor/preview split vertically; toolbar can scroll
+   - 768px: visual editor body stacks (palette top, canvas mid, props bottom)
+   - 560px: hide sidebar by default (use the existing toggle to open it)
+   ===================================================================== */
+
+@media (max-width: 1100px) {
+  .workspace { grid-template-columns: 220px 1fr; }
+  .workspace.planty-open { grid-template-columns: 220px 1fr 320px; }
+  .visual-editor-body { grid-template-columns: 120px 1fr 200px; }
+}
+
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: 200px 1fr; }
+  .workspace.planty-open { grid-template-columns: 200px 1fr 300px; }
+  /* Stack the editor/preview panes vertically so each gets full width. */
+  .split { grid-template-columns: 1fr; grid-template-rows: minmax(180px, 1fr) 6px minmax(180px, 1fr); }
+  .split-handle { background: linear-gradient(0deg, transparent, var(--border), transparent); cursor: row-resize; }
+  /* Toolbars scroll horizontally instead of wrapping or overflowing. */
+  .visual-editor-toolbar,
+  .pane-toolbar,
+  .preview-toolbar,
+  .tabs { overflow-x: auto; flex-wrap: nowrap; }
+  .visual-editor-toolbar::-webkit-scrollbar,
+  .tabs::-webkit-scrollbar { height: 4px; }
+  .ve-hint { display: none; } /* keyboard hint takes too much room */
+}
+
+@media (max-width: 768px) {
+  /* Visual editor: stack palette / canvas / properties. */
+  .visual-editor-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    overflow: auto;
+  }
+  .visual-toolbox {
+    flex-direction: row; flex-wrap: wrap;
+    border-right: 0; border-bottom: 1px solid var(--border);
+    padding: 6px; gap: 4px;
+  }
+  .visual-toolbox .toolbox-section-label { width: 100%; padding: 0 4px; }
+  .properties-panel {
+    border-top: 1px solid var(--border);
+    max-height: 35vh; overflow-y: auto;
+  }
+  /* Header: drop the workspace-path crumb; condense pills. */
+  .workspace-path { display: none; }
+  .status-pill { font-size: 11px; padding: 3px 7px; }
+}
+
+@media (max-width: 560px) {
+  /* Hide sidebar by default; users open it via the toggle in the header. */
+  .workspace { grid-template-columns: 0 1fr; }
+  .workspace.planty-open { grid-template-columns: 0 1fr 100vw; }
+  .workspace > .sidebar { width: 0; overflow: hidden; padding: 0; border: 0; }
+  .workspace:not(.sidebar-hidden) > .sidebar { width: 220px; padding: 12px; border-right: 1px solid var(--border); }
+  /* Planty becomes full-screen overlay on tiny screens (matches existing 480px rule). */
+  .planty-panel { font-size: 12px; }
+  /* Tabs shrink so multiple still fit. */
+  .tab { max-width: 140px; padding: 8px 10px 7px; font-size: 11px; }
+  /* Visual editor toolbar: lose the section dividers via tighter gap. */
+  .visual-editor-toolbar { gap: 4px; padding: 4px 6px; }
+  .visual-editor-toolbar .btn.sm { padding: 4px 6px; font-size: 11px; }
+  .ve-snap-toggle { font-size: 11px; }
+}

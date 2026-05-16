@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { makeId } from '../../lib/visualModel';
-import { edgePath } from '../../lib/edgeRouting';
+import { edgePath, parallelEdgeOffsets } from '../../lib/edgeRouting';
 import { InlineRename } from './InlineRename';
 import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
@@ -22,6 +22,9 @@ export interface GraphEdge {
   from: string;
   to: string;
   label?: string;
+  /** Optional manual bend point. When set, the edge routes through this point
+   *  instead of the auto-computed orthogonal waypoint. */
+  waypoint?: { x: number; y: number };
 }
 
 export interface NodeRenderProps {
@@ -239,6 +242,23 @@ export function GraphCanvas({
     };
   }
 
+  // — Edge waypoint drag (bend an edge) —
+  function startWaypointDrag(e: React.MouseEvent, edgeId: string) {
+    e.stopPropagation();
+    e.preventDefault();
+    function onMove(ev: MouseEvent) {
+      const pt = clientToSvg(ev.clientX, ev.clientY);
+      onEdgesChange(edgesRef.current.map(x =>
+        x.id === edgeId ? { ...x, waypoint: { x: pt.x, y: pt.y } } : x));
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
   // — Link drag —
   function startLinkDrag(e: React.MouseEvent, fromId: string) {
     e.stopPropagation();
@@ -336,52 +356,81 @@ export function GraphCanvas({
         </defs>
 
         {/* Edges */}
-        {edges.map(edge => {
-          const fromIdx = nodes.findIndex(n => n.id === edge.from);
-          const toIdx = nodes.findIndex(n => n.id === edge.to);
-          if (fromIdx < 0 || toIdx < 0) return null;
-          const fp = getPos(nodes[fromIdx], fromIdx);
-          const tp = getPos(nodes[toIdx], toIdx);
-          const fromBox = { x: fp.x, y: fp.y, w: specOf(nodes[fromIdx].kind).width, h: specOf(nodes[fromIdx].kind).height };
-          const toBox = { x: tp.x, y: tp.y, w: specOf(nodes[toIdx].kind).width, h: specOf(nodes[toIdx].kind).height };
-          const { d, midPoint } = edgePath(fromBox, toBox, { orthogonal: true });
-          const isSelected = selectedIds.has(edge.id);
-          const style = edgeStyleOf?.(edge) ?? { markerEnd: 'url(#graph-arrow)' };
-          const label = edge.label ?? '';
-          return (
-            <g key={edge.id} onClick={e => { e.stopPropagation(); onSelect(edge.id, { additive: e.shiftKey }); }} style={{ cursor: 'pointer' }}>
-              <path
-                d={d}
-                fill="none"
-                stroke={isSelected ? 'var(--accent)' : 'var(--text)'}
-                strokeWidth={isSelected ? 2 : 1.5}
-                strokeDasharray={style.dasharray}
-                markerStart={style.markerStart}
-                markerEnd={style.markerEnd}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {label && (
-                <g pointerEvents="none">
-                  <rect
-                    x={midPoint.x - label.length * 3.2 - 6}
-                    y={midPoint.y - 14}
-                    width={label.length * 6.4 + 12}
-                    height={16}
-                    rx={3}
-                    fill="var(--bg)"
-                    stroke="var(--border)"
-                    strokeWidth={0.5}
-                  />
-                  <text x={midPoint.x} y={midPoint.y - 3} textAnchor="middle" fontSize={10} fill="var(--text)" style={{ userSelect: 'none' }}>
-                    {label}
-                  </text>
-                </g>
-              )}
-              <path d={d} fill="none" stroke="transparent" strokeWidth={12} />
-            </g>
-          );
-        })}
+        {(() => {
+          const offsets = parallelEdgeOffsets(edges);
+          return edges.map(edge => {
+            const fromIdx = nodes.findIndex(n => n.id === edge.from);
+            const toIdx = nodes.findIndex(n => n.id === edge.to);
+            if (fromIdx < 0 || toIdx < 0) return null;
+            const fp = getPos(nodes[fromIdx], fromIdx);
+            const tp = getPos(nodes[toIdx], toIdx);
+            const fromBox = { x: fp.x, y: fp.y, w: specOf(nodes[fromIdx].kind).width, h: specOf(nodes[fromIdx].kind).height };
+            const toBox = { x: tp.x, y: tp.y, w: specOf(nodes[toIdx].kind).width, h: specOf(nodes[toIdx].kind).height };
+            // Manual waypoint takes priority; otherwise orthogonal + parallel offset.
+            const opts = edge.waypoint
+              ? { waypoint: edge.waypoint }
+              : { orthogonal: true, offset: offsets.get(edge.id) ?? 0 };
+            const { d, midPoint } = edgePath(fromBox, toBox, opts);
+            const isSelected = selectedIds.has(edge.id);
+            const style = edgeStyleOf?.(edge) ?? { markerEnd: 'url(#graph-arrow)' };
+            const label = edge.label ?? '';
+            return (
+              <g key={edge.id} onClick={e => { e.stopPropagation(); onSelect(edge.id, { additive: e.shiftKey }); }} style={{ cursor: 'pointer' }}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={isSelected ? 'var(--accent)' : 'var(--text)'}
+                  strokeWidth={isSelected ? 2 : 1.5}
+                  strokeDasharray={style.dasharray}
+                  markerStart={style.markerStart}
+                  markerEnd={style.markerEnd}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {label && (
+                  <g pointerEvents="none">
+                    <rect
+                      x={midPoint.x - label.length * 3.2 - 6}
+                      y={midPoint.y - 14}
+                      width={label.length * 6.4 + 12}
+                      height={16}
+                      rx={3}
+                      fill="var(--bg)"
+                      stroke="var(--border)"
+                      strokeWidth={0.5}
+                    />
+                    <text x={midPoint.x} y={midPoint.y - 3} textAnchor="middle" fontSize={10} fill="var(--text)" style={{ userSelect: 'none' }}>
+                      {label}
+                    </text>
+                  </g>
+                )}
+                <path d={d} fill="none" stroke="transparent" strokeWidth={12} />
+                {/* Draggable waypoint handle (only visible when this edge is selected).
+                    Drag to bend the edge; double-click to clear and revert to auto-routing. */}
+                {isSelected && (
+                  <circle
+                    cx={midPoint.x}
+                    cy={midPoint.y}
+                    r={5}
+                    className="edge-waypoint-handle"
+                    fill="var(--accent)"
+                    stroke="white"
+                    strokeWidth={1.5}
+                    style={{ cursor: 'move' }}
+                    onMouseDown={e => startWaypointDrag(e, edge.id)}
+                    onDoubleClick={e => {
+                      e.stopPropagation();
+                      onEdgesChange(edgesRef.current.map(x =>
+                        x.id === edge.id ? { ...x, waypoint: undefined } : x));
+                    }}
+                  >
+                    <title>Drag to bend · double-click to reset</title>
+                  </circle>
+                )}
+              </g>
+            );
+          });
+        })()}
 
         {/* In-progress link */}
         {linking && (() => {

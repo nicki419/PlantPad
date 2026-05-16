@@ -89,6 +89,7 @@ export interface ClassRelationship {
   fromLabel?: string;
   toLabel?: string;
   centerLabel?: string;
+  waypoint?: { x: number; y: number };
 }
 
 export interface ClassDiagram {
@@ -131,6 +132,7 @@ export interface ComponentLink {
   to: string;
   style: ComponentLinkStyle;
   label?: string;
+  waypoint?: { x: number; y: number };
 }
 
 export interface ComponentDiagram {
@@ -160,6 +162,8 @@ export interface ActivityEdge {
   to: string;
   /** Decision branch label, e.g. "yes" / "no" / a guard expression. */
   label?: string;
+  /** Optional user-set bend point (canvas-only; not serialized to PlantUML). */
+  waypoint?: { x: number; y: number };
 }
 
 export interface ActivityDiagram {
@@ -190,6 +194,7 @@ export interface StateTransition {
   from: string;
   to: string;
   label?: string; // event / [guard] / action
+  waypoint?: { x: number; y: number };
 }
 
 export interface StateDiagram {
@@ -223,6 +228,7 @@ export interface UseCaseLink {
   to: string;
   kind: UseCaseLinkKind;
   label?: string;
+  waypoint?: { x: number; y: number };
 }
 
 export interface UseCaseDiagram {
