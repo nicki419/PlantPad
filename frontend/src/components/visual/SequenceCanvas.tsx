@@ -1,6 +1,8 @@
 // packages/plantpad/frontend/src/components/visual/SequenceCanvas.tsx
-import { useRef } from 'react';
-import type { SequenceDiagram, SequenceParticipant, SequenceMessage } from '../../lib/visualModel';
+import { useRef, useState, useCallback } from 'react';
+import type { SequenceDiagram, SequenceParticipant, ParticipantKind } from '../../lib/visualModel';
+import { makeId } from '../../lib/visualModel';
+import { InlineRename } from './InlineRename';
 
 const PARTICIPANT_WIDTH = 120;
 const PARTICIPANT_HEIGHT = 40;
@@ -10,16 +12,30 @@ const CANVAS_PADDING = 40;
 
 interface Props {
   diagram: SequenceDiagram;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  selectedIds: Set<string>;
+  onSelect: (id: string | null, opts?: { additive?: boolean }) => void;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  onSelectMany: (ids: Set<string>) => void;
   onChange: (diagram: SequenceDiagram) => void;
 }
 
-export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Props) {
-  const dragState = useRef<{ participantId: string; startX: number; startIndex: number; snapshot: typeof diagram.participants } | null>(null);
+interface DragLinkState {
+  fromId: string;
+  cursorX: number;
+  cursorY: number;
+}
 
-  const totalWidth = diagram.participants.length * (PARTICIPANT_WIDTH + COLUMN_GAP) + CANVAS_PADDING * 2;
-  const totalHeight = CANVAS_PADDING * 2 + PARTICIPANT_HEIGHT + diagram.messages.length * ROW_HEIGHT + 40;
+export function SequenceCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange }: Props) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragState = useRef<{ participantId: string; startX: number; startIndex: number; snapshot: typeof diagram.participants } | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [linking, setLinking] = useState<DragLinkState | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const diagramRef = useRef(diagram);
+  diagramRef.current = diagram;
+
+  const totalWidth = Math.max(800, diagram.participants.length * (PARTICIPANT_WIDTH + COLUMN_GAP) + CANVAS_PADDING * 2);
+  const totalHeight = Math.max(400, CANVAS_PADDING * 2 + PARTICIPANT_HEIGHT + diagram.messages.length * ROW_HEIGHT + 40);
 
   function participantX(index: number): number {
     return CANVAS_PADDING + index * (PARTICIPANT_WIDTH + COLUMN_GAP) + PARTICIPANT_WIDTH / 2;
@@ -29,9 +45,26 @@ export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Prop
     return diagram.participants.findIndex(p => p.id === id);
   }
 
+  const clientToSvg = useCallback((cx: number, cy: number) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const r = svg.getBoundingClientRect();
+    return { x: cx - r.left + svg.scrollLeft, y: cy - r.top + svg.scrollTop };
+  }, []);
+
+  function findParticipantColAt(x: number): number {
+    // Map a canvas-x to the nearest participant column (or -1 if none).
+    if (diagram.participants.length === 0) return -1;
+    for (let i = 0; i < diagram.participants.length; i++) {
+      const px = participantX(i);
+      if (Math.abs(x - px) < PARTICIPANT_WIDTH / 2 + COLUMN_GAP / 2) return i;
+    }
+    return -1;
+  }
+
   function handleParticipantMouseDown(e: React.MouseEvent, participantId: string) {
     e.stopPropagation();
-    onSelect(participantId);
+    onSelect(participantId, { additive: e.shiftKey });
     dragState.current = {
       participantId,
       startX: e.clientX,
@@ -67,26 +100,102 @@ export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Prop
 
   function handleMessageMouseDown(e: React.MouseEvent, messageId: string) {
     e.stopPropagation();
-    onSelect(messageId);
+    onSelect(messageId, { additive: e.shiftKey });
+  }
+
+  // --- Hover-handle linking: drag from a participant to another to create a message ---
+  function startLinkDrag(e: React.MouseEvent, fromId: string) {
+    e.stopPropagation();
+    e.preventDefault();
+    const { x, y } = clientToSvg(e.clientX, e.clientY);
+    setLinking({ fromId, cursorX: x, cursorY: y });
+
+    function onMove(ev: MouseEvent) {
+      const pt = clientToSvg(ev.clientX, ev.clientY);
+      setLinking(prev => prev ? { ...prev, cursorX: pt.x, cursorY: pt.y } : null);
+    }
+    function onUp(ev: MouseEvent) {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('keydown', onKey);
+      const pt = clientToSvg(ev.clientX, ev.clientY);
+      const targetCol = findParticipantColAt(pt.x);
+      setLinking(null);
+      if (targetCol >= 0) {
+        const target = diagramRef.current.participants[targetCol];
+        if (target && target.id !== fromId) {
+          onChange({
+            ...diagramRef.current,
+            messages: [
+              ...diagramRef.current.messages,
+              { id: makeId(), from: fromId, to: target.id, label: 'message', style: '->' },
+            ],
+          });
+        }
+      }
+    }
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('keydown', onKey);
+        setLinking(null);
+      }
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('keydown', onKey);
+  }
+
+  // --- Drag-from-palette: drop a participant ---
+  function handleDragOver(e: React.DragEvent) {
+    if (e.dataTransfer.types.includes('application/x-plantpad-participant')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }
+  function handleDrop(e: React.DragEvent) {
+    const kind = e.dataTransfer.getData('application/x-plantpad-participant') as ParticipantKind;
+    if (!kind) return;
+    e.preventDefault();
+    // Drop position → insert column index (left-to-right).
+    const { x } = clientToSvg(e.clientX, e.clientY);
+    let insertAt = diagramRef.current.participants.length;
+    for (let i = 0; i < diagramRef.current.participants.length; i++) {
+      if (x < participantX(i)) { insertAt = i; break; }
+    }
+    const newParticipant: SequenceParticipant = {
+      id: makeId(),
+      kind,
+      name: `${kind}${diagramRef.current.participants.length + 1}`,
+    };
+    const next = [...diagramRef.current.participants];
+    next.splice(insertAt, 0, newParticipant);
+    onChange({ ...diagramRef.current, participants: next });
   }
 
   function deleteSelected() {
-    if (!selectedId) return;
-    if (diagram.participants.some(p => p.id === selectedId)) {
-      onChange({ ...diagram, participants: diagram.participants.filter(p => p.id !== selectedId) });
-    } else if (diagram.messages.some(m => m.id === selectedId)) {
-      onChange({ ...diagram, messages: diagram.messages.filter(m => m.id !== selectedId) });
-    }
+    if (selectedIds.size === 0) return;
+    onChange({
+      ...diagram,
+      participants: diagram.participants.filter(p => !selectedIds.has(p.id)),
+      messages: diagram.messages.filter(m =>
+        !selectedIds.has(m.id) && !selectedIds.has(m.from) && !selectedIds.has(m.to),
+      ),
+    });
+    onSelectMany(new Set());
   }
 
   return (
-    <div className="sequence-canvas-wrap">
+    <div className="sequence-canvas-wrap" onDragOver={handleDragOver} onDrop={handleDrop}>
       <svg
+        ref={svgRef}
         width={totalWidth}
         height={totalHeight}
         className="sequence-canvas"
         tabIndex={0}
         onKeyDown={e => { if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected(); }}
+        onMouseLeave={() => setHoverId(null)}
       >
         <defs>
           <marker id="arrow-default" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
@@ -110,9 +219,15 @@ export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Prop
         {/* Participants */}
         {diagram.participants.map((p, i) => {
           const cx = participantX(i);
-          const isSelected = selectedId === p.id;
+          const isSelected = selectedIds.has(p.id);
+          const isHover = hoverId === p.id;
           return (
-            <g key={p.id} onMouseDown={e => handleParticipantMouseDown(e, p.id)} style={{ cursor: 'grab' }}>
+            <g
+              key={p.id}
+              onMouseEnter={() => setHoverId(p.id)}
+              onMouseLeave={() => setHoverId(null)}
+              style={{ cursor: 'grab' }}
+            >
               <rect
                 x={cx - PARTICIPANT_WIDTH / 2} y={CANVAS_PADDING}
                 width={PARTICIPANT_WIDTH} height={PARTICIPANT_HEIGHT}
@@ -120,18 +235,72 @@ export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Prop
                 fill={isSelected ? 'var(--accent)' : 'var(--editor-bg)'}
                 stroke={isSelected ? 'var(--accent)' : 'var(--border)'}
                 strokeWidth={isSelected ? 2 : 1}
+                onMouseDown={e => handleParticipantMouseDown(e, p.id)}
+                onDoubleClick={() => setEditingId(p.id)}
               />
-              <text
-                x={cx} y={CANVAS_PADDING + PARTICIPANT_HEIGHT / 2 + 5}
-                textAnchor="middle" fontSize={12}
-                fill={isSelected ? 'white' : 'var(--text)'}
-                style={{ userSelect: 'none' }}
-              >
-                {p.name.length > 12 ? p.name.slice(0, 11) + '…' : p.name}
-              </text>
+              {editingId === p.id ? (
+                <InlineRename
+                  x={cx - PARTICIPANT_WIDTH / 2 + 4}
+                  y={CANVAS_PADDING + PARTICIPANT_HEIGHT / 2 - 11}
+                  width={PARTICIPANT_WIDTH - 8}
+                  height={22}
+                  value={p.name}
+                  fontSize={12}
+                  onCommit={name => {
+                    setEditingId(null);
+                    if (name && name !== p.name) {
+                      onChange({
+                        ...diagramRef.current,
+                        participants: diagramRef.current.participants.map(x => x.id === p.id ? { ...x, name } : x),
+                      });
+                    }
+                  }}
+                  onCancel={() => setEditingId(null)}
+                />
+              ) : (
+                <text
+                  x={cx} y={CANVAS_PADDING + PARTICIPANT_HEIGHT / 2 + 5}
+                  textAnchor="middle" fontSize={12}
+                  fill={isSelected ? 'white' : 'var(--text)'}
+                  style={{ userSelect: 'none', pointerEvents: 'none' }}
+                >
+                  {p.name.length > 12 ? p.name.slice(0, 11) + '…' : p.name}
+                </text>
+              )}
+
+              {/* Hover handle: drag to another participant to create a message */}
+              {(isHover || isSelected) && !linking && (
+                <circle
+                  cx={cx}
+                  cy={CANVAS_PADDING + PARTICIPANT_HEIGHT + 12}
+                  r={5}
+                  className="link-handle"
+                  fill="var(--accent)"
+                  stroke="white"
+                  strokeWidth={1.5}
+                  style={{ cursor: 'crosshair' }}
+                  onMouseDown={e => startLinkDrag(e, p.id)}
+                />
+              )}
             </g>
           );
         })}
+
+        {/* In-progress link drag */}
+        {linking && (() => {
+          const fromIdx = getParticipantIndex(linking.fromId);
+          if (fromIdx < 0) return null;
+          const x1 = participantX(fromIdx);
+          const y1 = CANVAS_PADDING + PARTICIPANT_HEIGHT + 12;
+          return (
+            <line
+              x1={x1} y1={y1}
+              x2={linking.cursorX} y2={linking.cursorY}
+              stroke="var(--accent)" strokeWidth={2} strokeDasharray="4,3"
+              pointerEvents="none"
+            />
+          );
+        })()}
 
         {/* Messages */}
         {diagram.messages.map((msg, idx) => {
@@ -141,7 +310,7 @@ export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Prop
           const x1 = participantX(fromIdx);
           const x2 = participantX(toIdx);
           const y = CANVAS_PADDING + PARTICIPANT_HEIGHT + (idx + 1) * ROW_HEIGHT;
-          const isSelected = selectedId === msg.id;
+          const isSelected = selectedIds.has(msg.id);
           const isDashed = msg.style.includes('--');
           return (
             <g key={msg.id} onMouseDown={e => handleMessageMouseDown(e, msg.id)} style={{ cursor: 'pointer' }}>
@@ -160,12 +329,10 @@ export function SequenceCanvas({ diagram, selectedId, onSelect, onChange }: Prop
               >
                 {msg.label}
               </text>
-              {/* invisible hit zone */}
               <line x1={x1} y1={y} x2={x2} y2={y} stroke="transparent" strokeWidth={12} />
             </g>
           );
         })}
-
       </svg>
     </div>
   );

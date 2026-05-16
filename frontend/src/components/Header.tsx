@@ -44,6 +44,7 @@ interface HeaderProps {
   onNewFile: () => void;
   onNewFolder: () => void;
   onSave: () => void;
+  onFormat?: () => void;
   hasActiveFile: boolean;
   visualMode: boolean;
   onToggleVisual: () => void;
@@ -51,13 +52,13 @@ interface HeaderProps {
   onToggleDark: () => void;
   onQuickAction: () => void;
   onOpenProfile?: () => void;
-  currentUser?: { display_name: string | null; email: string } | null;
+  currentUser?: { display_name: string | null; email: string; avatar_url?: string | null } | null;
 }
 
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar, plantyOpen, onTogglePlanty,
-  onNewFile, onNewFolder, onSave, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
+  onNewFile, onNewFolder, onSave, onFormat, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
   onOpenProfile, currentUser,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -82,6 +83,9 @@ export function Header({
     { label: 'New Folder', onClick: onNewFolder },
     { sep: true },
     { label: 'Save', kbd: '⌘S', onClick: onSave, disabled: !hasActiveFile },
+    ...(onFormat ? [
+      { label: 'Format / optimize', kbd: '⇧⌘F', onClick: onFormat, disabled: !hasActiveFile } as MenuItemDef,
+    ] : []),
     { label: 'Export…', kbd: '⌘E', onClick: onOpenExport, disabled: !hasActiveFile },
   ];
 
@@ -167,6 +171,7 @@ export function Header({
           <Avatar
             email={currentUser.email}
             nickname={currentUser.display_name}
+            gravatarUrl={currentUser.avatar_url ?? undefined}
             size={24}
             inline
           />

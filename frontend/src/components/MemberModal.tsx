@@ -107,7 +107,7 @@ export function MemberModal({ project, onClose }: Props) {
                 const already = memberIds.has(u.id);
                 return (
                   <div key={u.id} className="user-card">
-                    <Avatar email={u.email} nickname={u.display_name} size={32} inline className="user-avatar-img" />
+                    <Avatar email={u.email} nickname={u.display_name} gravatarUrl={u.avatar_url ?? undefined} size={32} inline className="user-avatar-img" />
                     <div className="user-card-info">
                       <strong>{u.display_name ?? u.email}</strong>
                       <small> {u.email} · {u.role}</small>
