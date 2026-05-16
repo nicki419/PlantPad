@@ -200,7 +200,9 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
         })),
       });
     } else if (diagram.type === 'component') {
-      const W = 200, H = 110, pad = 40;
+      // H bumped from 110 to 120 so it lands on the 20-px snap grid;
+      // otherwise a follow-up drag re-snaps and shifts the layout.
+      const W = 200, H = 120, pad = 40;
       handleDiagramChange({
         ...diagram,
         elements: diagram.elements.map((el, i) => ({

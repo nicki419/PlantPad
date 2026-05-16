@@ -3,9 +3,7 @@ import type { ClassDiagram, ClassElement, ClassKind, RelationshipType } from '..
 import { makeId } from '../../lib/visualModel';
 import { edgePath } from '../../lib/edgeRouting';
 import { InlineRename } from './InlineRename';
-
-const GRID = 20;
-function snap(n: number, on: boolean): number { return on ? Math.round(n / GRID) * GRID : n; }
+import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
 const CLASS_WIDTH = 160;
 const CLASS_HEADER_HEIGHT = 30;
@@ -67,10 +65,33 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
   const [linking, setLinking] = useState<DragLinkState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
 
   useEffect(() => {
     return () => { dragCleanupRef.current?.(); };
   }, []);
+
+  // Re-snap existing class positions when the user turns snap on.
+  const prevSnapRef = useRef(snapToGrid);
+  useEffect(() => {
+    if (snapToGrid && !prevSnapRef.current) {
+      const cur = diagramRef.current;
+      const needs = cur.classes.some(c =>
+        (c.x !== undefined && snap(c.x, true) !== c.x) ||
+        (c.y !== undefined && snap(c.y, true) !== c.y));
+      if (needs) {
+        onChange({
+          ...cur,
+          classes: cur.classes.map(c => ({
+            ...c,
+            x: c.x !== undefined ? snap(c.x, true) : c.x,
+            y: c.y !== undefined ? snap(c.y, true) : c.y,
+          })),
+        });
+      }
+    }
+    prevSnapRef.current = snapToGrid;
+  }, [snapToGrid, onChange]);
 
   const totalWidth = Math.max(800, diagram.classes.length > 0
     ? Math.max(...diagram.classes.map((c, i) => getClassPosition(c, i).x + CLASS_WIDTH + CANVAS_PADDING))
@@ -115,8 +136,8 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
     if (!kind) return;
     e.preventDefault();
     const { x, y } = clientToSvg(e.clientX, e.clientY);
-    const placedX = Math.max(0, x - CLASS_WIDTH / 2);
-    const placedY = Math.max(0, y - CLASS_HEADER_HEIGHT / 2);
+    const placedX = snap(Math.max(0, x - CLASS_WIDTH / 2), snapToGrid);
+    const placedY = snap(Math.max(0, y - CLASS_HEADER_HEIGHT / 2), snapToGrid);
     const next: ClassDiagram = {
       ...diagramRef.current,
       classes: [
@@ -154,18 +175,34 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
     });
     let moved = false;
 
+    // Cache other-class boxes for smart guides.
+    const draggedSet = new Set(moveIds);
+    const otherBoxes = diagramRef.current.classes
+      .map((cl, i) => {
+        if (draggedSet.has(cl.id)) return null;
+        const p = getClassPosition(cl, i);
+        return { x: p.x, y: p.y, w: CLASS_WIDTH, h: classHeight(cl) };
+      })
+      .filter((b): b is { x: number; y: number; w: number; h: number } => b !== null);
+
+    const anchorStart = startPositions[classId];
+    const anchorClass = diagramRef.current.classes.find(c => c.id === classId);
+    const anchorH = anchorClass ? classHeight(anchorClass) : 0;
+
     function onMouseMove(e2: MouseEvent) {
       moved = true;
-      const dx = e2.clientX - startMouseX;
-      const dy = e2.clientY - startMouseY;
+      let dx = snapDelta(e2.clientX - startMouseX, snapToGrid);
+      let dy = snapDelta(e2.clientY - startMouseY, snapToGrid);
+      if (anchorStart) {
+        const anchorBox = { x: anchorStart.x + dx, y: anchorStart.y + dy, w: CLASS_WIDTH, h: anchorH };
+        const g = alignmentGuides(anchorBox, otherBoxes);
+        dx += g.dx; dy += g.dy;
+        setGuides(g.guides);
+      }
       const next = diagramRef.current.classes.map(cl => {
         const start = startPositions[cl.id];
         if (!start) return cl;
-        return {
-          ...cl,
-          x: snap(Math.max(0, start.x + dx), snapToGrid),
-          y: snap(Math.max(0, start.y + dy), snapToGrid),
-        };
+        return { ...cl, x: Math.max(0, start.x + dx), y: Math.max(0, start.y + dy) };
       });
       onChange({ ...diagramRef.current, classes: next });
     }
@@ -173,6 +210,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
       dragCleanupRef.current = null;
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
+      setGuides([]);
       // If user did NOT drag, this was a click — apply single-select.
       if (!moved && wasMulti) onSelect(classId, { additive: e.shiftKey });
     }
@@ -181,6 +219,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
     dragCleanupRef.current = () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
+      setGuides([]);
     };
   }
 
@@ -504,6 +543,18 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
             </g>
           );
         })}
+
+        {guides.map((g, i) => (
+          <line
+            key={`guide-${i}`}
+            x1={g.kind === 'v' ? g.pos : g.start}
+            y1={g.kind === 'v' ? g.start : g.pos}
+            x2={g.kind === 'v' ? g.pos : g.end}
+            y2={g.kind === 'v' ? g.end : g.pos}
+            className="smart-guide"
+            pointerEvents="none"
+          />
+        ))}
 
         {marquee && marquee.w > 0 && marquee.h > 0 && (
           <rect

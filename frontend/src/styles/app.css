@@ -487,13 +487,25 @@ body.dark .google-btn { background: #f8f9fa; }
   .ve-templates-grid { grid-template-columns: 1fr; }
   .ve-type-toggle { flex-wrap: wrap; }
 }
-/* Subtle dot grid behind class/component canvases when snap is on */
+/* Subtle dot grid behind drag-positioned canvases (class, component, graph)
+   when snap is on. Graph canvas hosts activity/state/use-case diagrams. */
 .visual-editor-body.snap-on .class-canvas-wrap,
-.visual-editor-body.snap-on .component-canvas-wrap {
+.visual-editor-body.snap-on .component-canvas-wrap,
+.visual-editor-body.snap-on .graph-canvas-wrap {
   background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
   background-size: 20px 20px;
   background-position: 0 0;
 }
+
+/* Smart alignment guides: thin pink lines shown while dragging when a node
+   edge / center aligns with another node's edge / center. */
+.smart-guide {
+  stroke: #ec4899;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.85;
+}
+body.dark .smart-guide { stroke: #f472b6; }
 .ve-warning {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: #fef3c7; color: #92400e;
