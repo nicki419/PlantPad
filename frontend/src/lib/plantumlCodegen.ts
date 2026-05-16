@@ -51,7 +51,16 @@ function generateRelationship(r: ClassRelationship): string {
 export function generateSequence(diagram: SequenceDiagram): string {
   const lines: string[] = ['@startuml'];
   if (diagram.title) lines.push(`title ${diagram.title}`);
+
+  // Preserved directives (!include, !define, skinparam, etc.) come right after
+  // @startuml/title so includes resolve before anything that needs them.
+  // Without this the round-trip silently strips user customizations.
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
   lines.push('');
+
   for (const p of diagram.participants) {
     lines.push(generateParticipant(p));
   }
@@ -81,7 +90,14 @@ export function generateSequence(diagram: SequenceDiagram): string {
 export function generateClass_(diagram: ClassDiagram): string {
   const lines: string[] = ['@startuml'];
   if (diagram.title) lines.push(`title ${diagram.title}`);
+
+  // Preserve user-supplied directives (skinparam, !include, hide empty members, …).
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
   lines.push('');
+
   for (const c of diagram.classes) {
     lines.push(generateClass(c));
     lines.push('');

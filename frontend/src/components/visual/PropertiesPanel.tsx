@@ -174,6 +174,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
         });
       };
       const kinds: ComponentKind[] = ['component', 'interface', 'database', 'cloud', 'node', 'queue', 'actor', 'package', 'person', 'system', 'container'];
+      const isC4 = el.kind === 'person' || el.kind === 'system' || el.kind === 'container';
+      const packageOptions = diagram.elements.filter(x => x.kind === 'package' && x.id !== el.id);
       return (
         <div className="properties-panel">
           <div className="prop-title">{el.kind}</div>
@@ -185,6 +187,50 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
+          {isC4 && (
+            <>
+              <label className="field-label">
+                Description
+                <input
+                  value={el.description ?? ''}
+                  onChange={e => update('description', e.target.value || undefined)}
+                  placeholder="Short description (C4)"
+                />
+              </label>
+              {el.kind === 'container' && (
+                <label className="field-label">
+                  Technology
+                  <input
+                    value={el.technology ?? ''}
+                    onChange={e => update('technology', e.target.value || undefined)}
+                    placeholder="e.g. React, Postgres"
+                  />
+                </label>
+              )}
+            </>
+          )}
+          <label className="field-label">
+            Sprite
+            <input
+              value={el.sprite ?? ''}
+              onChange={e => update('sprite', e.target.value || undefined)}
+              placeholder="e.g. AWS_LAMBDA (C4/AWS sprite name)"
+            />
+          </label>
+          {packageOptions.length > 0 && el.kind !== 'package' && (
+            <label className="field-label">
+              Parent package
+              <select
+                value={el.parent ?? ''}
+                onChange={e => update('parent', e.target.value || undefined)}
+              >
+                <option value="">(none)</option>
+                {packageOptions.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="field-label">Color<input type="color" value={el.color ?? '#ffffff'} onChange={e => update('color', e.target.value)} /></label>
         </div>
       );

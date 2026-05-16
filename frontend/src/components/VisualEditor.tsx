@@ -33,12 +33,32 @@ interface Props {
 
 type Mode = 'sequence' | 'class' | 'component' | 'activity' | 'state' | 'usecase' | 'mindmap' | 'gantt';
 
+// Pick the right empty diagram for a given detected type. When the parser
+// can't extract anything from the source, we still land the user on the tab
+// that matches what their source LOOKS like instead of always falling back
+// to Sequence.
+function emptyOfType(type: ReturnType<typeof detectDiagramType>): VisualDiagram {
+  switch (type) {
+    case 'class':     return emptyClassDiagram();
+    case 'component': return emptyComponentDiagram();
+    case 'activity':  return emptyActivityDiagram();
+    case 'state':     return emptyStateDiagram();
+    case 'usecase':   return emptyUseCaseDiagram();
+    case 'mindmap':   return emptyMindmapDiagram();
+    case 'gantt':     return emptyGanttDiagram();
+    default:          return emptySequenceDiagram();
+  }
+}
+
 export function VisualEditor({ source, onChange, onExitVisual }: Props) {
   // Track the source we entered visual mode with so we can warn / recover.
   const initialSourceRef = useRef(source);
+  const detectedType = detectDiagramType(source);
   const initialParsed = useRef<VisualDiagram | null>(null);
   if (initialParsed.current === null) {
-    initialParsed.current = parsePlantUML(source) ?? emptySequenceDiagram();
+    // Use the detected type as the fallback shape when parse fails — so
+    // opening a class diagram doesn't dump the user on the Sequence tab.
+    initialParsed.current = parsePlantUML(source) ?? emptyOfType(detectedType);
   }
   const [diagram, setDiagram] = useState<VisualDiagram>(() => initialParsed.current!);
 
@@ -97,8 +117,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
   const redoStack = useRef<VisualDiagram[]>([]);
   const MAX_STACK = 80;
 
-  const diagramType = detectDiagramType(source);
-  const canVisualize = diagramType !== 'unknown' || ['sequence', 'class', 'component', 'activity', 'state', 'usecase', 'mindmap', 'gantt'].includes(diagram.type);
+  const canVisualize = detectedType !== 'unknown' || ['sequence', 'class', 'component', 'activity', 'state', 'usecase', 'mindmap', 'gantt'].includes(diagram.type);
 
   const handleDiagramChange = useCallback((next: VisualDiagram) => {
     setDiagram(prev => {
@@ -526,7 +545,12 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
 
       {showUnparseableWarning && (
         <div className="ve-warning">
-          <span>⚠ Visual editor can't parse this source (uses <code>!include</code>, <code>C4</code> macros, or <code>note</code> blocks). Editing here will replace the original.</span>
+          <span>
+            ⚠ {detectedType !== 'unknown'
+              ? <>This looks like a <strong>{detectedType}</strong> diagram but the visual editor can't fully parse it (uses <code>!include</code>, macros, or syntax not yet supported).</>
+              : <>Visual editor can't parse this source (uses <code>!include</code>, <code>C4</code> macros, or <code>note</code> blocks).</>
+            } Editing here will replace the original.
+          </span>
           <button className="btn sm" onClick={restoreOriginal}>Keep my text</button>
           <button
             className="ve-warning-close"
