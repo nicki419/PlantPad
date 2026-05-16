@@ -718,6 +718,74 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
 .edge-waypoint-handle:hover { r: 7; }
 
 /* =====================================================================
+   TOOLBAR + WARNING + PROPERTIES PANEL — narrow-width hardening
+   These rules apply at ALL widths (not just inside media queries) because
+   the symptoms (wrapped button text, balloon-sized warning) start as soon
+   as a single line of text doesn't fit, well above any specific breakpoint.
+   ===================================================================== */
+
+/* Toolbar: never wrap children, scroll horizontally instead. Each button keeps
+   its natural width and never breaks its label across lines. */
+.visual-editor-toolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.visual-editor-toolbar > * { flex-shrink: 0; }
+.visual-editor-toolbar .btn,
+.visual-editor-toolbar button,
+.visual-editor-toolbar label { white-space: nowrap; }
+.ve-type-toggle button { white-space: nowrap; }
+.ve-selection-bar { flex-wrap: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.ve-selection-count { white-space: nowrap; }
+.ve-snap-toggle { white-space: nowrap; flex-shrink: 0; }
+.ve-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+.ve-toolbar-spacer { flex: 1 1 0; min-width: 0; }
+
+/* Unparseable-source warning: compact band that never balloons.
+   Text clamps to two lines + ellipsis; one line on phones. */
+.ve-warning {
+  padding: 6px 10px;
+  font-size: 11px;
+  line-height: 1.35;
+  max-height: 52px;
+  overflow: hidden;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.ve-warning > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ve-warning code { font-size: 10px; padding: 0 3px; }
+.ve-warning .btn { flex-shrink: 0; }
+.ve-warning-close {
+  flex-shrink: 0;
+  background: transparent; border: 0;
+  color: inherit; opacity: 0.6;
+  cursor: pointer; font-size: 18px; line-height: 1;
+  padding: 0 4px; border-radius: 4px;
+}
+.ve-warning-close:hover { opacity: 1; background: rgba(0,0,0,0.06); }
+
+/* Properties panel: inputs stretch full width, panel can shrink in grid. */
+.properties-panel { min-width: 0; }
+.properties-panel .field-label input,
+.properties-panel .field-label select {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.properties-panel .field-label input[type="color"] {
+  width: 40px; height: 26px; padding: 0; cursor: pointer;
+}
+
+/* =====================================================================
    RESPONSIVE LAYOUT
    Breakpoints:
    - 1100px: shrink sidebar + planty to give the canvas more room
@@ -746,6 +814,10 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
   .visual-editor-toolbar::-webkit-scrollbar,
   .tabs::-webkit-scrollbar { height: 4px; }
   .ve-hint { display: none; } /* keyboard hint takes too much room */
+  /* Warning: shrink padding and switch to single-line. */
+  .ve-warning { padding: 5px 9px; max-height: 36px; }
+  .ve-warning > span { -webkit-line-clamp: 1; }
+  .ve-warning code { display: none; }
 }
 
 @media (max-width: 768px) {

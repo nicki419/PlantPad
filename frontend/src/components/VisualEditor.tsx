@@ -58,7 +58,12 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
     if (d.type === 'gantt')    return d.tasks.length > 0;
     return false;
   }
-  const showUnparseableWarning = sourceNonTrivial && !diagramHasContent(diagram);
+  const wantsWarning = sourceNonTrivial && !diagramHasContent(diagram);
+  const [warningDismissed, setWarningDismissed] = useState(false);
+  // Re-arm the warning when the underlying content actually changes — so
+  // switching files or pasting new source shows it again.
+  useEffect(() => { setWarningDismissed(false); }, [source]);
+  const showUnparseableWarning = wantsWarning && !warningDismissed;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
   function selectOne(id: string | null, opts?: { additive?: boolean }) {
@@ -521,8 +526,15 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
 
       {showUnparseableWarning && (
         <div className="ve-warning">
-          <span>⚠ Your source contains features the visual editor can't parse yet (e.g. <code>!include</code>, <code>C4</code> macros, <code>note</code> blocks). Any edit here will replace it.</span>
-          <button className="btn sm" onClick={restoreOriginal}>Keep my text · go back</button>
+          <span>⚠ Visual editor can't parse this source (uses <code>!include</code>, <code>C4</code> macros, or <code>note</code> blocks). Editing here will replace the original.</span>
+          <button className="btn sm" onClick={restoreOriginal}>Keep my text</button>
+          <button
+            className="ve-warning-close"
+            type="button"
+            onClick={() => setWarningDismissed(true)}
+            title="Dismiss"
+            aria-label="Dismiss warning"
+          >×</button>
         </div>
       )}
 
