@@ -20,3 +20,8 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+tsconfig.tsbuildinfo
+
+# IDE
+.idea/
+.vscode/
