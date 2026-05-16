@@ -51,6 +51,34 @@ def _extract_error_line(stderr: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+# PlantUML's "error SVG" always paints the version header in lime green (#33FF02).
+_ERROR_SVG_FINGERPRINT = re.compile(r'fill="#33FF02"', re.IGNORECASE)
+
+
+def _is_error_svg(svg: str | None) -> bool:
+    if not svg:
+        return False
+    # PlantUML stamps the version text in #33FF02 on its error frame.
+    return bool(_ERROR_SVG_FINGERPRINT.search(svg))
+
+
+# Grab the human-readable last red-text line from PlantUML's error SVG — that's the
+# real cause (e.g. "Function not found AzureAppService").
+_ERROR_TEXT_RE = re.compile(
+    r'fill="#FF0000"[^>]*>([^<]+)</text>', re.IGNORECASE,
+)
+
+
+def _extract_error_message(svg: str | None) -> str | None:
+    if not svg:
+        return None
+    matches = _ERROR_TEXT_RE.findall(svg)
+    if not matches:
+        return None
+    # Last red text is usually the most specific cause.
+    return matches[-1].strip() or None
+
+
 def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | None = None) -> RenderResponse:
     if len(source.encode('utf-8')) > settings.max_source_bytes:
         raise HTTPException(status_code=413, detail='PlantUML source exceeds maximum size')
@@ -99,11 +127,39 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
 
         output_path = input_path.with_suffix('.svg')
         elapsed_ms = int((time.perf_counter() - start) * 1000)
-        if completed.returncode != 0 or not output_path.exists():
-            details = completed.stderr or completed.stdout or 'PlantUML did not produce an SVG file'
-            return RenderResponse(ok=False, error='PlantUML render failed', line=_extract_error_line(details), details=details, render_ms=elapsed_ms)
+        details_text = (completed.stderr or completed.stdout or '').strip()
 
-        svg = output_path.read_text(encoding='utf-8')
+        # PlantUML often produces an "error SVG" even on failure — it visualises the bad source
+        # and underlines the offending token. Surfacing that gives the user a far more useful
+        # error than our generic text would.
+        error_svg: str | None = None
+        if output_path.exists():
+            try:
+                content = output_path.read_text(encoding='utf-8')
+                if content:
+                    error_svg = content
+            except OSError:
+                pass
+
+        if completed.returncode != 0 or not output_path.exists() or _is_error_svg(error_svg):
+            extracted = _extract_error_message(error_svg) if error_svg else None
+            display_error = extracted or 'PlantUML render failed'
+            display_details = details_text or 'PlantUML reported an error rendering this diagram.'
+            width, height = (None, None)
+            if error_svg:
+                width, height = _extract_svg_dimensions(error_svg)
+            return RenderResponse(
+                ok=False,
+                svg=error_svg,
+                width=width,
+                height=height,
+                error=display_error,
+                line=_extract_error_line(details_text) or _extract_error_line(error_svg or ''),
+                details=display_details,
+                render_ms=elapsed_ms,
+            )
+
+        svg = error_svg or ''
         width, height = _extract_svg_dimensions(svg)
-        warnings = [completed.stderr.strip()] if completed.stderr.strip() else []
+        warnings = [details_text] if details_text else []
         return RenderResponse(ok=True, svg=svg, width=width, height=height, render_ms=elapsed_ms, warnings=warnings)

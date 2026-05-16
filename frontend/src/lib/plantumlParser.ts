@@ -1,10 +1,19 @@
 // packages/plantpad/frontend/src/lib/plantumlParser.ts
 import {
   type SequenceDiagram, type ClassDiagram, type VisualDiagram,
-  type SequenceParticipant, type ClassElement, type ClassRelationship,
+  type ClassElement,
   type ParticipantKind, type ClassKind, type ArrowStyle, type RelationshipType,
-  type Visibility, type ClassMember,
-  emptySequenceDiagram, emptyClassDiagram, detectDiagramType, makeId,
+  type Visibility,
+  type ComponentDiagram, type ComponentElement, type ComponentKind, type ComponentLinkStyle,
+  type ActivityDiagram, type ActivityNodeKind,
+  type StateDiagram, type StateNodeKind,
+  type UseCaseDiagram, type UseCaseNodeKind, type UseCaseLinkKind,
+  type MindmapDiagram, type MindmapSide,
+  type GanttDiagram, type GanttTask,
+  emptySequenceDiagram, emptyClassDiagram, emptyComponentDiagram,
+  emptyActivityDiagram, emptyStateDiagram, emptyUseCaseDiagram,
+  emptyMindmapDiagram, emptyGanttDiagram,
+  detectDiagramType, makeId,
 } from './visualModel';
 
 const PARTICIPANT_KINDS: ParticipantKind[] = ['actor', 'boundary', 'control', 'entity', 'database', 'queue', 'collections', 'participant'];
@@ -130,10 +139,560 @@ function parseClass(lines: string[]): ClassDiagram {
   return diagram;
 }
 
+const COMPONENT_KINDS: ComponentKind[] = ['component', 'interface', 'database', 'cloud', 'node', 'queue', 'actor', 'package'];
+
+// Split a parenthesised argument list, respecting quoted strings.
+function splitArgs(input: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let depth = 0;
+  let inStr = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === '"' && input[i - 1] !== '\\') inStr = !inStr;
+    if (!inStr && ch === '(') depth++;
+    if (!inStr && ch === ')') depth--;
+    if (!inStr && ch === ',' && depth === 0) {
+      out.push(cur.trim().replace(/^"|"$/g, '').replace(/\\"/g, '"'));
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim().replace(/^"|"$/g, '').replace(/\\"/g, '"'));
+  return out;
+}
+
+// PlantUML directives we never try to interpret but always preserve verbatim.
+const PRESERVE_LINE_RE = /^\s*(!include|!includesub|!includeurl|!define|!definelong|!undef|!option|!pragma|!startsub|!endsub|!ifdef|!ifndef|!if\b|!elseif|!else|!endif|!log|!assert|!function|!return|!procedure|!endfunction|!endprocedure|skinparam\b|hide\b|show\b|left to right direction|top to bottom direction|scale\b|legend\b)/i;
+
+function parseComponent(lines: string[]): ComponentDiagram {
+  const diagram = emptyComponentDiagram();
+  diagram.preserved = [];
+  const refIndex: Record<string, string> = {}; // name or alias → id
+  let currentPackage: string | null = null;
+
+  function getOrCreate(rawRef: string): string {
+    let name = rawRef.trim().replace(/^\[/, '').replace(/\]$/, '').replace(/^"|"$/g, '');
+    if (refIndex[name]) return refIndex[name];
+    const id = makeId();
+    // Heuristic: bracketed references are components, anything else assumed component too unless we already typed it.
+    diagram.elements.push({ id, kind: 'component', name });
+    refIndex[name] = id;
+    return id;
+  }
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("'") || line.startsWith('@')) continue;
+
+    // Preserve PlantUML directives & skinparams as-is so round-trip doesn't drop them.
+    if (PRESERVE_LINE_RE.test(line)) {
+      diagram.preserved!.push(raw);
+      continue;
+    }
+
+    // C4 macros: Person(id, "label", "descr"?) / System(id, "label", "descr"?)
+    const c4Person = line.match(/^Person\s*\(([\s\S]*)\)\s*$/);
+    const c4System = line.match(/^System\s*\(([\s\S]*)\)\s*$/);
+    const c4Container = line.match(/^Container(?:Db|Queue)?\s*\(([\s\S]*)\)\s*$/);
+    const c4SystemBoundary = line.match(/^System_Boundary\s*\(([\s\S]*)\)\s*\{?\s*$/);
+    const c4Rel = line.match(/^Rel(?:_(?:Back|Up|Down|Left|Right|U|D|L|R))?\s*\(([\s\S]*)\)\s*$/);
+
+    if (c4Person) {
+      const [alias, label, descr] = splitArgs(c4Person[1]);
+      if (alias) {
+        const id = makeId();
+        diagram.elements.push({ id, kind: 'person', name: label || alias, alias, description: descr, parent: currentPackage ?? undefined });
+        refIndex[alias] = id;
+        if (label) refIndex[label] = id;
+        continue;
+      }
+    }
+    if (c4System) {
+      const [alias, label, descr] = splitArgs(c4System[1]);
+      if (alias) {
+        const id = makeId();
+        diagram.elements.push({ id, kind: 'system', name: label || alias, alias, description: descr, parent: currentPackage ?? undefined });
+        refIndex[alias] = id;
+        if (label) refIndex[label] = id;
+        continue;
+      }
+    }
+    if (c4Container) {
+      const args = splitArgs(c4Container[1]);
+      const [alias, label, tech, descr] = args;
+      if (alias) {
+        const id = makeId();
+        diagram.elements.push({
+          id, kind: 'container', name: label || alias, alias,
+          technology: tech, description: descr, parent: currentPackage ?? undefined,
+        });
+        refIndex[alias] = id;
+        if (label) refIndex[label] = id;
+        continue;
+      }
+    }
+    if (c4SystemBoundary) {
+      const [alias, label] = splitArgs(c4SystemBoundary[1]);
+      if (alias) {
+        const id = makeId();
+        diagram.elements.push({ id, kind: 'package', name: label || alias, alias });
+        refIndex[alias] = id;
+        currentPackage = id;
+        continue;
+      }
+    }
+    if (c4Rel) {
+      const [from, to, label, tech] = splitArgs(c4Rel[1]);
+      const fromId = refIndex[from] ?? getOrCreate(from);
+      const toId = refIndex[to] ?? getOrCreate(to);
+      diagram.links.push({
+        id: makeId(), from: fromId, to: toId, style: '-->',
+        label: tech ? `${label} (${tech})` : label,
+      });
+      continue;
+    }
+
+    // Sprite macros (Azure/AWS): pattern `SpriteName(elementAlias[, ...])` — attach
+    // the sprite to an existing element if we have one; otherwise preserve the call.
+    const sprite = line.match(/^([A-Z][A-Za-z0-9_]+)\s*\(\s*([A-Za-z_][\w]*)\s*[,)]/);
+    if (sprite && refIndex[sprite[2]] && !['Person', 'System', 'Container', 'ContainerDb', 'ContainerQueue', 'Rel', 'System_Boundary'].includes(sprite[1])) {
+      const el = diagram.elements.find(e => e.id === refIndex[sprite[2]]);
+      if (el) {
+        el.sprite = sprite[1];
+        // We don't preserve the line — we'll re-emit it from the sprite field.
+        continue;
+      }
+    }
+
+    // package "X" { ... }
+    const pkgStart = line.match(/^package\s+"?([^"]+?)"?\s*\{\s*$/i);
+    if (pkgStart) {
+      const id = makeId();
+      diagram.elements.push({ id, kind: 'package', name: pkgStart[1] });
+      refIndex[pkgStart[1]] = id;
+      currentPackage = id;
+      continue;
+    }
+    if (line === '}' && currentPackage) {
+      currentPackage = null;
+      continue;
+    }
+
+    // [Name] or [Name] as Alias
+    const bracket = line.match(/^\[([^\]]+)\](?:\s+as\s+(\w+))?(?:\s+#(\w+))?$/);
+    if (bracket) {
+      const name = bracket[1].trim();
+      const alias = bracket[2];
+      const id = makeId();
+      diagram.elements.push({
+        id, kind: 'component', name, alias,
+        color: bracket[3] ? `#${bracket[3]}` : undefined,
+        parent: currentPackage ?? undefined,
+      });
+      refIndex[name] = id;
+      if (alias) refIndex[alias] = id;
+      continue;
+    }
+
+    // component "X" / database "X" / cloud "X" / etc.
+    let matched = false;
+    for (const kind of COMPONENT_KINDS) {
+      const r = line.match(new RegExp(`^${kind}\\s+"?([^"\\n]+?)"?(?:\\s+as\\s+(\\w+))?(?:\\s+#(\\w+))?$`, 'i'));
+      if (r) {
+        const name = r[1].trim();
+        const alias = r[2];
+        const id = makeId();
+        diagram.elements.push({
+          id, kind, name, alias,
+          color: r[3] ? `#${r[3]}` : undefined,
+          parent: currentPackage ?? undefined,
+        });
+        refIndex[name] = id;
+        if (alias) refIndex[alias] = id;
+        matched = true;
+        break;
+      }
+    }
+    if (matched) continue;
+
+    // links: "X --> Y" / "[X] -- Y : label" / "X ..> Y"
+    const link = line.match(/^(\[[^\]]+\]|"[^"]+"|\w+)\s+(-->|->|--|\.\.>|\.\.|<--|<-)\s+(\[[^\]]+\]|"[^"]+"|\w+)(?:\s*:\s*(.+))?$/);
+    if (link) {
+      const styleMap: Record<string, ComponentLinkStyle> = {
+        '-->': '-->', '->': '->', '--': '--', '..>': '..>', '..': '..',
+        '<--': '-->', '<-': '->',
+      };
+      const fromRef = link[2].startsWith('<') ? link[3] : link[1];
+      const toRef = link[2].startsWith('<') ? link[1] : link[3];
+      const fromId = getOrCreate(fromRef);
+      const toId = getOrCreate(toRef);
+      diagram.links.push({
+        id: makeId(),
+        from: fromId, to: toId,
+        style: styleMap[link[2]] ?? '-->',
+        label: link[4]?.trim(),
+      });
+      continue;
+    }
+
+    const titleMatch = line.match(/^title\s+(.+)$/i);
+    if (titleMatch) { diagram.title = titleMatch[1]; continue; }
+
+    // Fall-through: anything else we couldn't parse, preserve verbatim.
+    diagram.preserved!.push(raw);
+  }
+
+  return diagram;
+}
+
+// ─── Activity ─────────────────────────────────────────────────────────────
+
+function parseActivity(lines: string[]): ActivityDiagram {
+  const d = emptyActivityDiagram();
+  d.preserved = [];
+  // Stack tracks the latest emitted node in each branch so we can connect sequential nodes.
+  let prev: string | null = null;
+  // Track nested if/then/else stack: each frame remembers the decision id + remembered prev when entering.
+  const ifStack: { decisionId: string; thenLabel: string; elseLabel?: string; thenEndId?: string; elseEndId?: string; branch: 'then' | 'else'; preDecisionPrev: string | null }[] = [];
+
+  function addNode(kind: ActivityNodeKind, label: string): string {
+    const id = makeId();
+    d.nodes.push({ id, kind, label });
+    if (prev) d.edges.push({ id: makeId(), from: prev, to: id });
+    prev = id;
+    return id;
+  }
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("'") || line.startsWith('@')) continue;
+
+    if (PRESERVE_LINE_RE.test(line)) { d.preserved!.push(raw); continue; }
+
+    const t = line.match(/^title\s+(.+)$/i);
+    if (t) { d.title = t[1]; continue; }
+
+    if (/^start\s*$/i.test(line))  { prev = null; addNode('start', ''); continue; }
+    if (/^stop\s*$/i.test(line) || /^end\s*$/i.test(line)) { addNode('stop', ''); prev = null; continue; }
+
+    // :action;
+    const act = line.match(/^:(.+?);$/);
+    if (act) { addNode('action', act[1].trim()); continue; }
+
+    // if (cond) then (label)
+    const ifLine = line.match(/^if\s*\((.+?)\)\s*(?:then\s*(?:\((.+?)\))?)?\s*$/i);
+    if (ifLine) {
+      const decisionId = addNode('decision', ifLine[1].trim());
+      ifStack.push({
+        decisionId,
+        thenLabel: ifLine[2] || 'yes',
+        branch: 'then',
+        preDecisionPrev: decisionId,
+      });
+      // Mark the next sequential edge with the "yes" label.
+      // We don't have a deferred-edge mechanism, so emit edges from the decision directly.
+      continue;
+    }
+
+    // else (label)
+    const elseLine = line.match(/^else\s*(?:\((.+?)\))?\s*$/i);
+    if (elseLine && ifStack.length) {
+      const frame = ifStack[ifStack.length - 1];
+      // Save the end-of-then branch so we can connect both to a merge later.
+      frame.thenEndId = prev ?? frame.decisionId;
+      frame.elseLabel = elseLine[1] || 'no';
+      frame.branch = 'else';
+      prev = frame.decisionId;
+      continue;
+    }
+
+    // endif
+    if (/^endif\s*$/i.test(line)) {
+      const frame = ifStack.pop();
+      if (!frame) continue;
+      const elseEnd = prev;
+      const thenEnd = frame.thenEndId ?? frame.decisionId;
+      // Optional implicit merge node so the flow rejoins.
+      const mergeId = makeId();
+      d.nodes.push({ id: mergeId, kind: 'merge', label: '' });
+      if (thenEnd) d.edges.push({ id: makeId(), from: thenEnd, to: mergeId });
+      if (elseEnd && elseEnd !== thenEnd) d.edges.push({ id: makeId(), from: elseEnd, to: mergeId });
+      // Re-label the edges leaving the decision so we know which branch is which.
+      const fromDecision = d.edges.filter(e => e.from === frame.decisionId);
+      if (fromDecision.length >= 1) fromDecision[0].label = frame.thenLabel;
+      if (fromDecision.length >= 2) fromDecision[1].label = frame.elseLabel || 'no';
+      prev = mergeId;
+      continue;
+    }
+
+    // anything else — preserve
+    d.preserved!.push(raw);
+  }
+  return d;
+}
+
+// ─── State ────────────────────────────────────────────────────────────────
+
+function parseState(lines: string[]): StateDiagram {
+  const d = emptyStateDiagram();
+  d.preserved = [];
+  const ref: Record<string, string> = {}; // alias/name → id
+  let startId: string | null = null;
+  let stopId: string | null = null;
+
+  function ensureStart(): string {
+    if (!startId) {
+      startId = makeId();
+      d.nodes.push({ id: startId, kind: 'start', label: '' });
+      ref['[*]'] = startId;
+    }
+    return startId;
+  }
+  function ensureStop(): string {
+    if (!stopId) {
+      stopId = makeId();
+      d.nodes.push({ id: stopId, kind: 'stop', label: '' });
+    }
+    return stopId;
+  }
+  function getOrCreate(rawRef: string, kind: StateNodeKind = 'state'): string {
+    const name = rawRef.trim().replace(/^"|"$/g, '');
+    if (name === '[*]') return ensureStart();
+    if (ref[name]) return ref[name];
+    const id = makeId();
+    d.nodes.push({ id, kind, label: name });
+    ref[name] = id;
+    return id;
+  }
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("'") || line.startsWith('@')) continue;
+    if (PRESERVE_LINE_RE.test(line)) { d.preserved!.push(raw); continue; }
+    const t = line.match(/^title\s+(.+)$/i);
+    if (t) { d.title = t[1]; continue; }
+
+    // state declaration: `state "Name" as alias` / `state Name <<choice>>`
+    const stateDecl = line.match(/^state\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?(?:\s+<<(choice|fork|join)>>)?\s*$/i);
+    if (stateDecl) {
+      const name = stateDecl[1] || stateDecl[2];
+      const alias = stateDecl[3];
+      const stereo = stateDecl[4];
+      const kind: StateNodeKind = stereo === 'choice' ? 'choice' : stereo === 'fork' ? 'fork' : stereo === 'join' ? 'join' : 'state';
+      const id = makeId();
+      d.nodes.push({ id, kind, label: name });
+      ref[name] = id;
+      if (alias) ref[alias] = id;
+      continue;
+    }
+
+    // transition: X --> Y : label  (or [*] as src/dst)
+    const trans = line.match(/^(\[\*\]|"[^"]+"|\w+)\s+-->\s+(\[\*\]|"[^"]+"|\w+)(?:\s*:\s*(.+))?$/);
+    if (trans) {
+      const from = trans[1] === '[*]' ? ensureStart() : getOrCreate(trans[1]);
+      const to   = trans[2] === '[*]' ? ensureStop()  : getOrCreate(trans[2]);
+      d.transitions.push({ id: makeId(), from, to, label: trans[3]?.trim() });
+      continue;
+    }
+
+    d.preserved!.push(raw);
+  }
+  return d;
+}
+
+// ─── Use case ─────────────────────────────────────────────────────────────
+
+function parseUseCase(lines: string[]): UseCaseDiagram {
+  const d = emptyUseCaseDiagram();
+  d.preserved = [];
+  const ref: Record<string, string> = {};
+  let currentBoundary: string | null = null;
+
+  function getOrCreate(rawRef: string): string {
+    let name = rawRef.trim();
+    // Strip enclosing punctuation: (oval), :actor:, "name", [rect]
+    name = name.replace(/^\(/, '').replace(/\)$/, '')
+                .replace(/^:/, '').replace(/:$/, '')
+                .replace(/^\[/, '').replace(/\]$/, '')
+                .replace(/^"|"$/g, '');
+    if (ref[name]) return ref[name];
+    const id = makeId();
+    // Heuristic: bracketed → boundary, paren → usecase, colon → actor, plain → usecase
+    const trimmed = rawRef.trim();
+    const kind: UseCaseNodeKind = trimmed.startsWith('(') ? 'usecase' :
+                                  trimmed.startsWith(':') ? 'actor' :
+                                  trimmed.startsWith('[') ? 'boundary' : 'usecase';
+    d.nodes.push({ id, kind, label: name });
+    ref[name] = id;
+    return id;
+  }
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("'") || line.startsWith('@')) continue;
+    if (PRESERVE_LINE_RE.test(line)) { d.preserved!.push(raw); continue; }
+    const t = line.match(/^title\s+(.+)$/i);
+    if (t) { d.title = t[1]; continue; }
+
+    // rectangle / package "X" { … }
+    const boundary = line.match(/^(?:rectangle|package)\s+"?([^"{]+?)"?\s*\{\s*$/i);
+    if (boundary) {
+      const id = makeId();
+      d.nodes.push({ id, kind: 'boundary', label: boundary[1].trim() });
+      ref[boundary[1].trim()] = id;
+      currentBoundary = id;
+      continue;
+    }
+    if (line === '}') { currentBoundary = null; continue; }
+
+    // actor "X" as alias  /  actor X
+    const actor = line.match(/^actor\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?\s*$/i);
+    if (actor) {
+      const name = actor[1] || actor[2];
+      const alias = actor[3];
+      const id = makeId();
+      d.nodes.push({ id, kind: 'actor', label: name, alias, parent: currentBoundary ?? undefined });
+      ref[name] = id;
+      if (alias) ref[alias] = id;
+      continue;
+    }
+    // usecase "X" as alias / usecase X
+    const uc = line.match(/^usecase\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?\s*$/i);
+    if (uc) {
+      const name = uc[1] || uc[2];
+      const alias = uc[3];
+      const id = makeId();
+      d.nodes.push({ id, kind: 'usecase', label: name, alias, parent: currentBoundary ?? undefined });
+      ref[name] = id;
+      if (alias) ref[alias] = id;
+      continue;
+    }
+
+    // links: actor --> (usecase) : label / (uc) ..> (other) : label
+    const link = line.match(/^(:?[^:\->]+:?|\([^)]+\)|\[[^\]]+\]|\w+)\s+(-->|->|--|\.\.>|\.\.|<\|--|<\|\.\.|--\|>|\.\.\|>)\s+(:?[^:\->]+:?|\([^)]+\)|\[[^\]]+\]|\w+)(?:\s*:\s*(.+))?$/);
+    if (link) {
+      const fromId = getOrCreate(link[1]);
+      const toId = getOrCreate(link[3]);
+      const arrow = link[2];
+      const linkKind: UseCaseLinkKind =
+        arrow === '..>' ? (link[4] && /^<<extend>>/i.test(link[4] ?? '') ? 'extend'
+                          : link[4] && /^<<include>>/i.test(link[4] ?? '') ? 'include' : 'include')
+        : arrow === '<|--' || arrow === '--|>' ? 'generalization'
+        : 'association';
+      d.links.push({ id: makeId(), from: fromId, to: toId, kind: linkKind, label: link[4]?.trim() });
+      continue;
+    }
+
+    d.preserved!.push(raw);
+  }
+  return d;
+}
+
+// ─── Mindmap ──────────────────────────────────────────────────────────────
+
+function parseMindmap(lines: string[]): MindmapDiagram {
+  const d: MindmapDiagram = { type: 'mindmap', nodes: [], preserved: [] };
+  // PlantUML mindmaps use `* label`, `** label`, `***_ label` (left side), etc.
+  // Lines on the LEFT side use `*_` `**_` etc. with a trailing underscore on stars.
+  const stack: { id: string; depth: number }[] = []; // open ancestors
+  for (const raw of lines) {
+    const line = raw.replace(/\r$/, '');
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("'") || /^@(start|end)mindmap/i.test(trimmed)) continue;
+
+    if (PRESERVE_LINE_RE.test(trimmed)) { d.preserved!.push(raw); continue; }
+
+    const t = trimmed.match(/^title\s+(.+)$/i);
+    if (t) { d.title = t[1]; continue; }
+
+    // Right-side: leading `*+ label`. Left-side: `*+_ label` (underscore after stars).
+    const m = trimmed.match(/^(\*+)(_)?\s*(?:\[#([^\]]+)\])?\s*(.+)$/);
+    if (!m) { d.preserved!.push(raw); continue; }
+    const stars = m[1];
+    const side: MindmapSide | undefined = m[2] ? 'left' : undefined;
+    const color = m[3] ? `#${m[3]}` : undefined;
+    const label = m[4].trim();
+    const depth = stars.length - 1;
+    while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
+    const parentId = stack.length ? stack[stack.length - 1].id : null;
+    const id = makeId();
+    d.nodes.push({ id, label, depth, parent: parentId, side, color });
+    stack.push({ id, depth });
+  }
+  // Ensure a root exists.
+  if (d.nodes.length === 0) {
+    d.nodes.push({ id: makeId(), label: 'Idea', depth: 0, parent: null });
+  }
+  return d;
+}
+
+// ─── Gantt ────────────────────────────────────────────────────────────────
+
+function parseGantt(lines: string[]): GanttDiagram {
+  const d: GanttDiagram = { type: 'gantt', tasks: [], preserved: [] };
+  const ref: Record<string, string> = {};
+  function refOf(name: string): string {
+    if (ref[name]) return ref[name];
+    const id = makeId();
+    d.tasks.push({ id, label: name });
+    ref[name] = id;
+    return id;
+  }
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("'") || /^@(start|end)gantt/i.test(trimmed)) continue;
+    if (PRESERVE_LINE_RE.test(trimmed)) { d.preserved!.push(raw); continue; }
+
+    const t = trimmed.match(/^title\s+(.+)$/i);
+    if (t) { d.title = t[1]; continue; }
+
+    // Project starts <DATE>
+    const pstart = trimmed.match(/^Project\s+starts?\s+(\d{4}-\d{2}-\d{2})/i);
+    if (pstart) { d.projectStart = pstart[1]; continue; }
+
+    // [Task] lasts N days
+    const lasts = trimmed.match(/^\[([^\]]+)\]\s+lasts\s+(\d+)\s+days?$/i);
+    if (lasts) {
+      const task = d.tasks.find(t => t.id === refOf(lasts[1]));
+      if (task) task.durationDays = parseInt(lasts[2], 10);
+      continue;
+    }
+    // [Task] starts <date> and ends <date>
+    const range = trimmed.match(/^\[([^\]]+)\]\s+starts?\s+(\d{4}-\d{2}-\d{2})\s+and\s+ends?\s+(\d{4}-\d{2}-\d{2})/i);
+    if (range) {
+      const t = d.tasks.find(t => t.id === refOf(range[1]));
+      if (t) { t.start = range[2]; t.end = range[3]; }
+      continue;
+    }
+    // [A] -> [B]  or  [B] starts at [A]'s end
+    const dep = trimmed.match(/^\[([^\]]+)\]\s*->\s*\[([^\]]+)\]$/) ?? trimmed.match(/^\[([^\]]+)\]\s+starts?\s+at\s+\[([^\]]+)\]'?s?\s+end/i);
+    if (dep) {
+      const fromName = dep[1];
+      const toName = dep[2];
+      // Convention: [A] -> [B] means B comes after A.
+      const toId = refOf(toName);
+      const fromId = refOf(fromName);
+      const t = d.tasks.find(t => t.id === toId);
+      if (t) (t.after ||= []).push(fromId);
+      continue;
+    }
+    d.preserved!.push(raw);
+  }
+  return d;
+}
+
 export function parsePlantUML(source: string): VisualDiagram | null {
   const lines = source.split('\n');
   const type = detectDiagramType(source);
   if (type === 'sequence') return parseSequence(lines);
   if (type === 'class') return parseClass(lines);
+  if (type === 'component') return parseComponent(lines);
+  if (type === 'activity') return parseActivity(lines);
+  if (type === 'state') return parseState(lines);
+  if (type === 'usecase') return parseUseCase(lines);
+  if (type === 'mindmap') return parseMindmap(lines);
+  if (type === 'gantt') return parseGantt(lines);
   return null;
 }

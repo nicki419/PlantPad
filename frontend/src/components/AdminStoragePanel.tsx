@@ -4,6 +4,7 @@ import {
   fetchStorageOverview, fetchAdminUserFiles, adminDeleteFile, adminDeleteFolder,
   listAdminUsers, createInvite, setUserPlanty, adminDeleteUser,
   listAdminInvites, deleteInvite, resendInvite,
+  fetchAdminSettings, setByokPlanty,
   type StorageOverview, type AuthUser, type InviteResult,
 } from '../api/client';
 import { Avatar } from './Avatar';
@@ -64,16 +65,23 @@ function UsersTab() {
   const [inviteMsg, setInviteMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyInvite, setBusyInvite] = useState<number | null>(null);
+  const [byokEnabled, setByokEnabled] = useState<boolean>(false);
 
   async function load() {
     try {
-      const [u, inv] = await Promise.all([listAdminUsers(), listAdminInvites()]);
+      const [u, inv, s] = await Promise.all([listAdminUsers(), listAdminInvites(), fetchAdminSettings().catch(() => ({ byok_planty_enabled: false }))]);
       setUsers(u);
       setInvites(inv);
+      setByokEnabled(s.byok_planty_enabled);
       setError('');
     } catch {
       setError('Could not load users. Are you signed in as admin?');
     }
+  }
+
+  async function handleByokToggle(next: boolean) {
+    setByokEnabled(next);
+    try { await setByokPlanty(next); } catch { setByokEnabled(!next); }
   }
   useEffect(() => { load(); }, []);
 
@@ -160,6 +168,17 @@ function UsersTab() {
 
   return (
     <div className="admin-users-tab">
+      <h3 className="admin-section-h">Planty AI access</h3>
+      <div className="admin-planty-settings">
+        <label className="switch">
+          <input type="checkbox" checked={byokEnabled} onChange={e => handleByokToggle(e.target.checked)} />
+          <span>
+            <strong>Guest BYOK Planty</strong> — allow any signed-in user to use Planty with their own OpenAI API key.
+            The key is stored in their browser only and never on this server.
+          </span>
+        </label>
+      </div>
+
       <h3 className="admin-section-h">Invite a new user</h3>
       <form className="admin-invite-form" onSubmit={handleInvite}>
         <div className="invite-mode-toggle">
@@ -271,7 +290,7 @@ function UsersTab() {
             <tr key={u.id}>
               <td>
                 <div className="user-cell">
-                  <Avatar email={u.email} nickname={u.display_name} size={28} inline className="user-avatar-img" />
+                  <Avatar email={u.email} nickname={u.display_name} gravatarUrl={u.avatar_url ?? undefined} size={28} inline className="user-avatar-img" />
                   <div className="user-cell-text">
                     <strong>{u.display_name || u.email}</strong>
                     {u.display_name && <small>{u.email}</small>}
@@ -372,7 +391,7 @@ function StorageTab() {
                 <td>
                   <div className="user-cell">
                     {u.email
-                      ? <Avatar email={u.email} nickname={u.display_name} size={28} inline className="user-avatar-img" />
+                      ? <Avatar email={u.email} nickname={u.display_name} gravatarUrl={undefined} size={28} inline className="user-avatar-img" />
                       : <span className="user-avatar-fallback">?</span>}
                     <div className="user-cell-text">
                       <strong>{u.display_name || u.email || `User ${u.user_id}`}</strong>

@@ -37,6 +37,30 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   // Import shared tab
   const [shareInput, setShareInput] = useState('');
   const [shareError, setShareError] = useState('');
+  // Raw skinparam paste import
+  const [rawPaste, setRawPaste] = useState('');
+  const [rawPasteName, setRawPasteName] = useState('');
+  const [rawPasteError, setRawPasteError] = useState('');
+
+  async function handleImportRawPaste() {
+    setRawPasteError('');
+    const cleaned = rawPaste.trim();
+    if (!cleaned) { setRawPasteError('Paste a block of skinparam / !option lines first.'); return; }
+    if (!/skinparam|!option|!include/i.test(cleaned)) {
+      setRawPasteError("Doesn't look like a PlantUML style block — expected `skinparam` or `!option` lines.");
+      return;
+    }
+    const name = rawPasteName.trim() || `Pasted style ${new Date().toISOString().slice(0, 16)}`;
+    try {
+      const saved = await createServerStyle(name, cleaned);
+      setServerStyles(s => [saved, ...s]);
+      setRawPaste('');
+      setRawPasteName('');
+      setTab('library');
+    } catch (err) {
+      setRawPasteError(err instanceof Error ? err.message : 'Failed to save style');
+    }
+  }
   // JSON import
   const [importError, setImportError] = useState('');
 
@@ -412,7 +436,35 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
               />
             </label>
             {shareError && <small className="error">{shareError}</small>}
-            <button className="btn primary sm" onClick={handleImportShared}>Import style</button>
+            <button className="btn primary sm" onClick={handleImportShared}>Import shared style</button>
+
+            <div className="style-import-divider" />
+
+            <div className="ttl small">Or paste raw <code>skinparam</code> block</div>
+            <p className="style-import-hint">Drop any PlantUML style snippet (lines starting with <code>skinparam</code>, <code>!option</code>, etc.). Comments and blank lines are kept.</p>
+            <label className="field-label">
+              Style name
+              <input
+                value={rawPasteName}
+                onChange={e => setRawPasteName(e.target.value)}
+                placeholder="e.g. SpeedAdmin teal"
+              />
+            </label>
+            <label className="field-label">
+              Paste style block
+              <textarea
+                value={rawPaste}
+                onChange={e => setRawPaste(e.target.value)}
+                rows={10}
+                spellCheck={false}
+                placeholder={`skinparam backgroundColor #EAF4F6\nskinparam ArrowColor #06485A\nskinparam ClassBorderColor #0B8EA0\n…`}
+                className="style-raw-paste-input"
+              />
+            </label>
+            {rawPasteError && <small className="error">{rawPasteError}</small>}
+            <button className="btn primary sm" onClick={handleImportRawPaste} disabled={!rawPaste.trim()}>
+              Import as new style
+            </button>
           </div>
         )}
       </div>

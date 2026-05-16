@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS styles (
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS app_settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
 CREATE TABLE IF NOT EXISTS style_shares (
     style_id     TEXT NOT NULL REFERENCES styles(id) ON DELETE CASCADE,
     shared_with  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -1,5 +1,10 @@
 // packages/plantpad/frontend/src/lib/plantumlCodegen.ts
-import type { SequenceDiagram, ClassDiagram, VisualDiagram, SequenceParticipant, ClassElement, ClassRelationship } from './visualModel';
+import type {
+  SequenceDiagram, ClassDiagram, VisualDiagram, SequenceParticipant, ClassElement, ClassRelationship,
+  ComponentDiagram, ComponentElement, ComponentLink,
+  ActivityDiagram, StateDiagram, UseCaseDiagram,
+  MindmapDiagram, GanttDiagram,
+} from './visualModel';
 
 const RELATIONSHIP_SYMBOLS: Record<string, string> = {
   extends: '<|--',
@@ -96,8 +101,327 @@ export function generateClass_(diagram: ClassDiagram): string {
   return lines.join('\n');
 }
 
+function generateComponentElement(e: ComponentElement): string {
+  const id = e.alias || e.name;
+  // C4 model elements re-emit as their macro form so they round-trip with the includes.
+  if (e.kind === 'person') {
+    const descr = e.description ? `, "${e.description}"` : '';
+    return `Person(${id}, "${e.name}"${descr})`;
+  }
+  if (e.kind === 'system') {
+    const descr = e.description ? `, "${e.description}"` : '';
+    return `System(${id}, "${e.name}"${descr})`;
+  }
+  if (e.kind === 'container') {
+    const tech = e.technology ?? '';
+    const descr = e.description ?? '';
+    return `Container(${id}, "${e.name}", "${tech}", "${descr}")`;
+  }
+  const aliasPart = e.alias && e.alias !== e.name ? ` as ${e.alias}` : '';
+  const colorPart = e.color ? ` #${e.color.replace('#', '')}` : '';
+  if (e.kind === 'component') return `[${e.name}]${aliasPart}${colorPart}`;
+  if (e.kind === 'actor') return `actor "${e.name}"${aliasPart}${colorPart}`;
+  return `${e.kind} "${e.name}"${aliasPart}${colorPart}`;
+}
+
+function generateComponentLink(l: ComponentLink, elements: ComponentElement[]): string {
+  const renderRef = (id: string): string => {
+    const el = elements.find(e => e.id === id);
+    if (!el) return `"${id}"`;
+    if (el.alias && el.alias !== el.name) return el.alias;
+    if (el.kind === 'component') return `[${el.name}]`;
+    return `"${el.name}"`;
+  };
+  const label = l.label ? ` : ${l.label}` : '';
+  return `${renderRef(l.from)} ${l.style} ${renderRef(l.to)}${label}`;
+}
+
+export function generateComponent(diagram: ComponentDiagram): string {
+  const lines: string[] = ['@startuml'];
+  if (diagram.title) lines.push(`title ${diagram.title}`);
+
+  // Preserved directives (!include, !define, skinparam, etc.) come right after @startuml/title
+  // so includes resolve before the elements that need them.
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
+  lines.push('');
+
+  // Group elements by parent (top-level first, then nested under each package).
+  const topLevel = diagram.elements.filter(e => !e.parent);
+  const childrenOf: Record<string, ComponentElement[]> = {};
+  for (const e of diagram.elements) {
+    if (e.parent) (childrenOf[e.parent] ||= []).push(e);
+  }
+
+  function emitElement(e: ComponentElement, indent: string) {
+    lines.push(indent + generateComponentElement(e));
+    // Sprite macros (Azure/AWS) get re-emitted after the element so the styling round-trips.
+    if (e.sprite) lines.push(`${indent}${e.sprite}(${e.alias || e.name})`);
+  }
+
+  for (const e of topLevel) {
+    if (e.kind === 'package' && (childrenOf[e.id]?.length ?? 0) > 0) {
+      lines.push(`package "${e.name}" {`);
+      for (const child of childrenOf[e.id]) emitElement(child, '  ');
+      lines.push('}');
+    } else {
+      emitElement(e, '');
+    }
+  }
+  if (diagram.elements.length > 0) lines.push('');
+  for (const link of diagram.links) {
+    lines.push(generateComponentLink(link, diagram.elements));
+  }
+  lines.push('');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+// ─── Activity ─────────────────────────────────────────────────────────────
+
+export function generateActivity(diagram: ActivityDiagram): string {
+  const lines: string[] = ['@startuml'];
+  if (diagram.title) lines.push(`title ${diagram.title}`);
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
+  lines.push('');
+
+  // Walk the graph from a start node. If the model fits a linear-with-if/else shape,
+  // emit the structured form. Otherwise emit explicit state-style declarations.
+  const startNode = diagram.nodes.find(n => n.kind === 'start');
+  const outgoing = new Map<string, typeof diagram.edges>();
+  for (const e of diagram.edges) {
+    const arr = outgoing.get(e.from) ?? [];
+    arr.push(e);
+    outgoing.set(e.from, arr);
+  }
+  const incoming = new Map<string, number>();
+  for (const e of diagram.edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
+
+  // Try linear walk: if every visited node has ≤1 incoming + the only branches come from decisions.
+  const visited = new Set<string>();
+  function walk(nodeId: string, indent: string): boolean {
+    if (visited.has(nodeId)) return false; // cycle
+    visited.add(nodeId);
+    const node = diagram.nodes.find(n => n.id === nodeId);
+    if (!node) return true;
+    const out = outgoing.get(nodeId) ?? [];
+
+    if (node.kind === 'start') lines.push(`${indent}start`);
+    else if (node.kind === 'stop') { lines.push(`${indent}stop`); return true; }
+    else if (node.kind === 'action') lines.push(`${indent}:${node.label};`);
+    else if (node.kind === 'note') lines.push(`${indent}note right\n${indent}  ${node.label}\n${indent}end note`);
+    else if (node.kind === 'merge') { /* implicit merge; no syntax */ }
+    else if (node.kind === 'decision') {
+      const yesEdge = out.find(e => /^y(es)?$/i.test(e.label ?? 'yes')) ?? out[0];
+      const noEdge  = out.find(e => e !== yesEdge);
+      const yesLabel = yesEdge?.label ?? 'yes';
+      const noLabel = noEdge?.label ?? 'no';
+      lines.push(`${indent}if (${node.label}) then (${yesLabel})`);
+      if (yesEdge) walk(yesEdge.to, indent + '  ');
+      lines.push(`${indent}else (${noLabel})`);
+      if (noEdge) walk(noEdge.to, indent + '  ');
+      lines.push(`${indent}endif`);
+      return true;
+    }
+    // Continue linear walk for non-decision, non-stop nodes
+    if (out.length === 1) return walk(out[0].to, indent);
+    return true;
+  }
+
+  if (startNode) {
+    walk(startNode.id, '');
+  } else {
+    // No start node — just dump actions in a list
+    for (const n of diagram.nodes) {
+      if (n.kind === 'action') lines.push(`:${n.label};`);
+      else if (n.kind === 'stop') lines.push('stop');
+    }
+  }
+  // Ensure terminal "stop" if no stop node was emitted
+  if (!lines.some(l => l.trim() === 'stop')) lines.push('stop');
+
+  lines.push('');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+// ─── State ────────────────────────────────────────────────────────────────
+
+export function generateState(diagram: StateDiagram): string {
+  const lines: string[] = ['@startuml'];
+  if (diagram.title) lines.push(`title ${diagram.title}`);
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
+  lines.push('');
+
+  // Use alias for each state so labels with spaces/punctuation work.
+  const aliasOf = new Map<string, string>();
+  let n = 0;
+  function aliasFor(id: string): string {
+    if (aliasOf.has(id)) return aliasOf.get(id)!;
+    const node = diagram.nodes.find(x => x.id === id);
+    if (!node) return id;
+    if (node.kind === 'start' || node.kind === 'stop') {
+      aliasOf.set(id, '[*]');
+      return '[*]';
+    }
+    const a = `s${++n}`;
+    aliasOf.set(id, a);
+    return a;
+  }
+
+  for (const node of diagram.nodes) {
+    if (node.kind === 'start' || node.kind === 'stop') continue;
+    const a = aliasFor(node.id);
+    const stereo = node.kind === 'choice' ? ' <<choice>>' : node.kind === 'fork' ? ' <<fork>>' : node.kind === 'join' ? ' <<join>>' : '';
+    lines.push(`state "${node.label || a}" as ${a}${stereo}`);
+  }
+  if (diagram.nodes.length > 0) lines.push('');
+  for (const t of diagram.transitions) {
+    const from = aliasFor(t.from);
+    const to = aliasFor(t.to);
+    const label = t.label ? ` : ${t.label}` : '';
+    lines.push(`${from} --> ${to}${label}`);
+  }
+  lines.push('');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+// ─── Use case ─────────────────────────────────────────────────────────────
+
+export function generateUseCase(diagram: UseCaseDiagram): string {
+  const lines: string[] = ['@startuml'];
+  if (diagram.title) lines.push(`title ${diagram.title}`);
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
+  lines.push('');
+
+  function renderRef(node: { id: string; kind: string; label: string; alias?: string } | undefined): string {
+    if (!node) return '?';
+    if (node.alias) return node.alias;
+    if (node.kind === 'actor') return `:${node.label}:`;
+    if (node.kind === 'usecase') return `(${node.label})`;
+    return `"${node.label}"`;
+  }
+
+  const idToNode: Record<string, typeof diagram.nodes[0]> = {};
+  diagram.nodes.forEach(n => { idToNode[n.id] = n; });
+
+  // Declare aliased actors/usecases first so refs are unambiguous.
+  for (const node of diagram.nodes) {
+    if (node.kind === 'boundary') continue;
+    if (node.alias) {
+      if (node.kind === 'actor')   lines.push(`actor "${node.label}" as ${node.alias}`);
+      else if (node.kind === 'usecase') lines.push(`usecase "${node.label}" as ${node.alias}`);
+    }
+  }
+
+  // Boundary blocks with nested children.
+  const childrenOf = new Map<string, typeof diagram.nodes>();
+  for (const n of diagram.nodes) {
+    if (n.parent) {
+      const arr = childrenOf.get(n.parent) ?? [];
+      arr.push(n);
+      childrenOf.set(n.parent, arr);
+    }
+  }
+  for (const b of diagram.nodes.filter(n => n.kind === 'boundary')) {
+    lines.push(`rectangle "${b.label}" {`);
+    for (const child of childrenOf.get(b.id) ?? []) {
+      lines.push(`  ${renderRef(child)}`);
+    }
+    lines.push('}');
+  }
+
+  if (diagram.nodes.length > 0) lines.push('');
+  for (const l of diagram.links) {
+    const arrow = l.kind === 'include' ? '..>' : l.kind === 'extend' ? '..>' : l.kind === 'generalization' ? '<|--' : '-->';
+    const stereo = l.kind === 'include' ? ' : <<include>>' : l.kind === 'extend' ? ' : <<extend>>' : '';
+    const label = l.label ? ` : ${l.label}` : stereo;
+    lines.push(`${renderRef(idToNode[l.from])} ${arrow} ${renderRef(idToNode[l.to])}${label}`);
+  }
+  lines.push('');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+// ─── Mindmap ──────────────────────────────────────────────────────────────
+
+export function generateMindmap(diagram: MindmapDiagram): string {
+  const lines: string[] = ['@startmindmap'];
+  if (diagram.title) lines.push(`title ${diagram.title}`);
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
+  lines.push('');
+  // Walk depth-first from root, emitting `*+` / `*+_` lines.
+  function emit(parentId: string | null) {
+    for (const n of diagram.nodes.filter(n => n.parent === parentId)) {
+      const stars = '*'.repeat(n.depth + 1);
+      const sideMark = n.side === 'left' ? '_' : '';
+      const color = n.color ? ` [#${n.color.replace('#', '')}]` : '';
+      lines.push(`${stars}${sideMark}${color} ${n.label}`);
+      emit(n.id);
+    }
+  }
+  const root = diagram.nodes.find(n => n.parent === null);
+  if (root) {
+    lines.push(`* ${root.label}`);
+    emit(root.id);
+  }
+  lines.push('');
+  lines.push('@endmindmap');
+  return lines.join('\n');
+}
+
+// ─── Gantt ────────────────────────────────────────────────────────────────
+
+export function generateGantt(diagram: GanttDiagram): string {
+  const lines: string[] = ['@startgantt'];
+  if (diagram.title) lines.push(`title ${diagram.title}`);
+  if (diagram.preserved && diagram.preserved.length > 0) {
+    lines.push('');
+    for (const p of diagram.preserved) lines.push(p);
+  }
+  if (diagram.projectStart) lines.push(`Project starts ${diagram.projectStart}`);
+  lines.push('');
+  for (const task of diagram.tasks) {
+    if (task.start && task.end) {
+      lines.push(`[${task.label}] starts ${task.start} and ends ${task.end}`);
+    } else {
+      lines.push(`[${task.label}] lasts ${task.durationDays ?? 5} days`);
+    }
+  }
+  for (const task of diagram.tasks) {
+    for (const depId of task.after ?? []) {
+      const dep = diagram.tasks.find(t => t.id === depId);
+      if (dep) lines.push(`[${dep.label}] -> [${task.label}]`);
+    }
+  }
+  lines.push('');
+  lines.push('@endgantt');
+  return lines.join('\n');
+}
+
 export function generatePlantUML(diagram: VisualDiagram): string {
   if (diagram.type === 'sequence') return generateSequence(diagram);
   if (diagram.type === 'class') return generateClass_(diagram);
+  if (diagram.type === 'component') return generateComponent(diagram);
+  if (diagram.type === 'activity') return generateActivity(diagram);
+  if (diagram.type === 'state') return generateState(diagram);
+  if (diagram.type === 'usecase') return generateUseCase(diagram);
+  if (diagram.type === 'mindmap') return generateMindmap(diagram);
+  if (diagram.type === 'gantt') return generateGantt(diagram);
   return '@startuml\n@enduml';
 }

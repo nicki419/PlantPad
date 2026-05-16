@@ -25,6 +25,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
+import { formatPlantUml } from './lib/plantumlFormatter';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -226,6 +227,19 @@ export function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visualMode, activeTabId]);
 
+  // Shift+Cmd/Ctrl+F: Format current source. Works in both text and visual modes.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        handleFormat();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTabId]);
+
   // --- Tab management ---
   const source = documents[activeTab?.path ?? ''] ?? '';
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
@@ -285,6 +299,22 @@ export function App() {
   const handleChange = (nextSource: string) => {
     if (!activeTab) return;
     setDocuments(d => ({ ...d, [activeTab.path]: nextSource }));
+  };
+
+  const handleFormat = () => {
+    if (!activeTab) return;
+    const { source: formatted, stats } = formatPlantUml(source);
+    if (formatted === source) {
+      setStatusMessage('already clean');
+      return;
+    }
+    setDocuments(d => ({ ...d, [activeTab.path]: formatted }));
+    const bits: string[] = [];
+    if (stats.duplicateSkinparamsRemoved) bits.push(`${stats.duplicateSkinparamsRemoved} dup skinparam${stats.duplicateSkinparamsRemoved > 1 ? 's' : ''}`);
+    if (stats.deprecatedRemoved) bits.push(`${stats.deprecatedRemoved} deprecated`);
+    if (stats.handwrittenRewritten) bits.push(`handwritten rewritten`);
+    if (stats.blankLinesCollapsed) bits.push(`${stats.blankLinesCollapsed} blank line${stats.blankLinesCollapsed > 1 ? 's' : ''}`);
+    setStatusMessage(`formatted${bits.length ? ` · ${bits.join(', ')}` : ''}`);
   };
 
   // Autosave: debounce 1.5s after the latest edit, persist per-user via the project.
@@ -619,12 +649,13 @@ export function App() {
         onOpenSettings={() => setShowSettings(true)}
         onOpenAdminStorage={user?.role === 'admin' ? () => setShowAdminStorage(true) : undefined}
         plantyOpen={showPlanty}
-        onTogglePlanty={(user?.role === 'admin' || user?.planty_enabled) ? () => setShowPlanty(p => !p) : undefined}
+        onTogglePlanty={user ? () => setShowPlanty(p => !p) : undefined}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
         onNewFile={handleNewFile}
         onNewFolder={handleNewFolder}
         onSave={handleSave}
+        onFormat={handleFormat}
         hasActiveFile={!!activeTab}
         visualMode={visualMode}
         onToggleVisual={() => setVisualMode(v => !v)}
@@ -699,10 +730,11 @@ export function App() {
             />
           </div>
         </main>
-        {showPlanty && (user?.role === 'admin' || user?.planty_enabled) && (
+        {showPlanty && user && (
           <PlantyPanel
             source={source}
             mode={settings.plantyMode}
+            hasServerAccess={user.role === 'admin' || !!user.planty_enabled}
             onApplyDiagram={newSource => {
               handleChange(newSource);
               if (activeTab) {

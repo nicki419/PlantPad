@@ -14,7 +14,8 @@ interface PreviewPaneProps {
 }
 
 export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender }: PreviewPaneProps) {
-  const hasSvg = result?.ok && result.svg;
+  const hasSvg = !!result?.svg;
+  const isError = !!result && !result.ok;
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
@@ -143,26 +144,35 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
         onMouseLeave={handleMouseUp}
       >
         {hasSvg ? (
-          <div
-            ref={svgWrapRef}
-            className="rendered-svg-stage"
-            style={natural ? {
-              transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
-              transformOrigin: 'top left',
-              width: `${natural.w}px`,
-              height: `${natural.h}px`,
-            } : undefined}
-          >
+          <>
+            {isError && (
+              <div className="render-error-banner">
+                <strong>{result?.error ?? 'Render failed'}</strong>
+                {result?.line != null && <span> · line {result.line}</span>}
+                <small>{result?.details}</small>
+              </div>
+            )}
             <div
-              className="rendered-svg"
-              dangerouslySetInnerHTML={{ __html: result.svg ?? '' }}
-            />
-          </div>
-        ) : result && !result.ok ? (
+              ref={svgWrapRef}
+              className={`rendered-svg-stage${isError ? ' is-error' : ''}`}
+              style={natural ? {
+                transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+                transformOrigin: 'top left',
+                width: `${natural.w}px`,
+                height: `${natural.h}px`,
+              } : undefined}
+            >
+              <div
+                className="rendered-svg"
+                dangerouslySetInnerHTML={{ __html: result?.svg ?? '' }}
+              />
+            </div>
+          </>
+        ) : isError ? (
           <div className="render-error">
-            <strong>{result.error ?? 'Render failed'}</strong>
-            {result.line != null && <span>Line {result.line}</span>}
-            <pre>{result.details}</pre>
+            <strong>{result?.error ?? 'Render failed'}</strong>
+            {result?.line != null && <span>Line {result.line}</span>}
+            <pre>{result?.details}</pre>
           </div>
         ) : (
           <div className="render-empty">Open a .puml file to see the preview.</div>

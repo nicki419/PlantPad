@@ -1,6 +1,13 @@
 // packages/plantpad/frontend/src/components/visual/PropertiesPanel.tsx
 import { makeId } from '../../lib/visualModel';
-import type { VisualDiagram, SequenceParticipant, SequenceMessage, ClassElement, ClassRelationship, ParticipantKind, ArrowStyle, Visibility } from '../../lib/visualModel';
+import type {
+  VisualDiagram, SequenceParticipant, SequenceMessage, ClassElement, ClassRelationship,
+  ParticipantKind, ArrowStyle, Visibility,
+  ComponentElement, ComponentLink, ComponentKind, ComponentLinkStyle,
+  ActivityNode, ActivityEdge, ActivityNodeKind,
+  StateNode, StateTransition, StateNodeKind,
+  UseCaseNode, UseCaseLink, UseCaseNodeKind, UseCaseLinkKind,
+} from '../../lib/visualModel';
 
 interface Props {
   diagram: VisualDiagram;
@@ -149,6 +156,170 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               relationships: diagram.relationships.map(r => r.id === selectedId ? { ...r, centerLabel: e.target.value || undefined } : r),
             })} />
           </label>
+        </div>
+      );
+    }
+  }
+
+  if (diagram.type === 'component') {
+    const el = diagram.elements.find(e => e.id === selectedId);
+    const link = diagram.links.find(l => l.id === selectedId);
+
+    if (el) {
+      const update = (field: keyof ComponentElement, value: unknown) => {
+        onChange({
+          ...diagram,
+          elements: diagram.elements.map(x => x.id === selectedId ? { ...x, [field]: value } : x),
+        });
+      };
+      const kinds: ComponentKind[] = ['component', 'interface', 'database', 'cloud', 'node', 'queue', 'actor', 'package', 'person', 'system', 'container'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{el.kind}</div>
+          <label className="field-label">Name<input value={el.name} onChange={e => update('name', e.target.value)} /></label>
+          <label className="field-label">Alias<input value={el.alias ?? ''} onChange={e => update('alias', e.target.value || undefined)} placeholder="Optional short alias" /></label>
+          <label className="field-label">
+            Kind
+            <select value={el.kind} onChange={e => update('kind', e.target.value as ComponentKind)}>
+              {kinds.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+          <label className="field-label">Color<input type="color" value={el.color ?? '#ffffff'} onChange={e => update('color', e.target.value)} /></label>
+        </div>
+      );
+    }
+
+    if (link) {
+      const update = (field: keyof ComponentLink, value: unknown) => {
+        onChange({
+          ...diagram,
+          links: diagram.links.map(l => l.id === selectedId ? { ...l, [field]: value } : l),
+        });
+      };
+      const styles: ComponentLinkStyle[] = ['-->', '->', '--', '..>', '..'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">Link</div>
+          <label className="field-label">
+            Style
+            <select value={link.style} onChange={e => update('style', e.target.value as ComponentLinkStyle)}>
+              {styles.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <label className="field-label">Label<input value={link.label ?? ''} onChange={e => update('label', e.target.value || undefined)} /></label>
+        </div>
+      );
+    }
+  }
+
+  // ── Activity ──────────────────────────────────────────────────────────
+  if (diagram.type === 'activity') {
+    const node = diagram.nodes.find(n => n.id === selectedId);
+    const edge = diagram.edges.find(e => e.id === selectedId);
+    if (node) {
+      const update = (field: keyof ActivityNode, value: unknown) => {
+        onChange({ ...diagram, nodes: diagram.nodes.map(n => n.id === selectedId ? { ...n, [field]: value } : n) });
+      };
+      const kinds: ActivityNodeKind[] = ['start', 'stop', 'action', 'decision', 'merge', 'note'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{node.kind}</div>
+          {(node.kind === 'action' || node.kind === 'decision' || node.kind === 'note') && (
+            <label className="field-label">Label<input value={node.label} onChange={e => update('label', e.target.value)} /></label>
+          )}
+          <label className="field-label">Kind
+            <select value={node.kind} onChange={e => update('kind', e.target.value as ActivityNodeKind)}>
+              {kinds.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+        </div>
+      );
+    }
+    if (edge) {
+      const update = (field: keyof ActivityEdge, value: unknown) => {
+        onChange({ ...diagram, edges: diagram.edges.map(e => e.id === selectedId ? { ...e, [field]: value } : e) });
+      };
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">Flow</div>
+          <label className="field-label">Branch label<input value={edge.label ?? ''} onChange={e => update('label', e.target.value || undefined)} placeholder="yes / no / condition" /></label>
+        </div>
+      );
+    }
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────
+  if (diagram.type === 'state') {
+    const node = diagram.nodes.find(n => n.id === selectedId);
+    const trans = diagram.transitions.find(t => t.id === selectedId);
+    if (node) {
+      const update = (field: keyof StateNode, value: unknown) => {
+        onChange({ ...diagram, nodes: diagram.nodes.map(n => n.id === selectedId ? { ...n, [field]: value } : n) });
+      };
+      const kinds: StateNodeKind[] = ['start', 'stop', 'state', 'choice', 'fork', 'join'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{node.kind}</div>
+          {node.kind === 'state' && (
+            <label className="field-label">Label<input value={node.label} onChange={e => update('label', e.target.value)} /></label>
+          )}
+          <label className="field-label">Kind
+            <select value={node.kind} onChange={e => update('kind', e.target.value as StateNodeKind)}>
+              {kinds.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+        </div>
+      );
+    }
+    if (trans) {
+      const update = (field: keyof StateTransition, value: unknown) => {
+        onChange({ ...diagram, transitions: diagram.transitions.map(t => t.id === selectedId ? { ...t, [field]: value } : t) });
+      };
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">Transition</div>
+          <label className="field-label">Event / guard<input value={trans.label ?? ''} onChange={e => update('label', e.target.value || undefined)} placeholder="e.g. submit [valid]" /></label>
+        </div>
+      );
+    }
+  }
+
+  // ── Use case ──────────────────────────────────────────────────────────
+  if (diagram.type === 'usecase') {
+    const node = diagram.nodes.find(n => n.id === selectedId);
+    const link = diagram.links.find(l => l.id === selectedId);
+    if (node) {
+      const update = (field: keyof UseCaseNode, value: unknown) => {
+        onChange({ ...diagram, nodes: diagram.nodes.map(n => n.id === selectedId ? { ...n, [field]: value } : n) });
+      };
+      const kinds: UseCaseNodeKind[] = ['actor', 'usecase', 'boundary'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{node.kind}</div>
+          <label className="field-label">Label<input value={node.label} onChange={e => update('label', e.target.value)} /></label>
+          <label className="field-label">Alias<input value={node.alias ?? ''} onChange={e => update('alias', e.target.value || undefined)} placeholder="short id used in code" /></label>
+          <label className="field-label">Kind
+            <select value={node.kind} onChange={e => update('kind', e.target.value as UseCaseNodeKind)}>
+              {kinds.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+        </div>
+      );
+    }
+    if (link) {
+      const update = (field: keyof UseCaseLink, value: unknown) => {
+        onChange({ ...diagram, links: diagram.links.map(l => l.id === selectedId ? { ...l, [field]: value } : l) });
+      };
+      const kinds: UseCaseLinkKind[] = ['association', 'include', 'extend', 'generalization'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{link.kind}</div>
+          <label className="field-label">Kind
+            <select value={link.kind} onChange={e => update('kind', e.target.value as UseCaseLinkKind)}>
+              {kinds.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+          <label className="field-label">Label<input value={link.label ?? ''} onChange={e => update('label', e.target.value || undefined)} /></label>
         </div>
       );
     }

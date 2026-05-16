@@ -75,11 +75,44 @@ class PlantyToggleRequest(BaseModel):
     planty_enabled: bool
 
 
+class AppSettingRequest(BaseModel):
+    value: str
+
+
+def _get_setting(key: str, default: str = '') -> str:
+    with get_db() as conn:
+        row = conn.execute('SELECT value FROM app_settings WHERE key = ?', (key,)).fetchone()
+    return row['value'] if row else default
+
+
+def _set_setting(key: str, value: str) -> None:
+    with get_db() as conn:
+        conn.execute(
+            'INSERT INTO app_settings (key, value) VALUES (?, ?) '
+            'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+            (key, value),
+        )
+
+
+@router.get('/settings')
+def list_settings(admin: dict = Depends(require_admin)) -> dict:
+    return {
+        'byok_planty_enabled': _get_setting('byok_planty_enabled', '0') == '1',
+    }
+
+
+@router.put('/settings/byok_planty')
+def set_byok_planty(payload: AppSettingRequest, admin: dict = Depends(require_admin)) -> dict:
+    enabled = payload.value in ('1', 'true', 'on')
+    _set_setting('byok_planty_enabled', '1' if enabled else '0')
+    return {'byok_planty_enabled': enabled}
+
+
 @router.get('/users', response_model=list[UserResponse])
 def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
     with get_db() as conn:
         rows = conn.execute(
-            'SELECT id, email, display_name, role, planty_enabled FROM users ORDER BY id'
+            'SELECT id, email, display_name, role, planty_enabled, avatar_url FROM users ORDER BY id'
         ).fetchall()
     return [
         UserResponse(
@@ -88,6 +121,7 @@ def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
             display_name=r['display_name'],
             role=r['role'],
             planty_enabled=bool(r['planty_enabled'] or 0),
+            avatar_url=r['avatar_url'],
         )
         for r in rows
     ]
@@ -106,6 +140,8 @@ def invite_user(payload: InviteRequest, admin: dict = Depends(require_admin)) ->
             existing = conn.execute('SELECT id FROM users WHERE lower(email) = ?', (email,)).fetchone()
             if existing:
                 raise HTTPException(status_code=409, detail='A user with this email already exists')
+            # Wipe any stale invite row for this email so re-inviting after delete works.
+            conn.execute('DELETE FROM invites WHERE lower(email) = ?', (email,))
             conn.execute(
                 'INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
                 (email, None, _pwd_ctx.hash(payload.password), payload.role, now),
@@ -116,15 +152,23 @@ def invite_user(payload: InviteRequest, admin: dict = Depends(require_admin)) ->
 
     # Flow A: email-only invite. Generate token, user picks Google or password on accept.
     token = secrets.token_urlsafe(32)
-    try:
-        with get_db() as conn:
-            conn.execute(
-                'INSERT INTO invites (email, token, role, created_at) VALUES (?, ?, ?, ?)',
-                (email, token, payload.role, now)
-            )
-            row = conn.execute('SELECT id FROM invites WHERE token = ?', (token,)).fetchone()
-    except Exception:
-        raise HTTPException(status_code=409, detail='Invite already exists for this email')
+    with get_db() as conn:
+        existing_user = conn.execute('SELECT id FROM users WHERE lower(email) = ?', (email,)).fetchone()
+        if existing_user:
+            raise HTTPException(status_code=409, detail='A user with this email already exists')
+        existing_invite = conn.execute(
+            'SELECT id, accepted_at FROM invites WHERE lower(email) = ?', (email,)
+        ).fetchone()
+        if existing_invite and existing_invite['accepted_at'] is None:
+            raise HTTPException(status_code=409, detail='Invite already exists for this email')
+        # Replace any orphaned accepted-invite row (user was deleted) with a fresh invite.
+        if existing_invite:
+            conn.execute('DELETE FROM invites WHERE id = ?', (existing_invite['id'],))
+        conn.execute(
+            'INSERT INTO invites (email, token, role, created_at) VALUES (?, ?, ?, ?)',
+            (email, token, payload.role, now)
+        )
+        row = conn.execute('SELECT id FROM invites WHERE token = ?', (token,)).fetchone()
     send_welcome_google_only(email, accept_token=token)
     return InviteResponse(id=row['id'], email=email, role=payload.role, token=token, accepted=False)
 
@@ -191,10 +235,12 @@ def delete_user(user_id: int, admin: dict = Depends(require_admin)) -> dict:
     if user_id == admin['id']:
         raise HTTPException(status_code=400, detail='Cannot delete your own account')
     with get_db() as conn:
-        row = conn.execute('SELECT id FROM users WHERE id = ?', (user_id,)).fetchone()
+        row = conn.execute('SELECT id, email FROM users WHERE id = ?', (user_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail='User not found')
         conn.execute('DELETE FROM users WHERE id = ?', (user_id,))
+        # Clean up any invite rows for this email so the address can be re-invited later.
+        conn.execute('DELETE FROM invites WHERE lower(email) = ?', (row['email'].lower(),))
     user_dir = settings.data_dir / 'users' / str(user_id)
     if user_dir.exists():
         shutil.rmtree(user_dir)
@@ -207,7 +253,7 @@ def search_users(q: str = '', user: dict = Depends(get_current_user)) -> list[Us
     pattern = f'%{q.lower()}%'
     with get_db() as conn:
         rows = conn.execute(
-            'SELECT id, email, display_name, role FROM users WHERE lower(email) LIKE ? OR lower(coalesce(display_name,"")) LIKE ? ORDER BY display_name, email LIMIT 20',
+            'SELECT id, email, display_name, role, avatar_url FROM users WHERE lower(email) LIKE ? OR lower(coalesce(display_name,"")) LIKE ? ORDER BY display_name, email LIMIT 20',
             (pattern, pattern)
         ).fetchall()
     return [UserResponse(**dict(r)) for r in rows]

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     app_url: str = 'http://localhost:3000'
     google_client_id: str | None = None
     google_client_secret: str | None = None
+    # AI providers for Planty
+    gemini_api_key: str | None = None
+    groq_api_key: str | None = None
+    ollama_base: str = 'http://192.168.1.172:11434'
     auth_enabled: bool = False
 
     @property
