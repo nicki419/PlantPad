@@ -146,6 +146,22 @@ export function generateComponent(diagram: ComponentDiagram): string {
     lines.push('');
     for (const p of diagram.preserved) lines.push(p);
   }
+
+  // C4 kinds (person/system/container) emit macros like Person(...), System(...)
+  // and Container(...). Those macros are defined by the C4-PlantUML stdlib;
+  // without the include, PlantUML errors out with "syntax error". Auto-prepend
+  // <C4/C4_Container> (which transitively pulls in C4_Context) when any C4
+  // kind is used and the include isn't already in preserved.
+  const usesC4 = diagram.elements.some(e =>
+    e.kind === 'person' || e.kind === 'system' || e.kind === 'container');
+  const preservedStr = (diagram.preserved ?? []).join('\n');
+  const hasC4Include = /!include\s*<?C4[/_]/i.test(preservedStr)
+    || /C4-PlantUML/.test(preservedStr);
+  if (usesC4 && !hasC4Include) {
+    if (lines[lines.length - 1] !== '') lines.push('');
+    lines.push('!include <C4/C4_Container>');
+  }
+
   lines.push('');
 
   // Group elements by parent (top-level first, then nested under each package).
