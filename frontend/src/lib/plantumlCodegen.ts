@@ -65,7 +65,11 @@ export function generateSequence(diagram: SequenceDiagram): string {
     lines.push(generateParticipant(p));
   }
   if (diagram.participants.length > 0) lines.push('');
-  for (const msg of diagram.messages) {
+  // Filter orphaned messages: an endpoint may have been deleted but the
+  // message wasn't removed. Emitting it would produce broken PlantUML.
+  const participantIds = new Set(diagram.participants.map(p => p.id));
+  const liveMessages = diagram.messages.filter(m => participantIds.has(m.from) && participantIds.has(m.to));
+  for (const msg of liveMessages) {
     const fromParticipant = diagram.participants.find(p => p.id === msg.from);
     const toParticipant = diagram.participants.find(p => p.id === msg.to);
     const fromName = fromParticipant
@@ -102,7 +106,10 @@ export function generateClass_(diagram: ClassDiagram): string {
     lines.push(generateClass(c));
     lines.push('');
   }
-  for (const r of diagram.relationships) {
+  // Drop relationships pointing at deleted classes.
+  const classIds = new Set(diagram.classes.map(c => c.id));
+  const liveRelationships = diagram.relationships.filter(r => classIds.has(r.from) && classIds.has(r.to));
+  for (const r of liveRelationships) {
     const fromClass = diagram.classes.find(c => c.id === r.from);
     const toClass = diagram.classes.find(c => c.id === r.to);
     const rel: ClassRelationship = {
@@ -203,7 +210,9 @@ export function generateComponent(diagram: ComponentDiagram): string {
     }
   }
   if (diagram.elements.length > 0) lines.push('');
-  for (const link of diagram.links) {
+  const elementIds = new Set(diagram.elements.map(e => e.id));
+  const liveLinks = diagram.links.filter(l => elementIds.has(l.from) && elementIds.has(l.to));
+  for (const link of liveLinks) {
     lines.push(generateComponentLink(link, diagram.elements));
   }
   lines.push('');
@@ -225,14 +234,17 @@ export function generateActivity(diagram: ActivityDiagram): string {
   // Walk the graph from a start node. If the model fits a linear-with-if/else shape,
   // emit the structured form. Otherwise emit explicit state-style declarations.
   const startNode = diagram.nodes.find(n => n.kind === 'start');
+  // Drop orphaned edges (endpoint deleted) before building lookup tables.
+  const activityNodeIds = new Set(diagram.nodes.map(n => n.id));
+  const liveEdges = diagram.edges.filter(e => activityNodeIds.has(e.from) && activityNodeIds.has(e.to));
   const outgoing = new Map<string, typeof diagram.edges>();
-  for (const e of diagram.edges) {
+  for (const e of liveEdges) {
     const arr = outgoing.get(e.from) ?? [];
     arr.push(e);
     outgoing.set(e.from, arr);
   }
   const incoming = new Map<string, number>();
-  for (const e of diagram.edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
+  for (const e of liveEdges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
 
   // Try linear walk: if every visited node has ≤1 incoming + the only branches come from decisions.
   const visited = new Set<string>();
@@ -316,7 +328,9 @@ export function generateState(diagram: StateDiagram): string {
     lines.push(`state "${node.label || a}" as ${a}${stereo}`);
   }
   if (diagram.nodes.length > 0) lines.push('');
-  for (const t of diagram.transitions) {
+  const stateNodeIds = new Set(diagram.nodes.map(n => n.id));
+  const liveTransitions = diagram.transitions.filter(t => stateNodeIds.has(t.from) && stateNodeIds.has(t.to));
+  for (const t of liveTransitions) {
     const from = aliasFor(t.from);
     const to = aliasFor(t.to);
     const label = t.label ? ` : ${t.label}` : '';
@@ -376,7 +390,9 @@ export function generateUseCase(diagram: UseCaseDiagram): string {
   }
 
   if (diagram.nodes.length > 0) lines.push('');
-  for (const l of diagram.links) {
+  const usecaseNodeIds = new Set(diagram.nodes.map(n => n.id));
+  const liveUcLinks = diagram.links.filter(l => usecaseNodeIds.has(l.from) && usecaseNodeIds.has(l.to));
+  for (const l of liveUcLinks) {
     const arrow = l.kind === 'include' ? '..>' : l.kind === 'extend' ? '..>' : l.kind === 'generalization' ? '<|--' : '-->';
     const stereo = l.kind === 'include' ? ' : <<include>>' : l.kind === 'extend' ? ' : <<extend>>' : '';
     const label = l.label ? ` : ${l.label}` : stereo;

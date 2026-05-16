@@ -506,14 +506,32 @@ body.dark .google-btn { background: #f8f9fa; }
   opacity: 0.85;
 }
 body.dark .smart-guide { stroke: #f472b6; }
+/* Inline notice band — used to be a full-bleed yellow warning. Now a calmer
+   info notice with a subtle accent strip on the left, contained padding, and
+   muted typography. Doesn't shift layout (kept as a normal flow row). */
 .ve-warning {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: #fef3c7; color: #92400e;
-  border-bottom: 1px solid #fcd34d;
-  padding: 8px 12px; font-size: 12px; line-height: 1.4;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--accent-soft, #fff7ed);
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid #f59e0b;
+  padding: 6px 10px 6px 12px;
+  font-size: 12px; line-height: 1.4;
 }
-.ve-warning code { background: rgba(0,0,0,0.07); padding: 1px 5px; border-radius: 3px; font-size: 11px; }
-body.dark .ve-warning { background: #44351a; color: #fcd34d; border-bottom-color: #92400e; }
+.ve-warning code {
+  background: rgba(0,0,0,0.06);
+  padding: 1px 5px; border-radius: 3px; font-size: 11px;
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+.ve-warning strong { color: var(--text); font-weight: 600; }
+.ve-warning .btn { background: var(--bg); }
+body.dark .ve-warning {
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--text-2);
+  border-left-color: #f59e0b;
+}
+body.dark .ve-warning code { background: rgba(255,255,255,0.06); }
 
 /* ===== Visual editor — palette ===== */
 .visual-toolbox { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-right: 1px solid var(--border); background: var(--panel); overflow-y: auto; min-height: 0; }
@@ -716,6 +734,51 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
 /* Edge waypoint handles (draggable bend points on selected edges). */
 .edge-waypoint-handle { transition: r 0.1s; }
 .edge-waypoint-handle:hover { r: 7; }
+
+/* Quick-create popover — shown when an edge drag lands on empty canvas. */
+.quick-create-scrim {
+  position: fixed; inset: 0;
+  z-index: 100;
+  background: transparent;
+}
+.quick-create-menu {
+  position: fixed;
+  z-index: 101;
+  min-width: 180px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  font-size: 12px;
+}
+.quick-create-title {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.04em;
+  color: var(--text-3); text-transform: uppercase;
+  padding: 4px 8px 2px;
+}
+.quick-create-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px;
+  background: transparent; border: 0; border-radius: 5px;
+  color: var(--text); cursor: pointer; text-align: left;
+  font: inherit;
+}
+.quick-create-item:hover { background: var(--accent-soft); }
+.quick-create-icon {
+  width: 18px; text-align: center; font-size: 13px;
+  color: var(--text-3);
+}
+.quick-create-cancel {
+  margin-top: 4px;
+  padding: 5px 8px;
+  background: transparent; border: 0; border-top: 1px solid var(--border);
+  color: var(--text-3); cursor: pointer;
+  font: inherit; font-size: 11px;
+  border-radius: 0;
+}
+.quick-create-cancel:hover { color: var(--text); }
 
 /* =====================================================================
    TOOLBAR + WARNING + PROPERTIES PANEL — narrow-width hardening

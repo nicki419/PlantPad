@@ -10,7 +10,15 @@ interface Props {
   onChange: (diagram: UseCaseDiagram) => void;
   linkKind: UseCaseLinkKind;
   snapToGrid?: boolean;
+  beginTransaction?: () => void;
+  endTransaction?: () => void;
 }
+
+const USECASE_KINDS: Array<{ kind: string; label: string; icon?: string }> = [
+  { kind: 'actor', label: 'Actor', icon: '☺' },
+  { kind: 'usecase', label: 'Use case', icon: '⬭' },
+  { kind: 'boundary', label: 'Boundary', icon: '▢' },
+];
 
 const ACTOR_W = 60;
 const ACTOR_H = 90;
@@ -80,7 +88,7 @@ function useCaseSpec(kind: string): NodeSpec {
   };
 }
 
-export function UseCaseCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, linkKind, snapToGrid }: Props) {
+export function UseCaseCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, linkKind, snapToGrid, beginTransaction, endTransaction }: Props) {
   function edgeStyleOf(edge: UseCaseLink): EdgeStyle {
     if (edge.kind === 'include' || edge.kind === 'extend') return { dasharray: '5,3', markerEnd: 'url(#graph-arrow-open)' };
     if (edge.kind === 'generalization') return { markerEnd: 'url(#graph-arrow-triangle)' };
@@ -105,6 +113,9 @@ export function UseCaseCanvas({ diagram, selectedIds, onSelect, onSelectMany, on
       }}
       edgeStyleOf={e => edgeStyleOf(e as UseCaseLink)}
       snapToGrid={snapToGrid}
+      beginTransaction={beginTransaction}
+      endTransaction={endTransaction}
+      availableKinds={USECASE_KINDS}
       className="usecase-canvas-wrap"
     />
   );

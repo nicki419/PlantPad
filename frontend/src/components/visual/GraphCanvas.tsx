@@ -80,6 +80,13 @@ interface Props {
   svgDefs?: React.ReactNode;
   snapToGrid?: boolean;
   className?: string;
+  /** Coalesce a sequence of edits (e.g. one drag = many mousemoves) into a
+   *  single undo entry. Call at the start of the gesture. */
+  beginTransaction?: () => void;
+  /** Pair with beginTransaction at the end of the gesture. */
+  endTransaction?: () => void;
+  /** Available node kinds for the drag-to-empty quick-create menu. */
+  availableKinds?: Array<{ kind: string; label: string; icon?: string }>;
 }
 
 export function GraphCanvas({
@@ -88,6 +95,8 @@ export function GraphCanvas({
   onNodesChange, onEdgesChange,
   specOf, onCreateEdge, onCreateNodeFromKind, paletteMime, edgeStyleOf, svgDefs,
   snapToGrid = true, className,
+  beginTransaction, endTransaction,
+  availableKinds,
 }: Props) {
   const nodesRef = useRef(nodes); nodesRef.current = nodes;
   const edgesRef = useRef(edges); edgesRef.current = edges;
@@ -99,6 +108,11 @@ export function GraphCanvas({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
+  // Quick-create popover state. Tracks SVG-local coords (for placing the new
+  // node on the canvas) AND viewport coords (for positioning the menu DOM).
+  const [quickCreate, setQuickCreate] = useState<{
+    fromId: string; svgX: number; svgY: number; clientX: number; clientY: number;
+  } | null>(null);
 
   useEffect(() => () => { dragCleanupRef.current?.(); }, []);
 
@@ -180,6 +194,7 @@ export function GraphCanvas({
   // — Node drag (with multi-drag + smart alignment guides) —
   function handleNodeMouseDown(e: React.MouseEvent, id: string) {
     e.stopPropagation();
+    beginTransaction?.();
     const wasMulti = selectedIdsRef.current.has(id) && selectedIdsRef.current.size > 1;
     if (!wasMulti) onSelect(id, { additive: e.shiftKey });
     const moveIds = wasMulti ? Array.from(selectedIdsRef.current) : [id];
@@ -231,6 +246,7 @@ export function GraphCanvas({
       window.removeEventListener('mouseup', onUp);
       dragCleanupRef.current = null;
       setGuides([]);
+      endTransaction?.();
       if (!moved && wasMulti) onSelect(id, { additive: e.shiftKey });
     }
     window.addEventListener('mousemove', onMove);
@@ -246,6 +262,7 @@ export function GraphCanvas({
   function startWaypointDrag(e: React.MouseEvent, edgeId: string) {
     e.stopPropagation();
     e.preventDefault();
+    beginTransaction?.();
     function onMove(ev: MouseEvent) {
       const pt = clientToSvg(ev.clientX, ev.clientY);
       onEdgesChange(edgesRef.current.map(x =>
@@ -254,6 +271,7 @@ export function GraphCanvas({
     function onUp() {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      endTransaction?.();
     }
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -279,6 +297,14 @@ export function GraphCanvas({
       if (target) {
         const edge = onCreateEdge(fromId, target.id);
         onEdgesChange([...edgesRef.current, edge]);
+      } else if (availableKinds && availableKinds.length > 0 && onCreateNodeFromKind) {
+        // Dropped on empty canvas — offer quick-create menu so the user can
+        // make a new node + link in one gesture.
+        setQuickCreate({
+          fromId,
+          svgX: pt.x, svgY: pt.y,
+          clientX: ev.clientX, clientY: ev.clientY,
+        });
       }
     }
     function onKey(ev: KeyboardEvent) {
@@ -528,6 +554,53 @@ export function GraphCanvas({
           />
         )}
       </svg>
+
+      {/* Quick-create popover: appears when the user drags an edge handle
+          out into empty canvas, lets them create a new node + link in one
+          gesture. Positioned with fixed coords from the original mouseup. */}
+      {quickCreate && availableKinds && (
+        <>
+          <div
+            className="quick-create-scrim"
+            onMouseDown={() => setQuickCreate(null)}
+          />
+          <div
+            className="quick-create-menu"
+            style={{ left: quickCreate.clientX + 8, top: quickCreate.clientY + 8 }}
+            onMouseDown={e => e.stopPropagation()}
+          >
+            <div className="quick-create-title">Create + link</div>
+            {availableKinds.map(k => (
+              <button
+                key={k.kind}
+                className="quick-create-item"
+                type="button"
+                onClick={() => {
+                  if (!onCreateNodeFromKind) { setQuickCreate(null); return; }
+                  beginTransaction?.();
+                  const spec = specOf(k.kind);
+                  const placedX = snap(Math.max(0, quickCreate.svgX - spec.width / 2), snapToGrid);
+                  const placedY = snap(Math.max(0, quickCreate.svgY - spec.height / 2), snapToGrid);
+                  const newNode = onCreateNodeFromKind(k.kind, placedX, placedY);
+                  const newEdge = onCreateEdge(quickCreate.fromId, newNode.id);
+                  onNodesChange([...nodesRef.current, newNode]);
+                  onEdgesChange([...edgesRef.current, newEdge]);
+                  endTransaction?.();
+                  setQuickCreate(null);
+                }}
+              >
+                {k.icon && <span className="quick-create-icon">{k.icon}</span>}
+                <span>{k.label}</span>
+              </button>
+            ))}
+            <button
+              className="quick-create-cancel"
+              type="button"
+              onClick={() => setQuickCreate(null)}
+            >Cancel</button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

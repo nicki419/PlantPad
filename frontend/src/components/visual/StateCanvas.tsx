@@ -9,7 +9,18 @@ interface Props {
   onSelectMany: (ids: Set<string>) => void;
   onChange: (diagram: StateDiagram) => void;
   snapToGrid?: boolean;
+  beginTransaction?: () => void;
+  endTransaction?: () => void;
 }
+
+const STATE_KINDS: Array<{ kind: string; label: string; icon?: string }> = [
+  { kind: 'state', label: 'State', icon: '▭' },
+  { kind: 'choice', label: 'Choice', icon: '◆' },
+  { kind: 'fork', label: 'Fork', icon: '━' },
+  { kind: 'join', label: 'Join', icon: '━' },
+  { kind: 'start', label: 'Start', icon: '●' },
+  { kind: 'stop', label: 'Stop', icon: '⊙' },
+];
 
 const STATE_W = 150;
 const STATE_H = 50;
@@ -69,7 +80,7 @@ function stateSpec(kind: string): NodeSpec {
   };
 }
 
-export function StateCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, snapToGrid }: Props) {
+export function StateCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, snapToGrid, beginTransaction, endTransaction }: Props) {
   return (
     <GraphCanvas
       nodes={diagram.nodes}
@@ -88,6 +99,9 @@ export function StateCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
         return { id: makeId(), kind: k, label, x, y };
       }}
       snapToGrid={snapToGrid}
+      beginTransaction={beginTransaction}
+      endTransaction={endTransaction}
+      availableKinds={STATE_KINDS}
       className="state-canvas-wrap"
     />
   );

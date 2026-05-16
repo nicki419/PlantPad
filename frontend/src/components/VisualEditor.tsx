@@ -117,19 +117,51 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
   const redoStack = useRef<VisualDiagram[]>([]);
   const MAX_STACK = 80;
 
+  // Transaction marker: when set, individual handleDiagramChange calls don't
+  // push new undo frames. Used to coalesce 60+ mousemove updates into a single
+  // undo entry (one drag = one undo). Set by beginTransaction, cleared by
+  // endTransaction. The snapshot held here is what undo will restore to.
+  const txnSnapshotRef = useRef<VisualDiagram | null>(null);
+  // Always keep a fresh handle to current diagram (closures go stale otherwise).
+  const diagramRef = useRef(diagram);
+  diagramRef.current = diagram;
+
   const canVisualize = detectedType !== 'unknown' || ['sequence', 'class', 'component', 'activity', 'state', 'usecase', 'mindmap', 'gantt'].includes(diagram.type);
 
   const handleDiagramChange = useCallback((next: VisualDiagram) => {
     setDiagram(prev => {
-      undoStack.current.push(prev);
-      if (undoStack.current.length > MAX_STACK) undoStack.current.shift();
-      redoStack.current = [];
+      // Inside a transaction the pre-txn snapshot is already queued — don't
+      // record per-frame changes.
+      if (txnSnapshotRef.current === null) {
+        undoStack.current.push(prev);
+        if (undoStack.current.length > MAX_STACK) undoStack.current.shift();
+        redoStack.current = [];
+      }
       return next;
     });
     onChange(generatePlantUML(next));
   }, [onChange]);
 
+  const beginTransaction = useCallback(() => {
+    if (txnSnapshotRef.current === null) {
+      txnSnapshotRef.current = diagramRef.current;
+    }
+  }, []);
+
+  const endTransaction = useCallback(() => {
+    const snap = txnSnapshotRef.current;
+    txnSnapshotRef.current = null;
+    if (snap !== null && snap !== diagramRef.current) {
+      undoStack.current.push(snap);
+      if (undoStack.current.length > MAX_STACK) undoStack.current.shift();
+      redoStack.current = [];
+    }
+  }, []);
+
   const undo = useCallback(() => {
+    // If we're undoing while a transaction is open, close it without
+    // recording anything (the user probably bailed out of a drag).
+    txnSnapshotRef.current = null;
     const prev = undoStack.current.pop();
     if (!prev) return;
     setDiagram(current => {
@@ -140,6 +172,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
   }, [onChange]);
 
   const redo = useCallback(() => {
+    txnSnapshotRef.current = null;
     const next = redoStack.current.pop();
     if (!next) return;
     setDiagram(current => {
@@ -154,12 +187,66 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
       const meta = e.metaKey || e.ctrlKey;
       if (!meta) return;
       const key = e.key.toLowerCase();
+      // When focused inside a text field, let the browser handle native undo
+      // for the text edit. Our diagram-level undo would otherwise clobber it.
+      const tgt = e.target as HTMLElement | null;
+      const tag = tgt?.tagName;
+      const inTextField = tag === 'INPUT' || tag === 'TEXTAREA' || tgt?.isContentEditable;
+      if (inTextField) return;
       if (key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); redo(); }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
+
+  // Alt+1..8 — quick-switch diagram type tabs.
+  useEffect(() => {
+    const order: Mode[] = ['sequence', 'class', 'component', 'activity', 'state', 'usecase', 'mindmap', 'gantt'];
+    function onKey(e: KeyboardEvent) {
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const tgt = e.target as HTMLElement | null;
+      const tag = tgt?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tgt?.isContentEditable) return;
+      const n = parseInt(e.key, 10);
+      if (n >= 1 && n <= order.length) {
+        e.preventDefault();
+        switchDiagramType(order[n - 1]);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Text-input undo coalescing: focus opens a transaction, blur closes it.
+  // Result: typing "ClassName" into a name field is ONE undo frame instead of
+  // nine. Only applies to text-like inputs; checkboxes / selects / color
+  // pickers stay per-event (each click is a discrete user intent).
+  useEffect(() => {
+    function isCoalescable(el: HTMLElement | null): boolean {
+      if (!el) return false;
+      if (!el.closest('.properties-panel')) return false;
+      if (el.tagName === 'TEXTAREA') return true;
+      if (el.tagName === 'INPUT') {
+        const t = (el as HTMLInputElement).type;
+        return t === 'text' || t === '' || t === 'search' || t === 'number';
+      }
+      return false;
+    }
+    function onFocusIn(e: FocusEvent) {
+      if (isCoalescable(e.target as HTMLElement)) beginTransaction();
+    }
+    function onFocusOut(e: FocusEvent) {
+      if (isCoalescable(e.target as HTMLElement)) endTransaction();
+    }
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, [beginTransaction, endTransaction]);
 
   function addParticipant(kind: ParticipantKind) {
     if (diagram.type !== 'sequence') return;
@@ -367,6 +454,15 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
     const newIdMap = new Map<string, string>();
     selectedIds.forEach(id => newIdMap.set(id, makeId()));
     const newSelection = new Set<string>();
+    // Helper: for any edge whose endpoints are BOTH in the selection, return a
+    // duplicate edge that connects the new (duplicated) endpoints. Edges that
+    // straddle the selection boundary are intentionally NOT duplicated —
+    // duplicating them would silently link the new nodes back to originals.
+    function dupeEdges<E extends { id: string; from: string; to: string }>(edges: E[]): E[] {
+      return edges
+        .filter(e => newIdMap.has(e.from) && newIdMap.has(e.to))
+        .map(e => ({ ...e, id: makeId(), from: newIdMap.get(e.from)!, to: newIdMap.get(e.to)! }));
+    }
 
     if (diagram.type === 'class') {
       const dupes = diagram.classes
@@ -383,7 +479,11 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
             members: c.members.map(m => ({ ...m, id: makeId() })),
           };
         });
-      handleDiagramChange({ ...diagram, classes: [...diagram.classes, ...dupes] });
+      handleDiagramChange({
+        ...diagram,
+        classes: [...diagram.classes, ...dupes],
+        relationships: [...diagram.relationships, ...dupeEdges(diagram.relationships)],
+      });
     } else if (diagram.type === 'component') {
       const dupes = diagram.elements
         .filter(e => selectedIds.has(e.id))
@@ -392,16 +492,63 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
           newSelection.add(nid);
           return { ...e, id: nid, alias: undefined, name: `${e.name} copy`, x: (e.x ?? 0) + 30, y: (e.y ?? 0) + 30 };
         });
-      handleDiagramChange({ ...diagram, elements: [...diagram.elements, ...dupes] });
+      handleDiagramChange({
+        ...diagram,
+        elements: [...diagram.elements, ...dupes],
+        links: [...diagram.links, ...dupeEdges(diagram.links)],
+      });
     } else if (diagram.type === 'sequence') {
       const dupes = diagram.participants
         .filter(p => selectedIds.has(p.id))
         .map(p => {
-          const nid = makeId();
+          const nid = newIdMap.get(p.id)!;
           newSelection.add(nid);
           return { ...p, id: nid, name: `${p.name} copy` };
         });
-      handleDiagramChange({ ...diagram, participants: [...diagram.participants, ...dupes] });
+      handleDiagramChange({
+        ...diagram,
+        participants: [...diagram.participants, ...dupes],
+        messages: [...diagram.messages, ...dupeEdges(diagram.messages)],
+      });
+    } else if (diagram.type === 'activity') {
+      const dupes = diagram.nodes
+        .filter(n => selectedIds.has(n.id))
+        .map(n => {
+          const nid = newIdMap.get(n.id)!;
+          newSelection.add(nid);
+          return { ...n, id: nid, label: n.label ? `${n.label} copy` : n.label, x: (n.x ?? 0) + 30, y: (n.y ?? 0) + 30 };
+        });
+      handleDiagramChange({
+        ...diagram,
+        nodes: [...diagram.nodes, ...dupes],
+        edges: [...diagram.edges, ...dupeEdges(diagram.edges)],
+      });
+    } else if (diagram.type === 'state') {
+      const dupes = diagram.nodes
+        .filter(n => selectedIds.has(n.id))
+        .map(n => {
+          const nid = newIdMap.get(n.id)!;
+          newSelection.add(nid);
+          return { ...n, id: nid, label: n.label ? `${n.label} copy` : n.label, x: (n.x ?? 0) + 30, y: (n.y ?? 0) + 30 };
+        });
+      handleDiagramChange({
+        ...diagram,
+        nodes: [...diagram.nodes, ...dupes],
+        transitions: [...diagram.transitions, ...dupeEdges(diagram.transitions)],
+      });
+    } else if (diagram.type === 'usecase') {
+      const dupes = diagram.nodes
+        .filter(n => selectedIds.has(n.id))
+        .map(n => {
+          const nid = newIdMap.get(n.id)!;
+          newSelection.add(nid);
+          return { ...n, id: nid, alias: undefined, label: `${n.label} copy`, x: (n.x ?? 0) + 30, y: (n.y ?? 0) + 30 };
+        });
+      handleDiagramChange({
+        ...diagram,
+        nodes: [...diagram.nodes, ...dupes],
+        links: [...diagram.links, ...dupeEdges(diagram.links)],
+      });
     }
     setSelectedIds(newSelection);
   }
@@ -626,6 +773,8 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
                   onChange={handleDiagramChange}
                   relationshipType={relType}
                   snapToGrid={snapToGrid}
+                  beginTransaction={beginTransaction}
+                  endTransaction={endTransaction}
                 />
               )}
               {diagram.type === 'component' && (
@@ -637,6 +786,8 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
                   onChange={handleDiagramChange}
                   linkStyle={linkStyle}
                   snapToGrid={snapToGrid}
+                  beginTransaction={beginTransaction}
+                  endTransaction={endTransaction}
                 />
               )}
               {diagram.type === 'activity' && (
@@ -647,6 +798,8 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
                   onSelectMany={setSelectedIds}
                   onChange={handleDiagramChange}
                   snapToGrid={snapToGrid}
+                  beginTransaction={beginTransaction}
+                  endTransaction={endTransaction}
                 />
               )}
               {diagram.type === 'state' && (
@@ -657,6 +810,8 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
                   onSelectMany={setSelectedIds}
                   onChange={handleDiagramChange}
                   snapToGrid={snapToGrid}
+                  beginTransaction={beginTransaction}
+                  endTransaction={endTransaction}
                 />
               )}
               {diagram.type === 'usecase' && (
@@ -668,6 +823,8 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
                   onChange={handleDiagramChange}
                   linkKind={useCaseLinkKind}
                   snapToGrid={snapToGrid}
+                  beginTransaction={beginTransaction}
+                  endTransaction={endTransaction}
                 />
               )}
               {diagram.type === 'mindmap' && (
@@ -684,6 +841,8 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
                   selectedIds={selectedIds}
                   onSelect={selectOne}
                   onChange={handleDiagramChange}
+                  beginTransaction={beginTransaction}
+                  endTransaction={endTransaction}
                 />
               )}
             </>

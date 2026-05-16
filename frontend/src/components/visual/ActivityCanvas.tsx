@@ -9,6 +9,8 @@ interface Props {
   onSelectMany: (ids: Set<string>) => void;
   onChange: (diagram: ActivityDiagram) => void;
   snapToGrid?: boolean;
+  beginTransaction?: () => void;
+  endTransaction?: () => void;
 }
 
 const ACTION_W = 160;
@@ -77,7 +79,16 @@ function activitySpec(kind: string): NodeSpec {
   };
 }
 
-export function ActivityCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, snapToGrid }: Props) {
+const ACTIVITY_KINDS: Array<{ kind: string; label: string; icon?: string }> = [
+  { kind: 'action', label: 'Action', icon: '▭' },
+  { kind: 'decision', label: 'Decision', icon: '◆' },
+  { kind: 'merge', label: 'Merge', icon: '◇' },
+  { kind: 'start', label: 'Start', icon: '●' },
+  { kind: 'stop', label: 'Stop', icon: '⊙' },
+  { kind: 'note', label: 'Note', icon: '📝' },
+];
+
+export function ActivityCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, snapToGrid, beginTransaction, endTransaction }: Props) {
   return (
     <GraphCanvas
       nodes={diagram.nodes}
@@ -98,6 +109,9 @@ export function ActivityCanvas({ diagram, selectedIds, onSelect, onSelectMany, o
         return { id: makeId(), kind: k, label, x, y };
       }}
       snapToGrid={snapToGrid}
+      beginTransaction={beginTransaction}
+      endTransaction={endTransaction}
+      availableKinds={ACTIVITY_KINDS}
       className="activity-canvas-wrap"
     />
   );

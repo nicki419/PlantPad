@@ -7,6 +7,8 @@ interface Props {
   selectedIds: Set<string>;
   onSelect: (id: string | null, opts?: { additive?: boolean }) => void;
   onChange: (diagram: GanttDiagram) => void;
+  beginTransaction?: () => void;
+  endTransaction?: () => void;
 }
 
 const ROW_HEIGHT = 36;
@@ -53,7 +55,7 @@ function layout(diagram: GanttDiagram): { taskRanges: Map<string, { start: numbe
   return { taskRanges: ranges, totalDays, projectStart };
 }
 
-export function GanttCanvas({ diagram, selectedIds, onSelect, onChange }: Props) {
+export function GanttCanvas({ diagram, selectedIds, onSelect, onChange, beginTransaction, endTransaction }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const { taskRanges, totalDays, projectStart } = layout(diagram);
@@ -91,6 +93,7 @@ export function GanttCanvas({ diagram, selectedIds, onSelect, onChange }: Props)
 
   const onBarMouseDown = useCallback((e: React.MouseEvent, task: GanttTask, mode: 'move' | 'resize') => {
     e.stopPropagation();
+    beginTransaction?.();
     e.preventDefault();
     onSelect(task.id);
     const range = taskRanges.get(task.id);
@@ -119,6 +122,7 @@ export function GanttCanvas({ diagram, selectedIds, onSelect, onChange }: Props)
       dragRef.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      endTransaction?.();
     }
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);

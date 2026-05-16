@@ -19,6 +19,8 @@ interface Props {
   /** Active relationship type used when the user hover-drags between two classes. */
   relationshipType: RelationshipType;
   snapToGrid?: boolean;
+  beginTransaction?: () => void;
+  endTransaction?: () => void;
 }
 
 function classHeight(c: ClassElement): number {
@@ -53,7 +55,7 @@ interface DragLinkState {
   cursorY: number;
 }
 
-export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, relationshipType, snapToGrid = true }: Props) {
+export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, relationshipType, snapToGrid = true, beginTransaction, endTransaction }: Props) {
   const diagramRef = useRef(diagram);
   diagramRef.current = diagram;
   const selectedIdsRef = useRef(selectedIds);
@@ -66,6 +68,15 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
   const [editingId, setEditingId] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
+  const [quickCreate, setQuickCreate] = useState<{
+    fromId: string; svgX: number; svgY: number; clientX: number; clientY: number;
+  } | null>(null);
+  const CLASS_QUICK_KINDS: Array<{ kind: ClassKind; label: string; icon: string }> = [
+    { kind: 'class',          label: 'Class',     icon: '▭' },
+    { kind: 'interface',      label: 'Interface', icon: '○' },
+    { kind: 'abstract class', label: 'Abstract',  icon: 'A' },
+    { kind: 'enum',           label: 'Enum',      icon: 'E' },
+  ];
 
   useEffect(() => {
     return () => { dragCleanupRef.current?.(); };
@@ -158,6 +169,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
   // --- Move existing class (multi-drag aware) ---
   function handleClassMouseDown(e: React.MouseEvent, classId: string) {
     e.stopPropagation();
+    beginTransaction?.();
     // If this node is already in a multi-selection, drag the whole selection.
     // Otherwise: this click selects this node (optionally additive on shift).
     const wasMulti = selectedIdsRef.current.has(classId) && selectedIdsRef.current.size > 1;
@@ -211,6 +223,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       setGuides([]);
+      endTransaction?.();
       // If user did NOT drag, this was a click — apply single-select.
       if (!moved && wasMulti) onSelect(classId, { additive: e.shiftKey });
     }
@@ -272,6 +285,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
   function startRelWaypointDrag(e: React.MouseEvent, relId: string) {
     e.stopPropagation();
     e.preventDefault();
+    beginTransaction?.();
     function onMove(ev: MouseEvent) {
       const pt = clientToSvg(ev.clientX, ev.clientY);
       onChange({
@@ -283,6 +297,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
     function onUp() {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      endTransaction?.();
     }
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -314,6 +329,13 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
           ],
         };
         onChange(next);
+      } else {
+        // Dropped on empty canvas — offer quick-create.
+        setQuickCreate({
+          fromId,
+          svgX: pt.x, svgY: pt.y,
+          clientX: ev.clientX, clientY: ev.clientY,
+        });
       }
     }
     function onKey(ev: KeyboardEvent) {
@@ -610,6 +632,56 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
           />
         )}
       </svg>
+
+      {quickCreate && (
+        <>
+          <div className="quick-create-scrim" onMouseDown={() => setQuickCreate(null)} />
+          <div
+            className="quick-create-menu"
+            style={{ left: quickCreate.clientX + 8, top: quickCreate.clientY + 8 }}
+            onMouseDown={e => e.stopPropagation()}
+          >
+            <div className="quick-create-title">Create + link</div>
+            {CLASS_QUICK_KINDS.map(k => (
+              <button
+                key={k.kind}
+                className="quick-create-item"
+                type="button"
+                onClick={() => {
+                  beginTransaction?.();
+                  const placedX = snap(Math.max(0, quickCreate.svgX - CLASS_WIDTH / 2), snapToGrid);
+                  const placedY = snap(Math.max(0, quickCreate.svgY - CLASS_HEADER_HEIGHT / 2), snapToGrid);
+                  const prefix = k.kind === 'interface' ? 'I'
+                    : k.kind === 'enum' ? 'E'
+                    : k.kind === 'abstract class' ? 'A'
+                    : 'C';
+                  const newClass: ClassElement = {
+                    id: makeId(),
+                    kind: k.kind,
+                    name: `${prefix}${diagramRef.current.classes.length + 1}`,
+                    members: [],
+                    x: placedX, y: placedY,
+                  };
+                  onChange({
+                    ...diagramRef.current,
+                    classes: [...diagramRef.current.classes, newClass],
+                    relationships: [
+                      ...diagramRef.current.relationships,
+                      { id: makeId(), from: quickCreate.fromId, to: newClass.id, type: relationshipType },
+                    ],
+                  });
+                  endTransaction?.();
+                  setQuickCreate(null);
+                }}
+              >
+                <span className="quick-create-icon">{k.icon}</span>
+                <span>{k.label}</span>
+              </button>
+            ))}
+            <button className="quick-create-cancel" type="button" onClick={() => setQuickCreate(null)}>Cancel</button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
