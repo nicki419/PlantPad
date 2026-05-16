@@ -3,9 +3,7 @@ import type { ComponentDiagram, ComponentElement, ComponentKind, ComponentLinkSt
 import { makeId } from '../../lib/visualModel';
 import { edgePath } from '../../lib/edgeRouting';
 import { InlineRename } from './InlineRename';
-
-const GRID = 20;
-function snap(n: number, on: boolean): number { return on ? Math.round(n / GRID) * GRID : n; }
+import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
 const BOX_WIDTH = 140;
 const BOX_HEIGHT = 50;
@@ -63,8 +61,31 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
   const [linking, setLinking] = useState<DragLinkState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
 
   useEffect(() => () => { dragCleanupRef.current?.(); }, []);
+
+  // Re-snap existing element positions when the user turns snap on.
+  const prevSnapRef = useRef(snapToGrid);
+  useEffect(() => {
+    if (snapToGrid && !prevSnapRef.current) {
+      const cur = diagramRef.current;
+      const needs = cur.elements.some(el =>
+        (el.x !== undefined && snap(el.x, true) !== el.x) ||
+        (el.y !== undefined && snap(el.y, true) !== el.y));
+      if (needs) {
+        onChange({
+          ...cur,
+          elements: cur.elements.map(el => ({
+            ...el,
+            x: el.x !== undefined ? snap(el.x, true) : el.x,
+            y: el.y !== undefined ? snap(el.y, true) : el.y,
+          })),
+        });
+      }
+    }
+    prevSnapRef.current = snapToGrid;
+  }, [snapToGrid, onChange]);
 
   const totalWidth = Math.max(800, diagram.elements.length > 0
     ? Math.max(...diagram.elements.map((e, i) => getPos(e, i).x + BOX_WIDTH + CANVAS_PADDING))
@@ -109,7 +130,8 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
       ...diagramRef.current,
       elements: [...diagramRef.current.elements, {
         id: makeId(), kind, name: `${initial[kind]}${diagramRef.current.elements.length + 1}`,
-        x: Math.max(0, x - BOX_WIDTH / 2), y: Math.max(0, y - BOX_HEIGHT / 2),
+        x: snap(Math.max(0, x - BOX_WIDTH / 2), snapToGrid),
+        y: snap(Math.max(0, y - BOX_HEIGHT / 2), snapToGrid),
       }],
     });
   }
@@ -126,18 +148,32 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
       if (moveIds.includes(el.id)) startPositions[el.id] = getPos(el, idx);
     });
     let moved = false;
+
+    // Cache other-element boxes for smart guides.
+    const draggedSet = new Set(moveIds);
+    const otherBoxes = diagramRef.current.elements
+      .map((el, i) => {
+        if (draggedSet.has(el.id)) return null;
+        const p = getPos(el, i);
+        return { x: p.x, y: p.y, w: BOX_WIDTH, h: BOX_HEIGHT };
+      })
+      .filter((b): b is { x: number; y: number; w: number; h: number } => b !== null);
+    const anchorStart = startPositions[id];
+
     function onMove(ev: MouseEvent) {
       moved = true;
-      const dx = ev.clientX - startMouseX;
-      const dy = ev.clientY - startMouseY;
+      let dx = snapDelta(ev.clientX - startMouseX, snapToGrid);
+      let dy = snapDelta(ev.clientY - startMouseY, snapToGrid);
+      if (anchorStart) {
+        const anchorBox = { x: anchorStart.x + dx, y: anchorStart.y + dy, w: BOX_WIDTH, h: BOX_HEIGHT };
+        const g = alignmentGuides(anchorBox, otherBoxes);
+        dx += g.dx; dy += g.dy;
+        setGuides(g.guides);
+      }
       const next = diagramRef.current.elements.map(el => {
         const start = startPositions[el.id];
         if (!start) return el;
-        return {
-          ...el,
-          x: snap(Math.max(0, start.x + dx), snapToGrid),
-          y: snap(Math.max(0, start.y + dy), snapToGrid),
-        };
+        return { ...el, x: Math.max(0, start.x + dx), y: Math.max(0, start.y + dy) };
       });
       onChange({ ...diagramRef.current, elements: next });
     }
@@ -145,6 +181,7 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       dragCleanupRef.current = null;
+      setGuides([]);
       if (!moved && wasMulti) onSelect(id, { additive: e.shiftKey });
     }
     window.addEventListener('mousemove', onMove);
@@ -152,6 +189,7 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
     dragCleanupRef.current = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      setGuides([]);
     };
   }
 
@@ -412,6 +450,18 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
             </g>
           );
         })}
+
+        {guides.map((g, i) => (
+          <line
+            key={`guide-${i}`}
+            x1={g.kind === 'v' ? g.pos : g.start}
+            y1={g.kind === 'v' ? g.start : g.pos}
+            x2={g.kind === 'v' ? g.pos : g.end}
+            y2={g.kind === 'v' ? g.end : g.pos}
+            className="smart-guide"
+            pointerEvents="none"
+          />
+        ))}
 
         {marquee && marquee.w > 0 && marquee.h > 0 && (
           <rect

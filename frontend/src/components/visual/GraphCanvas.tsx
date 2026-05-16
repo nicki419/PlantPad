@@ -7,9 +7,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { makeId } from '../../lib/visualModel';
 import { edgePath } from '../../lib/edgeRouting';
 import { InlineRename } from './InlineRename';
-
-const GRID = 20;
-function snap(n: number, on: boolean): number { return on ? Math.round(n / GRID) * GRID : n; }
+import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
 export interface GraphNode {
   id: string;
@@ -97,8 +95,29 @@ export function GraphCanvas({
   const [linking, setLinking] = useState<{ fromId: string; cursorX: number; cursorY: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
 
   useEffect(() => () => { dragCleanupRef.current?.(); }, []);
+
+  // Re-snap existing node positions when the user turns snap on.
+  // Without this, dropping nodes with snap off and then enabling snap would
+  // leave them off-grid until the user dragged each one.
+  const prevSnapRef = useRef(snapToGrid);
+  useEffect(() => {
+    if (snapToGrid && !prevSnapRef.current) {
+      const needs = nodesRef.current.some(n =>
+        (n.x !== undefined && snap(n.x, true) !== n.x) ||
+        (n.y !== undefined && snap(n.y, true) !== n.y));
+      if (needs) {
+        onNodesChange(nodesRef.current.map(n => ({
+          ...n,
+          x: n.x !== undefined ? snap(n.x, true) : n.x,
+          y: n.y !== undefined ? snap(n.y, true) : n.y,
+        })));
+      }
+    }
+    prevSnapRef.current = snapToGrid;
+  }, [snapToGrid, onNodesChange]);
 
   // Position fallback when node has no x/y.
   function getPos(node: GraphNode, index: number) {
@@ -149,11 +168,13 @@ export function GraphCanvas({
     e.preventDefault();
     const { x, y } = clientToSvg(e.clientX, e.clientY);
     const s = specOf(kind);
-    const newNode = onCreateNodeFromKind(kind, Math.max(0, x - s.width / 2), Math.max(0, y - s.height / 2));
+    const placedX = snap(Math.max(0, x - s.width / 2), snapToGrid);
+    const placedY = snap(Math.max(0, y - s.height / 2), snapToGrid);
+    const newNode = onCreateNodeFromKind(kind, placedX, placedY);
     onNodesChange([...nodesRef.current, newNode]);
   }
 
-  // — Node drag (with multi-drag) —
+  // — Node drag (with multi-drag + smart alignment guides) —
   function handleNodeMouseDown(e: React.MouseEvent, id: string) {
     e.stopPropagation();
     const wasMulti = selectedIdsRef.current.has(id) && selectedIdsRef.current.size > 1;
@@ -165,14 +186,40 @@ export function GraphCanvas({
     nodes.forEach((n, idx) => { if (moveIds.includes(n.id)) startPositions[n.id] = getPos(n, idx); });
     let moved = false;
 
+    // Boxes for nodes NOT being dragged — guides match against these.
+    const draggedSet = new Set(moveIds);
+    const otherBoxes = nodesRef.current
+      .map((n, i) => {
+        if (draggedSet.has(n.id)) return null;
+        const p = getPos(n, i);
+        const s = specOf(n.kind);
+        return { x: p.x, y: p.y, w: s.width, h: s.height };
+      })
+      .filter((b): b is { x: number; y: number; w: number; h: number } => b !== null);
+
+    // Anchor (the node the user actually grabbed) drives alignment.
+    const anchorStart = startPositions[id];
+    const anchorSpec = specOf(nodesRef.current.find(n => n.id === id)?.kind ?? '');
+
     function onMove(ev: MouseEvent) {
       moved = true;
-      const dx = ev.clientX - startMouseX;
-      const dy = ev.clientY - startMouseY;
+      // Snap the delta once so all selected nodes move together by the same amount.
+      let dx = snapDelta(ev.clientX - startMouseX, snapToGrid);
+      let dy = snapDelta(ev.clientY - startMouseY, snapToGrid);
+      // Then nudge by smart-alignment guides if the anchor lines up with another node.
+      if (anchorStart) {
+        const anchorBox = {
+          x: anchorStart.x + dx, y: anchorStart.y + dy,
+          w: anchorSpec.width, h: anchorSpec.height,
+        };
+        const g = alignmentGuides(anchorBox, otherBoxes);
+        dx += g.dx; dy += g.dy;
+        setGuides(g.guides);
+      }
       const next = nodesRef.current.map(n => {
         const start = startPositions[n.id];
         if (!start) return n;
-        return { ...n, x: snap(Math.max(0, start.x + dx), snapToGrid), y: snap(Math.max(0, start.y + dy), snapToGrid) };
+        return { ...n, x: Math.max(0, start.x + dx), y: Math.max(0, start.y + dy) };
       });
       onNodesChange(next);
     }
@@ -180,6 +227,7 @@ export function GraphCanvas({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       dragCleanupRef.current = null;
+      setGuides([]);
       if (!moved && wasMulti) onSelect(id, { additive: e.shiftKey });
     }
     window.addEventListener('mousemove', onMove);
@@ -187,6 +235,7 @@ export function GraphCanvas({
     dragCleanupRef.current = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      setGuides([]);
     };
   }
 
@@ -407,6 +456,19 @@ export function GraphCanvas({
             </g>
           );
         })}
+
+        {/* Smart alignment guides (shown during drag) */}
+        {guides.map((g, i) => (
+          <line
+            key={`guide-${i}`}
+            x1={g.kind === 'v' ? g.pos : g.start}
+            y1={g.kind === 'v' ? g.start : g.pos}
+            x2={g.kind === 'v' ? g.pos : g.end}
+            y2={g.kind === 'v' ? g.end : g.pos}
+            className="smart-guide"
+            pointerEvents="none"
+          />
+        ))}
 
         {marquee && marquee.w > 0 && marquee.h > 0 && (
           <rect
