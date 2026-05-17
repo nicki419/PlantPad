@@ -12,14 +12,56 @@ interface PreviewPaneProps {
   onMaximize: () => void;
   renderMode: RenderMode;
   onManualRender: () => void;
+  /** Current editor source — used by "Copy as code". */
+  source: string;
 }
 
-export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender }: PreviewPaneProps) {
+export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender, source }: PreviewPaneProps) {
   const hasSvg = !!result?.svg;
   const isError = !!result && !result.ok;
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [copyFlash, setCopyFlash] = useState<'image' | 'code' | null>(null);
+
+  // Briefly flash the copy button so the user knows it worked.
+  function flashCopy(kind: 'image' | 'code') {
+    setCopyFlash(kind);
+    setTimeout(() => setCopyFlash(null), 1500);
+  }
+  async function copyAsCode() {
+    if (!source) return;
+    try { await navigator.clipboard.writeText(source); flashCopy('code'); }
+    catch { /* clipboard denied — fail silently */ }
+  }
+  async function copyAsImage() {
+    // SVG → PNG conversion via OffscreenCanvas so we can put a real image
+    // on the clipboard (most apps reject SVG paste).
+    const svgText = result?.svg;
+    if (!svgText) return;
+    try {
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        const svgBlob = new Blob([svgText], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth || img.width || 800;
+          canvas.height = img.naturalHeight || img.height || 600;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { URL.revokeObjectURL(url); reject(new Error('canvas')); return; }
+          ctx.drawImage(img, 0, 0);
+          URL.revokeObjectURL(url);
+          canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/png');
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('svg load')); };
+        img.src = url;
+      });
+      // Modern clipboard API — needs https or localhost.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      flashCopy('image');
+    } catch { /* clipboard or render failure — silent */ }
+  }
   const canvasRef = useRef<HTMLDivElement>(null);
   const svgWrapRef = useRef<HTMLDivElement>(null);
   const panning = useRef(false);
@@ -143,6 +185,18 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
         <button className="btn sm icon" onClick={fitToPane} title="Fit to pane">⊡</button>
         <button className="btn sm icon" onClick={resetOneToOne} title="Reset to 1:1, centered">1:1</button>
         <button className="btn sm icon" title={maximized ? 'Restore split' : 'Maximize preview'} onClick={onMaximize}>⤢</button>
+        <button
+          className="btn sm icon"
+          title="Copy diagram as PNG image to clipboard"
+          onClick={copyAsImage}
+          disabled={!hasSvg}
+        >{copyFlash === 'image' ? '✓' : '🖼'}</button>
+        <button
+          className="btn sm icon"
+          title="Copy PlantUML source to clipboard"
+          onClick={copyAsCode}
+          disabled={!source}
+        >{copyFlash === 'code' ? '✓' : '📋'}</button>
         <button className="btn sm primary" onClick={onOpenExport}><Icon name="download" size={12} /> Export</button>
       </div>
       <div

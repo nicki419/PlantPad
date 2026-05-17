@@ -584,11 +584,25 @@ export function App() {
   }, [activeTab?.path, source, renderMode, activeProject?.id, settings.globalStyleSource]);
 
   // --- Export ---
+  // Pick the download filename, in order of preference:
+  //   1. `title XYZ` line inside the diagram (slugified)
+  //   2. the file name on disk, without extension
+  //   3. literal "diagram"
+  function exportFilename(): string {
+    const titleMatch = source.match(/^\s*title\s+(.+?)\s*$/mi);
+    const titleSlug = titleMatch
+      ? titleMatch[1].trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '')
+      : '';
+    if (titleSlug) return titleSlug;
+    const fromPath = activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '');
+    return fromPath || 'diagram';
+  }
+
   const handleExport = async (format: ExportFormat, options?: ExportOptions) => {
     if (!activeProject) return;
     setExporting(format);
     try {
-      await downloadExport(format, source, activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'diagram', options, activeProject.id, settings.globalStyleSource || undefined);
+      await downloadExport(format, source, exportFilename(), options, activeProject.id, settings.globalStyleSource || undefined);
       setStatusMessage(`exported ${format.toUpperCase()}`);
       setShowExport(false);
     } catch (error) {
@@ -789,6 +803,7 @@ export function App() {
               onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
               renderMode={renderMode}
               onManualRender={handleManualRender}
+              source={source}
             />
           </div>
         </main>
@@ -813,7 +828,18 @@ export function App() {
         )}
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
-      {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
+      {showExport && (
+        <ExportModal
+          onClose={() => setShowExport(false)}
+          onExport={handleExport}
+          onExportAll={activeProject ? async fmt => {
+            await projectsApi.exportAllZip(activeProject.id, activeProject.name, fmt as 'svg' | 'png' | 'pdf' | 'tex');
+            setStatusMessage(`exported all as ${fmt.toUpperCase()}`);
+            setShowExport(false);
+          } : undefined}
+          exporting={exporting}
+        />
+      )}
       {showStyle && (
         <StyleAssistant
           onClose={() => setShowStyle(false)}

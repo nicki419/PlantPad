@@ -321,6 +321,52 @@ async def import_project_zip(
     return ProjectOut(id=project_id, name=project_name, owner_id=user['id'], role='owner')
 
 
+@router.get('/{project_id}/export-all.zip')
+def export_all_diagrams(
+    project_id: int,
+    format: Literal['svg', 'png', 'pdf', 'tex'] = 'svg',
+    user: dict = Depends(get_current_user),
+):
+    """Render every .puml diagram in the project to the requested format and
+    stream them as a single zip. Failures per file are inlined as
+    `<path>.error.txt` so the user still gets the rest."""
+    require_project_access(project_id, user, 'viewer')
+    from .export import export_diagram, EXPORT_FORMATS
+    from .models import ExportOptions, ExportRequest
+    if format not in EXPORT_FORMATS:
+        raise HTTPException(status_code=400, detail='Unsupported format')
+    diagrams_dir = settings.projects_diagrams_dir(project_id)
+    if not diagrams_dir.exists():
+        raise HTTPException(status_code=404, detail='Project diagrams folder not found')
+    with get_db() as conn:
+        row = conn.execute('SELECT name FROM projects WHERE id = ?', (project_id,)).fetchone()
+    name = row['name'] if row else f'project-{project_id}'
+    safe = _SAFE_FILENAME_RE.sub('-', name).strip('.-') or f'project-{project_id}'
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for file in diagrams_dir.rglob('*.puml'):
+            if not file.is_file() or file.name.startswith('.'):
+                continue
+            rel = file.relative_to(diagrams_dir).as_posix()
+            source = file.read_text(encoding='utf-8')
+            req = ExportRequest(source=source, filename=Path(rel).stem, options=ExportOptions())
+            try:
+                artifact = export_diagram(req, format)
+                # Mirror the source's folder structure inside the zip.
+                arcname = str(Path(rel).with_suffix(EXPORT_FORMATS[format].extension).as_posix())
+                zf.writestr(arcname, artifact.content)
+            except HTTPException as e:
+                detail = e.detail if isinstance(e.detail, str) else str(e.detail)
+                zf.writestr(f'{rel}.error.txt', f'Export of {rel} failed:\n{detail}')
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type='application/zip',
+        headers={'Content-Disposition': f'attachment; filename="{safe}-{format}.zip"'},
+    )
+
+
 # Unused-import guard — keeps Path / shutil reachable for the linters since
 # they're already imported above for other uses; no-op at runtime.
 _ = (Path, shutil)

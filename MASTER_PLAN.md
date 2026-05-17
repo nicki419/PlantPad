@@ -260,24 +260,34 @@ is missing. ~5h.
 
 # Sprint 7 — Export polish
 
-- [ ] **CP7.1 — Transparent background option in ExportModal**
-  Checkbox; sends `-Sshadowing=false -Sbackgroundcolor=transparent` to PlantUML.
-  Result:
+- [x] **CP7.1 — Transparent background option in ExportModal**
+  Result: 2026-05-17 — `ExportOptions.transparent` already in the model
+  but unused. Backend now injects both `skinparam backgroundColor transparent`
+  AND a modern `<style> root { BackgroundColor transparent }` block when the
+  flag is set (covers both render paths). ExportModal exposes the toggle for
+  SVG/PNG/PDF (not .tex).
 
-- [ ] **CP7.2 — Copy as image / Copy as code buttons**
-  In PreviewPane toolbar. Uses Clipboard API.
-  Result:
+- [x] **CP7.2 — Copy as image / Copy as code buttons**
+  Result: 2026-05-17 — PreviewPane toolbar gains 🖼 and 📋 icon buttons.
+  Image button converts SVG → PNG via canvas + ClipboardItem; code button
+  uses `navigator.clipboard.writeText`. Both show a brief ✓ flash on success.
 
-- [ ] **CP7.3 — Filename from title line**
-  Parse `title XYZ` from source, slugify, use as download filename.
-  Result:
+- [x] **CP7.3 — Filename from title line**
+  Result: 2026-05-17 — `exportFilename()` parses `^\s*title\s+(.+)$` from
+  the source, slugifies (`[^A-Za-z0-9._-]` → `-`), and falls back to the
+  file's path stem then to `'diagram'`. Used by every export call.
 
-- [ ] **CP7.4 — Batch export ("Export all in project")**
-  ExportModal toggle. Backend zips one of each format for every file.
-  Result:
+- [x] **CP7.4 — Batch export ("Export all in project")**
+  Result: 2026-05-17 — Backend `GET /api/projects/{pid}/export-all.zip?format=svg|png|pdf|tex`
+  iterates every `.puml` in the project, renders it, and writes the result
+  into a zip mirroring the source folder layout. Failed files become
+  `<path>.error.txt` entries so the user still gets the rest. ExportModal
+  shows an "Export all as <fmt> (.zip)" button between Close and the primary
+  export action.
 
-- [ ] **CP7.5 — Deploy + push**
-  Result:
+- [x] **CP7.5 — Deploy + push**
+  Result: 2026-05-17 — Built clean (had to coerce `result?.svg` into a local
+  for TypeScript's narrower view in the inner promise). Container up.
 
 ---
 

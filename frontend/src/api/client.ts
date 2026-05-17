@@ -70,6 +70,19 @@ export const projectsApi = {
     a.click();
     URL.revokeObjectURL(a.href);
   },
+  /** Trigger a browser download of every diagram in the project rendered to the
+   *  given format, packaged as a single .zip. Files that fail to render get a
+   *  `<path>.error.txt` entry in the zip so the user still gets the rest. */
+  exportAllZip: async (id: number, name: string, format: 'svg' | 'png' | 'pdf' | 'tex'): Promise<void> => {
+    const resp = await fetch(`/api/projects/${id}/export-all.zip?format=${format}`, { credentials: 'include' });
+    if (!resp.ok) throw new Error(`Batch export failed: ${resp.statusText}`);
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name.replace(/[^A-Za-z0-9._-]/g, '-')}-${format}.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
   /** Create a new project from an uploaded .zip; returns the new project. */
   importZip: async (name: string, file: File): Promise<Project> => {
     const form = new FormData();

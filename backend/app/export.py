@@ -54,15 +54,28 @@ def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
     export_format = EXPORT_FORMATS[export_kind]
     basename = _safe_basename(payload.filename)
 
-    # Inject global_style after @startuml if provided
+    # Inject global_style and (optionally) a transparent-background override
+    # right after @startuml so they win over any user skinparam in the source.
+    # Transparent uses both the legacy skinparam (broadest renderer support)
+    # AND the modern <style> form, since PlantUML 1.2025+ ignores legacy
+    # `skinparam backgroundColor` once a `<style>` block is present.
     effective_source = payload.source
+    injected_blocks: list[str] = []
     if payload.global_style:
+        injected_blocks.append(payload.global_style)
+    if payload.options.transparent:
+        injected_blocks.append(
+            "skinparam backgroundColor transparent\n"
+            "<style>\nroot {\n  BackgroundColor transparent\n}\n</style>"
+        )
+    if injected_blocks:
         lines = payload.source.split('\n')
         insert_at = next(
             (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
             0
         )
-        lines.insert(insert_at, payload.global_style)
+        for block in reversed(injected_blocks):
+            lines.insert(insert_at, block)
         effective_source = '\n'.join(lines)
 
     with tempfile.TemporaryDirectory(prefix='plantpad-export-') as tmp:
