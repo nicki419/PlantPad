@@ -119,38 +119,39 @@ hatch but visual edits don't round-trip cleanly.
 
 Currently chat-only. Add 8 prompt-template buttons above the input.
 
-- [ ] **CP3.1 — Action button row in PlantyPanel**
-  Add a horizontal action bar above the chat input. Each button is a click
-  handler that prefills the input + auto-sends.
-  Files: `PlantyPanel.tsx`, `app.css`.
-  Result:
+- [x] **CP3.1 — Action button row in PlantyPanel**
+  Result: 2026-05-17 — `PlantyQuickActions` component scrollable pill row above
+  the input. Each button has icon + label + tooltip + disabled state.
+  CSS in `app.css` (`.planty-quick-actions`, `.planty-quick-btn`).
 
-- [ ] **CP3.2 — "Fix this error" button (visible when lastRenderError)**
-  Prompt: `Fix this PlantUML. Error: {lastRenderError}. Source:\n{source}`.
-  Result:
+- [x] **CP3.2 — "Fix this error" button (visible when lastRenderError)**
+  Result: 2026-05-17 — Conditionally rendered only when lastRenderError set.
+  Prompt asks model to explain + fix.
 
-- [ ] **CP3.3 — "Explain this diagram" button**
-  Prompt: `Explain what this diagram represents:\n{source}`.
-  Result:
+- [x] **CP3.3 — "Explain this diagram" button**
+  Result: 2026-05-17 — Plain-language explanation, no code block.
 
-- [ ] **CP3.4 — "Improve layout" button**
-  Prompt: `Rewrite this PlantUML for cleaner Graphviz layout:\n{source}`.
-  Result:
+- [x] **CP3.4 — "Improve layout" button**
+  Result: 2026-05-17 — Asks for Graphviz-friendly rewrite, suggests linetype ortho.
 
-- [ ] **CP3.5 — "Make professional" button**
-  Prompt: `Apply a corporate-style theme and clean up labels:\n{source}`.
-  Result:
+- [x] **CP3.5 — "Make professional" button**
+  Result: 2026-05-17 — Corporate / report style + modern `<style>` block (not skinparam).
 
-- [ ] **CP3.6 — Mermaid → PlantUML / PlantUML → Mermaid buttons**
-  Two buttons; first takes pasted content, second uses current source.
-  Result:
+- [x] **CP3.6 — Mermaid → PlantUML / PlantUML → Mermaid buttons**
+  Result: 2026-05-17 — Both directions use the current editor source.
 
-- [ ] **CP3.7 — Code → class diagram button**
-  Opens a paste input, sends `Generate a class diagram from this code:\n{paste}`.
-  Result:
+- [x] **CP3.7 — Code → class diagram button**
+  Result: 2026-05-17 — Uses current editor source as the code input. (No paste modal yet;
+  user pastes code into editor first.)
 
-- [ ] **CP3.8 — Deploy + push**
-  Result:
+- [x] **CP3.8 — Deploy + push**
+  Result: 2026-05-17 — Built clean, container up.
+
+### Refactor: shared sendPrompt
+- The send path was split into `handleSend()` (reads input) and `sendPrompt(msg, overrides)`
+  (takes explicit message). Quick actions call sendPrompt directly with
+  `{ forceMode: 'diagram', includeSource: true }` so the model always sees the source
+  and emits an `@startuml` block we can later Apply.
 
 ---
 

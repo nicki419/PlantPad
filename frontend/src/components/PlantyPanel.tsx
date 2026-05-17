@@ -1,5 +1,58 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 
+// ── Quick action types + button row ─────────────────────────────────────────
+type QuickActionKind =
+  | 'fix-error'
+  | 'explain'
+  | 'improve'
+  | 'professional'
+  | 'to-mermaid'
+  | 'from-mermaid'
+  | 'from-code';
+
+const QUICK_ACTIONS: Array<{ kind: QuickActionKind; icon: string; label: string; title: string; needsSource: boolean }> = [
+  { kind: 'fix-error',    icon: '🩹', label: 'Fix error',     title: 'Ask Planty to fix the last render error',               needsSource: true  },
+  { kind: 'explain',      icon: '💡', label: 'Explain',       title: 'Explain what this diagram does in plain language',      needsSource: true  },
+  { kind: 'improve',      icon: '✨', label: 'Improve',       title: 'Improve the layout / readability',                       needsSource: true  },
+  { kind: 'professional', icon: '👔', label: 'Professional',  title: 'Apply a corporate-style theme + clean up labels',       needsSource: true  },
+  { kind: 'to-mermaid',   icon: '↪',  label: 'To Mermaid',    title: 'Convert this PlantUML to equivalent Mermaid syntax',    needsSource: true  },
+  { kind: 'from-mermaid', icon: '↩',  label: 'From Mermaid',  title: 'Convert the current source (Mermaid) to PlantUML',      needsSource: true  },
+  { kind: 'from-code',    icon: '🧬', label: 'From code',     title: 'Generate a class diagram from code in the editor',      needsSource: true  },
+];
+
+function PlantyQuickActions({
+  hasSource, lastRenderError, streaming, onAction,
+}: {
+  hasSource: boolean;
+  lastRenderError?: { error: string; line?: number } | null;
+  streaming: boolean;
+  onAction: (kind: QuickActionKind) => void;
+}) {
+  return (
+    <div className="planty-quick-actions" role="toolbar" aria-label="Planty quick actions">
+      {QUICK_ACTIONS.map(a => {
+        // "Fix error" only useful when the renderer just complained; hide it otherwise.
+        if (a.kind === 'fix-error' && !lastRenderError) return null;
+        const disabled = streaming || (a.needsSource && !hasSource);
+        return (
+          <button
+            key={a.kind}
+            type="button"
+            className="planty-quick-btn"
+            disabled={disabled}
+            title={a.title}
+            onClick={() => onAction(a.kind)}
+          >
+            <span className="planty-quick-icon">{a.icon}</span>
+            <span>{a.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 interface Props {
   source: string;
   onApplyDiagram: (newSource: string) => void;
@@ -216,14 +269,45 @@ export function PlantyPanel({ source, onApplyDiagram, onClose, lastRenderError, 
   }, []);
 
   async function handleSend() {
-    const msg = input.trim();
+    return sendPrompt(input.trim(), { clearInput: true });
+  }
+
+  // Dispatch a quick-action button click to the right prompt template. All
+  // actions force diagram mode so the model knows to emit a @startuml block
+  // we can later apply via the "Apply" button.
+  function runQuickAction(kind: QuickActionKind) {
+    const promptMap: Record<QuickActionKind, string> = {
+      'fix-error':    "Fix the PlantUML below. Explain what was wrong in one sentence, then output the corrected diagram in a @startuml block.",
+      'explain':      "Explain in plain language what the PlantUML diagram below represents. Cover: diagram type, the actors/components involved, and the main flow. No code block.",
+      'improve':      "Rewrite the PlantUML below for a cleaner, more readable Graphviz layout. Add `skinparam linetype ortho` if it helps. Keep the same semantics. Output the improved diagram in a @startuml block.",
+      'professional': "Rewrite the PlantUML below in a corporate / report-ready style. Use a calm <style> block (modern CSS form, not skinparam). Improve label wording. Same semantics. Output a single @startuml block.",
+      'to-mermaid':   "Convert the PlantUML diagram below to equivalent Mermaid syntax. Output ONLY the Mermaid code, no @startuml wrapper.",
+      'from-mermaid': "The block below is Mermaid syntax. Convert it to equivalent PlantUML. Output a single @startuml...@enduml block.",
+      'from-code':    "Given the code below, generate a class diagram capturing the main classes / interfaces and their relationships. Output a single @startuml...@enduml class diagram.",
+    };
+    const prompt = promptMap[kind];
+    // For all actions the current source is the input. We force includeSource
+    // so the model always sees it even if the user disabled the toggle.
+    sendPrompt(prompt, { forceMode: 'diagram', includeSource: true });
+  }
+
+  // Shared send path so quick-action buttons can dispatch a prompt without
+  // touching the input field. handleSend just calls this with the input value.
+  // `overrides.mode` forces a specific chat mode (e.g. quick actions always
+  // want 'diagram' regardless of the current toggle).
+  async function sendPrompt(
+    msg: string,
+    overrides: { clearInput?: boolean; forceMode?: 'diagram' | 'chat'; includeSource?: boolean } = {},
+  ) {
     if (!msg || streaming) return;
-    setInput('');
+    if (overrides.clearInput) setInput('');
     const userMsg: Message = { role: 'user', content: msg };
     setMessages(m => [...m, userMsg, { role: 'assistant', content: '' }]);
     setStreaming(true);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    const effectiveMode = overrides.forceMode ?? (chatMode === 'qa' ? 'chat' : 'diagram');
+    const includeSourceFlag = overrides.includeSource ?? (includeCurrent && chatMode === 'diagram');
     try {
       const resp = await fetch('/api/planty/chat', {
         method: 'POST',
@@ -231,12 +315,12 @@ export function PlantyPanel({ source, onApplyDiagram, onClose, lastRenderError, 
         signal: ctrl.signal,
         body: JSON.stringify({
           message: msg,
-          context: includeCurrent && chatMode === 'diagram' ? source : undefined,
+          context: includeSourceFlag ? source : undefined,
           error: includeError && lastRenderError ? `${lastRenderError.error}${lastRenderError.line ? ` (line ${lastRenderError.line})` : ''}` : undefined,
           history: messages,
           provider,
           model: model || undefined,
-          mode: chatMode === 'qa' ? 'chat' : 'diagram',
+          mode: effectiveMode,
           api_key: provider !== 'ollama' && byokKeys[provider] ? byokKeys[provider] : undefined,
         }),
       });
@@ -450,6 +534,13 @@ export function PlantyPanel({ source, onApplyDiagram, onClose, lastRenderError, 
       {mode === 'floating' && (
         <div className="planty-resize-handle" onMouseDown={onResizeMouseDown} title="Drag to resize" />
       )}
+
+      <PlantyQuickActions
+        hasSource={!!source.trim()}
+        lastRenderError={lastRenderError}
+        streaming={streaming}
+        onAction={runQuickAction}
+      />
 
       <div className="planty-input-row">
         <textarea
