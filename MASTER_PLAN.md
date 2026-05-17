@@ -160,31 +160,33 @@ Currently chat-only. Add 8 prompt-template buttons above the input.
 Backend is done (`/api/files/versions`, `/api/files/restore`); the entire UI
 is missing. ~5h.
 
-- [ ] **CP4.1 — API client functions**
-  Add `fetchVersions(path, projectId)` and `restoreVersion(path, versionId, projectId)` to `api/client.ts`.
-  Result:
+- [x] **CP4.1 — API client functions**
+  Result: 2026-05-17 — `fetchVersions`, `fetchVersionContent`, `restoreVersion` exported
+  with proper types in `api/client.ts`. Also added new backend route
+  `GET /api/files/version-content` for non-destructive preview reads
+  (the existing `/restore` overwrites the live file; we needed read-only).
 
-- [ ] **CP4.2 — Sidebar context menu entry "Show history"**
-  Right-click on a file row → "Show history" → opens modal.
-  Files: `Sidebar.tsx`.
-  Result:
+- [x] **CP4.2 — Sidebar entry "Show history"**
+  Result: 2026-05-17 — Added a clock-icon button to each file's `.tree-actions`.
+  Wired `onShowHistory` prop end-to-end through Sidebar → TreeNode.
 
-- [ ] **CP4.3 — Version list modal**
-  New `VersionHistoryModal.tsx` with: timestamp, size, "Preview" + "Restore"
-  buttons per row.
-  Result:
+- [x] **CP4.3 — Version list modal**
+  Result: 2026-05-17 — New `VersionHistoryModal.tsx` with timestamp +
+  size per row, selectable. Loads on open via fetchVersions.
 
-- [ ] **CP4.4 — Side-by-side diff view**
-  Click "Preview" → split pane: current source left, version right. Use a
-  simple line diff (consider `diff` npm package or homegrown).
-  Result:
+- [x] **CP4.4 — Side-by-side diff view**
+  Result: 2026-05-17 — Built-in `lineDiff(a, b)` helper (zero deps) renders
+  same/add/remove lines with +/− markers and green/red backgrounds.
+  Selected version loads via `fetchVersionContent` and diffs against the
+  live document.
 
-- [ ] **CP4.5 — Restore action**
-  Confirmation modal → POST to `/api/files/restore` → refresh active document.
-  Result:
+- [x] **CP4.5 — Restore action**
+  Result: 2026-05-17 — `Restore this version` button confirms via
+  `window.confirm`, POSTs to `/api/files/restore`, updates the document
+  cache + opens the file as the active tab on close.
 
-- [ ] **CP4.6 — Deploy + push**
-  Result:
+- [x] **CP4.6 — Deploy + push**
+  Result: 2026-05-17 — Built cleanly, container up.
 
 ---
 

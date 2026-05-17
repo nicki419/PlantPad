@@ -24,6 +24,7 @@ import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
+import { VersionHistoryModal } from './components/VersionHistoryModal';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
@@ -129,6 +130,9 @@ export function App() {
 
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
+
+  // Version history modal — null = closed, string = path being browsed.
+  const [historyForPath, setHistoryForPath] = useState<string | null>(null);
 
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
   const renderCacheRef = useRef<Record<string, { source: string; globalStyle: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
@@ -684,6 +688,7 @@ export function App() {
           onDelete={handleDelete}
           onDeleteFolder={handleDeleteFolder}
           onMoveFile={handleMoveFile}
+          onShowHistory={node => setHistoryForPath(node.path)}
           activeProject={activeProject}
           projects={projects}
           onProjectSwitch={setActiveProject}
@@ -783,6 +788,22 @@ export function App() {
       )}
       {dialog && <Dialog {...dialog} />}
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
+      {historyForPath && activeProject && (
+        <VersionHistoryModal
+          path={historyForPath}
+          projectId={activeProject.id}
+          currentSource={documents[historyForPath] ?? ''}
+          onRestored={restored => {
+            setDocuments(d => ({ ...d, [historyForPath]: restored }));
+            setSavedDocuments(s => ({ ...s, [historyForPath]: restored }));
+            // Open the restored file as the active tab if not already.
+            if (activeTab?.path !== historyForPath) {
+              openTab(historyForPath, restored);
+            }
+          }}
+          onClose={() => setHistoryForPath(null)}
+        />
+      )}
       {newItemMode && (
         <NewItemDialog
           mode={newItemMode}

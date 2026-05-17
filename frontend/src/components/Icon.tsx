@@ -11,6 +11,7 @@ const ICON_PATHS: Record<string, string> = {
   fit: 'M9 3H5a2 2 0 0 0-2 2v4 M21 9V5a2 2 0 0 0-2-2h-4 M9 21H5a2 2 0 0 0-2-2v-4 M21 15v4a2 2 0 0 1-2 2h-4',
   edit: 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z',
   copy: 'M20 9h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+  clock: 'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z M12 6v6l4 2',
 };
 
 export function Icon({ name, size = 14, stroke = 'currentColor' }: { name: string; size?: number; stroke?: string }) {

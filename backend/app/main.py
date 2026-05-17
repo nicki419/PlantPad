@@ -99,6 +99,14 @@ def list_file_versions(path: str, project_id: int = Depends(_viewer)) -> FileVer
     return FileVersionsResponse(path=path, versions=workspace.list_versions(path, project_id))
 
 
+@app.get('/api/files/version-content', response_model=FileResponse)
+def read_file_version(path: str, version_id: str, project_id: int = Depends(_viewer)) -> FileResponse:
+    """Non-destructive read of a single saved version. Used by the diff UI
+    to compare against the live file without overwriting it."""
+    content = workspace.read_version(path, version_id, project_id)
+    return FileResponse(path=path, content=content)
+
+
 @app.post('/api/files/restore', response_model=FileResponse)
 def restore_file_version(payload: RestoreVersionRequest, project_id: int = Depends(_editor)) -> FileResponse:
     restored_path, content = workspace.restore_version(payload.path, payload.version_id, project_id)

@@ -730,6 +730,85 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
 .planty-msg .btn { align-self: flex-start; }
 .planty-toolbar { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--bg); font-size: 11px; }
 .planty-toggle { display: flex; align-items: center; gap: 6px; color: var(--text-2); cursor: pointer; }
+/* Version history modal — side-by-side list + diff. Wider than the default
+   modal so the diff column gets room. */
+.version-history-modal {
+  width: min(96vw, 1100px);
+  max-height: 85vh;
+  display: flex; flex-direction: column;
+}
+.version-history-error {
+  background: rgba(180, 35, 24, 0.08); color: #b42318;
+  padding: 8px 16px; font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.version-history-body {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  flex: 1; min-height: 0;
+  overflow: hidden;
+}
+.version-list {
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  background: var(--bg);
+  padding: 6px;
+}
+.version-list-empty {
+  padding: 20px 16px; color: var(--text-3); font-size: 12px;
+  text-align: center;
+}
+.version-row {
+  display: block; width: 100%; text-align: left;
+  padding: 8px 10px; margin-bottom: 2px;
+  background: transparent; border: 1px solid transparent; border-radius: 6px;
+  cursor: pointer; color: var(--text);
+  font: inherit;
+}
+.version-row:hover { background: var(--accent-soft); border-color: var(--border); }
+.version-row.active { background: var(--accent-soft); border-color: var(--accent); }
+.version-row-id { font-family: var(--font-mono); font-size: 11px; color: var(--text); }
+.version-row-size { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+
+.version-diff {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--editor-bg);
+}
+.version-diff-hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px; background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px; color: var(--text-2);
+}
+.version-diff-body {
+  flex: 1; min-height: 0; overflow: auto;
+  margin: 0; padding: 8px 0;
+  font-family: var(--font-mono); font-size: 11px; line-height: 1.45;
+}
+.version-diff-empty {
+  color: var(--text-3); text-align: center; padding: 30px 16px;
+}
+.diff-line {
+  padding: 0 14px;
+  white-space: pre; min-height: 1.45em;
+  display: flex; align-items: baseline; gap: 6px;
+}
+.diff-marker {
+  display: inline-block; width: 12px; text-align: center;
+  color: var(--text-3); font-weight: 600;
+}
+.diff-line.diff-add    { background: rgba(34, 197, 94, 0.10); color: #166534; }
+.diff-line.diff-remove { background: rgba(220, 38, 38, 0.10); color: #991b1b; }
+body.dark .diff-line.diff-add    { color: #86efac; background: rgba(34, 197, 94, 0.15); }
+body.dark .diff-line.diff-remove { color: #fca5a5; background: rgba(220, 38, 38, 0.15); }
+.diff-line.diff-add .diff-marker    { color: #16a34a; }
+.diff-line.diff-remove .diff-marker { color: #dc2626; }
+
+@media (max-width: 720px) {
+  .version-history-body { grid-template-columns: 1fr; grid-template-rows: 200px 1fr; }
+  .version-list { border-right: 0; border-bottom: 1px solid var(--border); }
+}
+
 /* Quick-action row sits above the input; each button dispatches a prompt
    template against the current source. Horizontal scroll on overflow so
    narrow panels don't wrap into a tall stack. */

@@ -177,6 +177,39 @@ export async function renameFile(oldPath: string, newPath: string, projectId: nu
   });
 }
 
+// ── Version history ────────────────────────────────────────────────────────
+// Backend stores a copy of every saved version under
+// data/projects/<pid>/.versions/<path>/<id>. `id` is a sortable timestamp
+// string returned by /api/files/versions; pass it to /api/files/restore
+// to overwrite the live file with that snapshot's content.
+export interface VersionInfo {
+  id: string;
+  created_at: string;
+  size: number;
+}
+export async function fetchVersions(path: string, projectId: number): Promise<VersionInfo[]> {
+  const resp = await request<{ path: string; versions: VersionInfo[] }>(
+    `/api/files/versions?path=${encodeURIComponent(path)}&${projectQuery(projectId)}`,
+  );
+  return resp.versions;
+}
+export async function fetchVersionContent(path: string, versionId: string, projectId: number): Promise<string> {
+  // Non-destructive read of a specific version — used by the diff modal.
+  // Different endpoint from `restoreVersion` which actually overwrites the
+  // live file on disk.
+  const resp = await request<FilePayload>(
+    `/api/files/version-content?path=${encodeURIComponent(path)}&version_id=${encodeURIComponent(versionId)}&${projectQuery(projectId)}`,
+  );
+  return resp.content ?? '';
+}
+export async function restoreVersion(path: string, versionId: string, projectId: number): Promise<string> {
+  const resp = await request<FilePayload>(`/api/files/restore?${projectQuery(projectId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ path, version_id: versionId }),
+  });
+  return resp.content ?? '';
+}
+
 export interface UserStorageStats {
   user_id: number;
   email: string | null;

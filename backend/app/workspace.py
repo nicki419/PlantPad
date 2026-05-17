@@ -84,6 +84,16 @@ def restore_version(raw_path: str, version_id: str, project_id: int) -> tuple[st
     return saved_path, content
 
 
+def read_version(raw_path: str, version_id: str, project_id: int) -> str:
+    """Non-destructive read of a single version snapshot. Used by the diff
+    UI to compare against the live file without restoring."""
+    version_id = _validate_version_id(version_id)
+    vp = _version_directory(raw_path, project_id) / f'{version_id}.puml'
+    if not vp.exists() or not vp.is_file():
+        raise HTTPException(status_code=404, detail='Version not found')
+    return vp.read_text(encoding='utf-8')
+
+
 def list_tree(project_id: int) -> list[TreeNode]:
     root = diagrams_root(project_id)
 

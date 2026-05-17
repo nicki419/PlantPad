@@ -35,6 +35,7 @@ interface SidebarProps {
   onDelete: (node: FileNode) => void;
   onDeleteFolder: (node: FileNode) => void;
   onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onShowHistory: (node: FileNode) => void;
   activeProject: Project | null;
   projects: Project[];
   onProjectSwitch: (project: Project) => void;
@@ -59,13 +60,14 @@ function filterTree(nodes: FileNode[], query: string): FileNode[] {
   });
 }
 
-function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: {
+function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile, onShowHistory }: {
   node: FileNode; activePath: string;
   isCollapsed: (path: string) => boolean;
   onToggleCollapse: (path: string) => void;
   onPick: (n: FileNode) => void; onRename: (n: FileNode) => void;
   onDuplicate: (n: FileNode) => void; onDelete: (n: FileNode) => void;
   onDeleteFolder: (n: FileNode) => void; onMoveFile: (src: string, targetFolder: string) => void;
+  onShowHistory: (n: FileNode) => void;
 }) {
   if (node.type === 'folder') {
     // node.open === false comes from search filter (force-open). Otherwise use
@@ -109,7 +111,8 @@ function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onR
               <TreeNode key={child.path} node={child} activePath={activePath}
                 isCollapsed={isCollapsed} onToggleCollapse={onToggleCollapse}
                 onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
-                onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
+                onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile}
+                onShowHistory={onShowHistory} />
             ))}
           </div>
         )}
@@ -127,6 +130,7 @@ function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onR
         <Icon name="fileText" size={13} /> {node.name}
       </button>
       <span className="tree-actions">
+        <button className="tree-action" title="Version history" onClick={() => onShowHistory(node)}><Icon name="clock" size={11} /></button>
         <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
         <button className="tree-action" title="Duplicate" onClick={() => onDuplicate(node)}><Icon name="copy" size={11} /></button>
         <button className="tree-action danger" title="Delete" onClick={() => onDelete(node)}><Icon name="x" size={11} /></button>
@@ -138,6 +142,7 @@ function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onR
 export function Sidebar({
   tree, activePath, searchQuery, onSearchQueryChange,
   onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile,
+  onShowHistory,
   activeProject, projects, onProjectSwitch, onProjectsChange,
 }: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
@@ -187,7 +192,8 @@ export function Sidebar({
             <TreeNode key={node.path} node={node} activePath={activePath}
               isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse}
               onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
-              onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
+              onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile}
+              onShowHistory={onShowHistory} />
           ))
           : <div className="empty-tree">{searchQuery ? `No files match "${searchQuery}".` : 'No files yet.'}</div>}
       </div>
