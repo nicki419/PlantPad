@@ -234,18 +234,15 @@ const FONT_OPTIONS = [
 ];
 export { FONT_OPTIONS };
 
-function q(value: string): string {
-  return `"${value}"`;
-}
-
 /**
  * Modern CSS-style block. PlantUML 1.2025+ deprecated `skinparam padding`
  * (printed a yellow warning right on top of the rendered PNG) and recommends
  * the `<style>` block form documented at https://plantuml.com/style.
  *
- * We migrate the vast majority of color / font / spacing properties to the
- * new syntax and only fall back to skinparam for things that don't have a
- * CSS equivalent yet (linetype, Nodesep, Ranksep, packageStyle).
+ * We emit pure CSS — no skinparam, full stop. The old `generateSkinparams`
+ * has been removed; if you need to bring back skinparam-only properties
+ * (linetype, Nodesep, Ranksep), append them in the source by hand or via
+ * preserved-directives.
  */
 export function generateStyleBlock(props: StyleProperties): string {
   const G = props.global;
@@ -444,155 +441,7 @@ export function generateStyleBlock(props: StyleProperties): string {
   ]));
 
   parts.push('</style>');
-
-  // A handful of properties don't have CSS equivalents yet; keep them as
-  // skinparam after the style block.
-  const fallback: string[] = [];
-  if (G.lineType) fallback.push(`skinparam linetype ${G.lineType}`);
-  fallback.push(`skinparam Nodesep ${G.nodesep}`);
-  fallback.push(`skinparam Ranksep ${G.ranksep}`);
-  fallback.push(`skinparam defaultFontName ${q(G.fontName)}`);  // some renderers still honor this
-  if (Comp.packageStyle) fallback.push(`skinparam PackageStyle ${Comp.packageStyle}`);
-
-  return parts.join('\n') + '\n' + fallback.join('\n');
-}
-
-export function generateSkinparams(props: StyleProperties): string {
-  const lines: string[] = [];
-  const G = props.global;
-  const S = props.sequence;
-  const C = props.classdiagram;
-  const A = props.activity;
-  const Comp = props.component;
-  const St = props.state;
-  const U = props.usecase;
-  const N = props.notes;
-
-  // Global (apply broadly)
-  lines.push(`skinparam shadowing ${G.shadowing ? 'true' : 'false'}`);
-  lines.push(`skinparam backgroundColor ${G.backgroundColor}`);
-  lines.push(`skinparam defaultFontName ${q(G.fontName)}`);
-  lines.push(`skinparam defaultFontSize ${G.fontSize}`);
-  lines.push(`skinparam defaultFontColor ${G.fontColor}`);
-  lines.push(`skinparam ArrowColor ${G.arrowColor}`);
-  lines.push(`skinparam ArrowThickness ${G.arrowThickness}`);
-  lines.push(`skinparam ArrowFontColor ${G.arrowFontColor}`);
-  lines.push(`skinparam ArrowFontSize ${G.arrowFontSize}`);
-  lines.push(`skinparam roundCorner ${G.roundCorner}`);
-  lines.push(`skinparam padding ${G.padding}`);
-  lines.push(`skinparam Nodesep ${G.nodesep}`);
-  lines.push(`skinparam Ranksep ${G.ranksep}`);
-  lines.push(`skinparam DefaultBorderColor ${G.defaultBorderColor}`);
-  lines.push(`skinparam TitleFontColor ${G.titleFontColor}`);
-  lines.push(`skinparam TitleFontSize ${G.titleFontSize}`);
-  if (G.lineType) lines.push(`skinparam linetype ${G.lineType}`);
-
-  // Sequence
-  lines.push(`skinparam SequenceParticipantBackgroundColor ${S.participantBg}`);
-  lines.push(`skinparam SequenceParticipantBorderColor ${S.participantBorder}`);
-  lines.push(`skinparam SequenceParticipantFontColor ${S.participantFontColor}`);
-  lines.push(`skinparam SequenceActorBackgroundColor ${S.actorBg}`);
-  lines.push(`skinparam SequenceActorBorderColor ${S.actorBorder}`);
-  lines.push(`skinparam SequenceActorFontColor ${S.actorFontColor}`);
-  lines.push(`skinparam SequenceArrowColor ${S.arrowColor}`);
-  lines.push(`skinparam SequenceArrowFontColor ${S.arrowFontColor}`);
-  lines.push(`skinparam SequenceArrowFontSize ${S.arrowFontSize}`);
-  lines.push(`skinparam SequenceLifeLineBorderColor ${S.lifelineBorder}`);
-  lines.push(`skinparam SequenceLifeLineBackgroundColor ${S.lifelineBackground}`);
-  lines.push(`skinparam SequenceGroupBackgroundColor ${S.groupBg}`);
-  lines.push(`skinparam SequenceGroupBorderColor ${S.groupBorder}`);
-  lines.push(`skinparam SequenceGroupHeaderFontColor ${S.groupHeaderFontColor}`);
-  lines.push(`skinparam SequenceDividerBackgroundColor ${S.dividerBg}`);
-  lines.push(`skinparam SequenceDividerBorderColor ${S.dividerBorder}`);
-  lines.push(`skinparam SequenceBoxBackgroundColor ${S.boxBg}`);
-  lines.push(`skinparam SequenceBoxBorderColor ${S.boxBorder}`);
-
-  // Class
-  lines.push(`skinparam ClassBackgroundColor ${C.classBg}`);
-  lines.push(`skinparam ClassBorderColor ${C.classBorder}`);
-  lines.push(`skinparam ClassFontColor ${C.classFontColor}`);
-  lines.push(`skinparam ClassHeaderBackgroundColor ${C.classHeaderBg}`);
-  lines.push(`skinparam ClassAttributeFontSize ${C.classAttributeFontSize}`);
-  lines.push(`skinparam ClassAttributeFontColor ${C.classAttributeFontColor}`);
-  lines.push(`skinparam InterfaceBackgroundColor ${C.interfaceBg}`);
-  lines.push(`skinparam InterfaceBorderColor ${C.interfaceBorder}`);
-  lines.push(`skinparam AbstractClassBackgroundColor ${C.abstractBg}`);
-  lines.push(`skinparam AbstractClassBorderColor ${C.abstractBorder}`);
-  lines.push(`skinparam EnumBackgroundColor ${C.enumBg}`);
-  lines.push(`skinparam EnumBorderColor ${C.enumBorder}`);
-  lines.push(`skinparam ClassArrowColor ${C.arrowColor}`);
-  lines.push(`skinparam ClassArrowFontColor ${C.arrowFontColor}`);
-  lines.push(`skinparam ClassStereotypeFontColor automatic`);
-  lines.push(`skinparam StereotypeABackgroundColor ${C.stereotypeABg}`);
-  lines.push(`skinparam StereotypeCBackgroundColor ${C.stereotypeCBg}`);
-  lines.push(`skinparam StereotypeEBackgroundColor ${C.stereotypeEBg}`);
-  lines.push(`skinparam StereotypeIBackgroundColor ${C.stereotypeIBg}`);
-  lines.push(`skinparam PackageBackgroundColor ${C.packageBg}`);
-  lines.push(`skinparam PackageBorderColor ${C.packageBorder}`);
-
-  // Activity
-  lines.push(`skinparam ActivityBackgroundColor ${A.bg}`);
-  lines.push(`skinparam ActivityBorderColor ${A.border}`);
-  lines.push(`skinparam ActivityFontColor ${A.fontColor}`);
-  lines.push(`skinparam ActivityDiamondBackgroundColor ${A.diamondBg}`);
-  lines.push(`skinparam ActivityDiamondBorderColor ${A.diamondBorder}`);
-  lines.push(`skinparam ActivityDiamondFontColor ${A.diamondFontColor}`);
-  lines.push(`skinparam ActivityStartColor ${A.startColor}`);
-  lines.push(`skinparam ActivityEndColor ${A.endColor}`);
-  lines.push(`skinparam ActivityBarColor ${A.barColor}`);
-  lines.push(`skinparam ActivityArrowColor ${A.arrowColor}`);
-  lines.push(`skinparam ActivityArrowFontColor ${A.arrowFontColor}`);
-
-  // Component
-  lines.push(`skinparam ComponentBackgroundColor ${Comp.componentBg}`);
-  lines.push(`skinparam ComponentBorderColor ${Comp.componentBorder}`);
-  lines.push(`skinparam ComponentFontColor ${Comp.componentFontColor}`);
-  lines.push(`skinparam ComponentInterfaceBackgroundColor ${Comp.interfaceBg}`);
-  lines.push(`skinparam ComponentInterfaceBorderColor ${Comp.interfaceBorder}`);
-  lines.push(`skinparam DatabaseBackgroundColor ${Comp.databaseBg}`);
-  lines.push(`skinparam DatabaseBorderColor ${Comp.databaseBorder}`);
-  lines.push(`skinparam CloudBackgroundColor ${Comp.cloudBg}`);
-  lines.push(`skinparam CloudBorderColor ${Comp.cloudBorder}`);
-  lines.push(`skinparam NodeBackgroundColor ${Comp.nodeBg}`);
-  lines.push(`skinparam NodeBorderColor ${Comp.nodeBorder}`);
-  if (Comp.packageStyle) lines.push(`skinparam PackageStyle ${Comp.packageStyle}`);
-
-  // State
-  lines.push(`skinparam StateBackgroundColor ${St.stateBg}`);
-  lines.push(`skinparam StateBorderColor ${St.stateBorder}`);
-  lines.push(`skinparam StateFontColor ${St.stateFontColor}`);
-  lines.push(`skinparam StateStartColor ${St.startColor}`);
-  lines.push(`skinparam StateEndColor ${St.endColor}`);
-  lines.push(`skinparam StateArrowColor ${St.arrowColor}`);
-
-  // Use Case
-  lines.push(`skinparam UsecaseActorBackgroundColor ${U.actorBg}`);
-  lines.push(`skinparam UsecaseActorBorderColor ${U.actorBorder}`);
-  lines.push(`skinparam UsecaseBackgroundColor ${U.usecaseBg}`);
-  lines.push(`skinparam UsecaseBorderColor ${U.usecaseBorder}`);
-  lines.push(`skinparam UsecaseFontColor ${U.usecaseFontColor}`);
-  lines.push(`skinparam UsecaseArrowColor ${U.arrowColor}`);
-
-  // Notes
-  lines.push(`skinparam NoteBackgroundColor ${N.bg}`);
-  lines.push(`skinparam NoteBorderColor ${N.border}`);
-  lines.push(`skinparam NoteFontColor ${N.fontColor}`);
-  lines.push(`skinparam NoteFontSize ${N.fontSize}`);
-
-  // Gantt — derived from global properties so the global style affects gantt
-  // diagrams too. PlantUML's gantt supports a limited skinparam set; we cover
-  // task bar, border, font, and progress bar.
-  lines.push(`skinparam TaskBackgroundColor ${C.classBg}`);
-  lines.push(`skinparam TaskBorderColor ${C.classBorder}`);
-  lines.push(`skinparam TaskFontName ${q(G.fontName)}`);
-  lines.push(`skinparam TaskFontSize ${G.fontSize}`);
-  lines.push(`skinparam TaskFontColor ${G.fontColor}`);
-  lines.push(`skinparam TaskBarColor ${G.arrowColor}`);
-  lines.push(`skinparam ProgressBarColor ${G.arrowColor}`);
-  lines.push(`skinparam ProgressBarBackgroundColor ${G.backgroundColor}`);
-  lines.push(`skinparam ProgressBarBorderColor ${G.defaultBorderColor}`);
-
-  return lines.join('\n');
+  return parts.join('\n');
 }
 
 export function parseSkinparams(source: string): Partial<StyleProperties> {

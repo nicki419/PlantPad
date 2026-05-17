@@ -1,3 +1,12 @@
+// Built-in style library. Every preset is expressed as a Palette and rendered
+// to a PlantUML `<style>...</style>` block via cssBlock(). No `skinparam` —
+// skinparam is deprecated upstream (PlantUML now stamps a yellow warning on
+// the export for the worst offender, `skinparam padding`).
+//
+// Adding a preset: copy an existing one, give it an id + name + category, and
+// override only the palette fields you care about. Everything else falls back
+// to sensible defaults derived from `bg / text / arrow / border`.
+
 export type StyleCategory = 'serious' | 'stylish' | 'fun' | 'dark' | 'paper' | 'advanced';
 export type StylePresetId = string;
 
@@ -6,7 +15,13 @@ export interface StylePreset {
   name: string;
   description: string;
   category?: StyleCategory;
+  /** The actual PlantUML `<style>` block. For built-in presets this is
+   *  generated from `palette` at module load; for user-authored / imported
+   *  styles it's just raw text. */
   block: string;
+  /** Optional structured palette — present only on built-in presets that
+   *  were defined with cssBlock(). User-created presets supply raw `block`. */
+  palette?: Palette;
 }
 
 export const STYLE_BLOCK_START = "' PlantPad Style: START";
@@ -21,434 +36,577 @@ export const CATEGORY_LABELS: Record<StyleCategory, string> = {
   advanced: 'Advanced',
 };
 
-export const STYLE_PRESETS: StylePreset[] = [
-  // ---------------- Serious ----------------
+// ──────────────────────────────────────────────────────────────────────────
+// Palette + cssBlock
+// ──────────────────────────────────────────────────────────────────────────
+
+/** Compact, mostly-optional palette. Only the four core colors are required;
+ *  per-element overrides fill in where the defaults aren't right. */
+export interface Palette {
+  // Core
+  bg: string;
+  text: string;
+  arrow: string;
+  border: string;
+  // Typography
+  font?: string;
+  fontSize?: number;
+  roundCorner?: number;
+  shadowing?: boolean;
+  arrowThickness?: number;
+  arrowFontColor?: string;
+  titleFontColor?: string;
+  // Class diagram
+  classBg?: string;
+  classBorder?: string;
+  classHeaderBg?: string;
+  classFontColor?: string;
+  classAttributeFontColor?: string;
+  interfaceBg?: string;
+  interfaceBorder?: string;
+  abstractBg?: string;
+  abstractBorder?: string;
+  enumBg?: string;
+  enumBorder?: string;
+  classArrow?: string;
+  classArrowFontColor?: string;
+  packageBg?: string;
+  packageBorder?: string;
+  // Component
+  componentBg?: string;
+  componentBorder?: string;
+  componentFontColor?: string;
+  componentInterfaceBg?: string;
+  componentInterfaceBorder?: string;
+  databaseBg?: string;
+  databaseBorder?: string;
+  cloudBg?: string;
+  cloudBorder?: string;
+  nodeBg?: string;
+  nodeBorder?: string;
+  queueBg?: string;
+  queueBorder?: string;
+  // Sequence
+  sequenceParticipantBg?: string;
+  sequenceParticipantBorder?: string;
+  sequenceParticipantFontColor?: string;
+  sequenceActorBg?: string;
+  sequenceActorBorder?: string;
+  sequenceActorFontColor?: string;
+  sequenceArrow?: string;
+  sequenceArrowFontColor?: string;
+  sequenceLifelineBorder?: string;
+  sequenceLifelineBg?: string;
+  sequenceGroupBg?: string;
+  sequenceGroupBorder?: string;
+  sequenceGroupHeaderFontColor?: string;
+  sequenceDividerBg?: string;
+  sequenceDividerBorder?: string;
+  sequenceBoxBg?: string;
+  sequenceBoxBorder?: string;
+  // Activity
+  activityBg?: string;
+  activityBorder?: string;
+  activityFontColor?: string;
+  activityDiamondBg?: string;
+  activityDiamondBorder?: string;
+  activityDiamondFontColor?: string;
+  activityArrow?: string;
+  activityArrowFontColor?: string;
+  activityStart?: string;
+  activityEnd?: string;
+  activityBar?: string;
+  // State
+  stateBg?: string;
+  stateBorder?: string;
+  stateFontColor?: string;
+  stateArrow?: string;
+  // Use case
+  usecaseActorBg?: string;
+  usecaseActorBorder?: string;
+  usecaseBg?: string;
+  usecaseBorder?: string;
+  usecaseFontColor?: string;
+  usecaseArrow?: string;
+  // Note
+  noteBg?: string;
+  noteBorder?: string;
+  noteFontColor?: string;
+  noteFontSize?: number;
+}
+
+/** Convert a Palette into a PlantUML `<style>` block. Defaults derived from
+ *  the core 4 colors so palettes can stay tiny. */
+export function cssBlock(p: Palette): string {
+  const out: string[] = [];
+  const get = <K extends keyof Palette>(k: K, fallback: Palette[K]): NonNullable<Palette[K]> =>
+    ((p[k] ?? fallback) as NonNullable<Palette[K]>);
+
+  out.push('<style>');
+
+  // root — global defaults
+  out.push('  root {');
+  out.push(`    BackgroundColor ${p.bg}`);
+  if (p.font) out.push(`    FontName ${p.font}`);
+  if (p.fontSize !== undefined) out.push(`    FontSize ${p.fontSize}`);
+  out.push(`    FontColor ${p.text}`);
+  out.push(`    LineColor ${p.border}`);
+  out.push(`    LineThickness ${p.arrowThickness ?? 1.2}`);
+  if (p.roundCorner !== undefined) out.push(`    RoundCorner ${p.roundCorner}`);
+  out.push(`    Padding 4`);
+  out.push(`    Shadowing ${p.shadowing ? '2.0' : '0.0'}`);
+  out.push('  }');
+
+  // title
+  if (p.titleFontColor) {
+    out.push('  title {');
+    out.push(`    FontColor ${p.titleFontColor}`);
+    out.push('    FontStyle bold');
+    out.push('  }');
+  }
+
+  // global arrow
+  out.push('  arrow {');
+  out.push(`    LineColor ${p.arrow}`);
+  out.push(`    FontColor ${get('arrowFontColor', p.text)}`);
+  out.push('  }');
+
+  // ── sequenceDiagram
+  out.push('  sequenceDiagram {');
+  out.push('    participant {');
+  out.push(`      BackgroundColor ${get('sequenceParticipantBg', p.bg)}`);
+  out.push(`      LineColor ${get('sequenceParticipantBorder', p.border)}`);
+  out.push(`      FontColor ${get('sequenceParticipantFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    actor {');
+  out.push(`      BackgroundColor ${get('sequenceActorBg', get('sequenceParticipantBg', p.bg))}`);
+  out.push(`      LineColor ${get('sequenceActorBorder', get('sequenceParticipantBorder', p.border))}`);
+  out.push(`      FontColor ${get('sequenceActorFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    arrow {');
+  out.push(`      LineColor ${get('sequenceArrow', p.arrow)}`);
+  out.push(`      FontColor ${get('sequenceArrowFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    lifeLine {');
+  out.push(`      LineColor ${get('sequenceLifelineBorder', p.border)}`);
+  if (p.sequenceLifelineBg) out.push(`      BackgroundColor ${p.sequenceLifelineBg}`);
+  out.push('    }');
+  out.push('    group {');
+  out.push(`      BackgroundColor ${get('sequenceGroupBg', p.bg)}`);
+  out.push(`      LineColor ${get('sequenceGroupBorder', p.border)}`);
+  out.push(`      FontColor ${get('sequenceGroupHeaderFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    divider {');
+  out.push(`      BackgroundColor ${get('sequenceDividerBg', p.bg)}`);
+  out.push(`      LineColor ${get('sequenceDividerBorder', p.border)}`);
+  out.push('    }');
+  out.push('    box {');
+  out.push(`      BackgroundColor ${get('sequenceBoxBg', p.bg)}`);
+  out.push(`      LineColor ${get('sequenceBoxBorder', p.border)}`);
+  out.push('    }');
+  out.push('  }');
+
+  // ── classDiagram
+  out.push('  classDiagram {');
+  out.push('    class {');
+  out.push(`      BackgroundColor ${get('classBg', p.bg)}`);
+  out.push(`      LineColor ${get('classBorder', p.border)}`);
+  out.push(`      FontColor ${get('classFontColor', p.text)}`);
+  out.push('      header {');
+  out.push(`        BackgroundColor ${get('classHeaderBg', p.bg)}`);
+  out.push('      }');
+  out.push('      attribute {');
+  out.push(`        FontColor ${get('classAttributeFontColor', p.text)}`);
+  out.push('      }');
+  out.push('    }');
+  out.push('    interface {');
+  out.push(`      BackgroundColor ${get('interfaceBg', get('classBg', p.bg))}`);
+  out.push(`      LineColor ${get('interfaceBorder', get('classBorder', p.border))}`);
+  out.push('    }');
+  out.push('    abstract {');
+  out.push(`      BackgroundColor ${get('abstractBg', get('classBg', p.bg))}`);
+  out.push(`      LineColor ${get('abstractBorder', get('classBorder', p.border))}`);
+  out.push('    }');
+  out.push('    enum {');
+  out.push(`      BackgroundColor ${get('enumBg', get('classBg', p.bg))}`);
+  out.push(`      LineColor ${get('enumBorder', get('classBorder', p.border))}`);
+  out.push('    }');
+  out.push('    arrow {');
+  out.push(`      LineColor ${get('classArrow', p.arrow)}`);
+  out.push(`      FontColor ${get('classArrowFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    package {');
+  out.push(`      BackgroundColor ${get('packageBg', p.bg)}`);
+  out.push(`      LineColor ${get('packageBorder', p.border)}`);
+  out.push('    }');
+  out.push('  }');
+
+  // ── activityDiagram
+  out.push('  activityDiagram {');
+  out.push('    activity {');
+  out.push(`      BackgroundColor ${get('activityBg', p.bg)}`);
+  out.push(`      LineColor ${get('activityBorder', p.border)}`);
+  out.push(`      FontColor ${get('activityFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    diamond {');
+  out.push(`      BackgroundColor ${get('activityDiamondBg', p.bg)}`);
+  out.push(`      LineColor ${get('activityDiamondBorder', p.border)}`);
+  out.push(`      FontColor ${get('activityDiamondFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    arrow {');
+  out.push(`      LineColor ${get('activityArrow', p.arrow)}`);
+  out.push(`      FontColor ${get('activityArrowFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    circle {');
+  out.push(`      BackgroundColor ${get('activityStart', p.text)}`);
+  out.push('    }');
+  out.push('  }');
+
+  // ── componentDiagram
+  out.push('  componentDiagram {');
+  out.push('    component {');
+  out.push(`      BackgroundColor ${get('componentBg', p.bg)}`);
+  out.push(`      LineColor ${get('componentBorder', p.border)}`);
+  out.push(`      FontColor ${get('componentFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    interface {');
+  out.push(`      BackgroundColor ${get('componentInterfaceBg', get('componentBg', p.bg))}`);
+  out.push(`      LineColor ${get('componentInterfaceBorder', get('componentBorder', p.border))}`);
+  out.push('    }');
+  out.push('    database {');
+  out.push(`      BackgroundColor ${get('databaseBg', p.bg)}`);
+  out.push(`      LineColor ${get('databaseBorder', p.border)}`);
+  out.push('    }');
+  out.push('    cloud {');
+  out.push(`      BackgroundColor ${get('cloudBg', p.bg)}`);
+  out.push(`      LineColor ${get('cloudBorder', p.border)}`);
+  out.push('    }');
+  out.push('    node {');
+  out.push(`      BackgroundColor ${get('nodeBg', p.bg)}`);
+  out.push(`      LineColor ${get('nodeBorder', p.border)}`);
+  out.push('    }');
+  out.push('    queue {');
+  out.push(`      BackgroundColor ${get('queueBg', p.bg)}`);
+  out.push(`      LineColor ${get('queueBorder', p.border)}`);
+  out.push('    }');
+  out.push('  }');
+
+  // ── stateDiagram
+  out.push('  stateDiagram {');
+  out.push('    state {');
+  out.push(`      BackgroundColor ${get('stateBg', p.bg)}`);
+  out.push(`      LineColor ${get('stateBorder', p.border)}`);
+  out.push(`      FontColor ${get('stateFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    arrow {');
+  out.push(`      LineColor ${get('stateArrow', p.arrow)}`);
+  out.push('    }');
+  out.push('  }');
+
+  // ── useCaseDiagram
+  out.push('  useCaseDiagram {');
+  out.push('    actor {');
+  out.push(`      BackgroundColor ${get('usecaseActorBg', p.bg)}`);
+  out.push(`      LineColor ${get('usecaseActorBorder', p.border)}`);
+  out.push('    }');
+  out.push('    usecase {');
+  out.push(`      BackgroundColor ${get('usecaseBg', p.bg)}`);
+  out.push(`      LineColor ${get('usecaseBorder', p.border)}`);
+  out.push(`      FontColor ${get('usecaseFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    arrow {');
+  out.push(`      LineColor ${get('usecaseArrow', p.arrow)}`);
+  out.push('    }');
+  out.push('  }');
+
+  // ── note (applies in any diagram type)
+  out.push('  note {');
+  out.push(`    BackgroundColor ${get('noteBg', p.bg)}`);
+  out.push(`    LineColor ${get('noteBorder', p.border)}`);
+  out.push(`    FontColor ${get('noteFontColor', p.text)}`);
+  if (p.noteFontSize !== undefined) out.push(`    FontSize ${p.noteFontSize}`);
+  out.push('  }');
+
+  out.push('</style>');
+  return out.join('\n');
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Built-in presets
+// ──────────────────────────────────────────────────────────────────────────
+
+const PALETTES: (Omit<StylePreset, 'block' | 'palette'> & { palette: Palette })[] = [
+  // ── Serious
   {
     id: 'minimalLight',
     name: 'Minimal Light',
     description: 'Clean white diagrams with subtle borders that export well.',
     category: 'serious',
-    block: `skinparam shadowing false
-skinparam defaultFontName "IBM Plex Sans"
-skinparam defaultFontSize 13
-skinparam backgroundColor #FFFFFF
-skinparam defaultFontColor #1F2937
-skinparam ArrowColor #64748B
-skinparam DefaultBorderColor #CBD5E1
-skinparam roundcorner 6
-skinparam classBackgroundColor #FFFFFF
-skinparam classBorderColor #CBD5E1
-skinparam componentBackgroundColor #FFFFFF
-skinparam componentBorderColor #CBD5E1
-skinparam sequenceParticipantBackgroundColor #FFFFFF
-skinparam sequenceParticipantBorderColor #CBD5E1
-skinparam SequenceArrowColor #64748B`,
+    palette: {
+      font: 'IBM Plex Sans', fontSize: 13, roundCorner: 6, shadowing: false,
+      bg: '#FFFFFF', text: '#1F2937', arrow: '#64748B', border: '#CBD5E1',
+      sequenceArrow: '#64748B',
+    },
   },
   {
     id: 'blueprint',
     name: 'Blueprint',
     description: 'Engineering blueprint look for architecture diagrams and system maps.',
     category: 'serious',
-    block: `skinparam shadowing false
-skinparam defaultFontName "IBM Plex Sans"
-skinparam backgroundColor #F4F9FF
-skinparam defaultFontColor #0F2A43
-skinparam ArrowColor #2563EB
-skinparam DefaultBorderColor #2B6CB0
-skinparam classBackgroundColor #EAF4FF
-skinparam classBorderColor #2B6CB0
-skinparam componentBackgroundColor #EAF4FF
-skinparam componentBorderColor #2B6CB0
-skinparam nodeBackgroundColor #DBEAFE
-skinparam nodeBorderColor #1D4ED8
-skinparam packageBackgroundColor #EFF6FF
-skinparam packageBorderColor #60A5FA
-skinparam SequenceArrowColor #2563EB
-skinparam SequenceParticipantBackgroundColor #EAF4FF
-skinparam SequenceParticipantBorderColor #2B6CB0`,
+    palette: {
+      font: 'IBM Plex Sans', shadowing: false,
+      bg: '#F4F9FF', text: '#0F2A43', arrow: '#2563EB', border: '#2B6CB0',
+      classBg: '#EAF4FF', componentBg: '#EAF4FF',
+      nodeBg: '#DBEAFE', nodeBorder: '#1D4ED8',
+      packageBg: '#EFF6FF', packageBorder: '#60A5FA',
+      sequenceParticipantBg: '#EAF4FF',
+    },
   },
   {
     id: 'corporate',
     name: 'Corporate',
     description: 'Conservative grayscale for handoffs, audits, and compliance docs.',
     category: 'serious',
-    block: `skinparam shadowing false
-skinparam defaultFontName "Helvetica"
-skinparam defaultFontSize 12
-skinparam backgroundColor #FFFFFF
-skinparam defaultFontColor #111111
-skinparam ArrowColor #555555
-skinparam DefaultBorderColor #888888
-skinparam classBackgroundColor #F5F5F5
-skinparam classBorderColor #444444
-skinparam componentBackgroundColor #F5F5F5
-skinparam componentBorderColor #444444
-skinparam SequenceArrowColor #555555
-skinparam SequenceParticipantBackgroundColor #ECECEC
-skinparam SequenceParticipantBorderColor #444444`,
+    palette: {
+      font: 'Helvetica', fontSize: 12, shadowing: false,
+      bg: '#FFFFFF', text: '#111111', arrow: '#555555', border: '#888888',
+      classBg: '#F5F5F5', classBorder: '#444444',
+      componentBg: '#F5F5F5', componentBorder: '#444444',
+      sequenceParticipantBg: '#ECECEC', sequenceParticipantBorder: '#444444',
+    },
   },
 
-  // ---------------- Stylish ----------------
+  // ── Stylish
   {
     id: 'modernSaas',
     name: 'Modern SaaS',
     description: 'Polished product palette with soft surfaces and violet accents.',
     category: 'stylish',
-    block: `skinparam shadowing false
-skinparam roundcorner 12
-skinparam defaultFontName "Inter"
-skinparam backgroundColor #F8FAFC
-skinparam defaultFontColor #1E293B
-skinparam ArrowColor #7C3AED
-skinparam DefaultBorderColor #DDD6FE
-skinparam classBackgroundColor #FFFFFF
-skinparam classBorderColor #DDD6FE
-skinparam componentBackgroundColor #FFFFFF
-skinparam componentBorderColor #A78BFA
-skinparam nodeBackgroundColor #F1F5F9
-skinparam nodeBorderColor #818CF8
-skinparam packageBackgroundColor #FFFFFF
-skinparam packageBorderColor #CBD5E1
-skinparam SequenceArrowColor #7C3AED
-skinparam SequenceParticipantBackgroundColor #F5F3FF
-skinparam SequenceParticipantBorderColor #A78BFA`,
+    palette: {
+      font: 'Inter', roundCorner: 12, shadowing: false,
+      bg: '#F8FAFC', text: '#1E293B', arrow: '#7C3AED', border: '#DDD6FE',
+      classBg: '#FFFFFF', componentBg: '#FFFFFF', componentBorder: '#A78BFA',
+      nodeBg: '#F1F5F9', nodeBorder: '#818CF8',
+      packageBg: '#FFFFFF', packageBorder: '#CBD5E1',
+      sequenceParticipantBg: '#F5F3FF', sequenceParticipantBorder: '#A78BFA',
+    },
   },
   {
     id: 'sunsetGradient',
     name: 'Sunset',
     description: 'Warm coral and amber palette with a soft glow.',
     category: 'stylish',
-    block: `skinparam shadowing true
-skinparam roundcorner 14
-skinparam defaultFontName "Inter"
-skinparam backgroundColor #FFF7ED
-skinparam defaultFontColor #7C2D12
-skinparam ArrowColor #EA580C
-skinparam DefaultBorderColor #FB923C
-skinparam classBackgroundColor #FFEDD5
-skinparam classBorderColor #F97316
-skinparam componentBackgroundColor #FFEDD5
-skinparam componentBorderColor #F97316
-skinparam SequenceArrowColor #EA580C
-skinparam SequenceParticipantBackgroundColor #FFEDD5
-skinparam SequenceParticipantBorderColor #F97316`,
+    palette: {
+      font: 'Inter', roundCorner: 14, shadowing: true,
+      bg: '#FFF7ED', text: '#7C2D12', arrow: '#EA580C', border: '#FB923C',
+      classBg: '#FFEDD5', classBorder: '#F97316',
+      componentBg: '#FFEDD5', componentBorder: '#F97316',
+      sequenceParticipantBg: '#FFEDD5', sequenceParticipantBorder: '#F97316',
+    },
   },
   {
     id: 'oceanMist',
     name: 'Ocean Mist',
     description: 'Cool teal palette for calm, breathable diagrams.',
     category: 'stylish',
-    block: `skinparam shadowing false
-skinparam roundcorner 10
-skinparam defaultFontName "Inter"
-skinparam backgroundColor #ECFEFF
-skinparam defaultFontColor #134E4A
-skinparam ArrowColor #0D9488
-skinparam DefaultBorderColor #5EEAD4
-skinparam classBackgroundColor #FFFFFF
-skinparam classBorderColor #14B8A6
-skinparam componentBackgroundColor #F0FDFA
-skinparam componentBorderColor #14B8A6
-skinparam SequenceArrowColor #0D9488
-skinparam SequenceParticipantBackgroundColor #CCFBF1
-skinparam SequenceParticipantBorderColor #14B8A6`,
+    palette: {
+      font: 'Inter', roundCorner: 10, shadowing: false,
+      bg: '#ECFEFF', text: '#134E4A', arrow: '#0D9488', border: '#5EEAD4',
+      classBg: '#FFFFFF', classBorder: '#14B8A6',
+      componentBg: '#F0FDFA', componentBorder: '#14B8A6',
+      sequenceParticipantBg: '#CCFBF1', sequenceParticipantBorder: '#14B8A6',
+    },
   },
 
-  // ---------------- Fun ----------------
+  // ── Fun
   {
     id: 'candy',
     name: 'Candy Pop',
     description: 'Playful pastel set perfect for workshops and casual presentations.',
     category: 'fun',
-    block: `skinparam shadowing true
-skinparam roundcorner 16
-skinparam defaultFontName "Comic Sans MS"
-skinparam defaultFontSize 13
-skinparam backgroundColor #FDF4FF
-skinparam defaultFontColor #6B21A8
-skinparam ArrowColor #D946EF
-skinparam DefaultBorderColor #F0ABFC
-skinparam classBackgroundColor #FAE8FF
-skinparam classBorderColor #C026D3
-skinparam componentBackgroundColor #FAE8FF
-skinparam componentBorderColor #D946EF
-skinparam noteBackgroundColor #FEF3C7
-skinparam noteBorderColor #F59E0B
-skinparam SequenceArrowColor #D946EF
-skinparam SequenceParticipantBackgroundColor #FAE8FF
-skinparam SequenceParticipantBorderColor #C026D3
-skinparam ActivityBackgroundColor #FCE7F3
-skinparam ActivityBorderColor #DB2777`,
+    palette: {
+      font: 'Comic Sans MS', fontSize: 13, roundCorner: 16, shadowing: true,
+      bg: '#FDF4FF', text: '#6B21A8', arrow: '#D946EF', border: '#F0ABFC',
+      classBg: '#FAE8FF', classBorder: '#C026D3',
+      componentBg: '#FAE8FF', componentBorder: '#D946EF',
+      noteBg: '#FEF3C7', noteBorder: '#F59E0B',
+      sequenceParticipantBg: '#FAE8FF', sequenceParticipantBorder: '#C026D3',
+      activityBg: '#FCE7F3', activityBorder: '#DB2777',
+    },
   },
   {
     id: 'sticky',
     name: 'Sticky Notes',
     description: 'Yellow legal-pad feel with bouncy borders.',
     category: 'fun',
-    block: `skinparam shadowing true
-skinparam roundcorner 4
-skinparam defaultFontName "Comic Sans MS"
-skinparam backgroundColor #FFFBEB
-skinparam defaultFontColor #422006
-skinparam ArrowColor #92400E
-skinparam DefaultBorderColor #D97706
-skinparam classBackgroundColor #FEF3C7
-skinparam classBorderColor #D97706
-skinparam componentBackgroundColor #FEF3C7
-skinparam componentBorderColor #D97706
-skinparam noteBackgroundColor #FDE68A
-skinparam noteBorderColor #B45309
-skinparam SequenceArrowColor #92400E
-skinparam SequenceParticipantBackgroundColor #FEF3C7
-skinparam SequenceParticipantBorderColor #D97706`,
+    palette: {
+      font: 'Comic Sans MS', roundCorner: 4, shadowing: true,
+      bg: '#FFFBEB', text: '#422006', arrow: '#92400E', border: '#D97706',
+      classBg: '#FEF3C7', componentBg: '#FEF3C7',
+      noteBg: '#FDE68A', noteBorder: '#B45309',
+      sequenceParticipantBg: '#FEF3C7',
+    },
   },
 
-  // ---------------- Dark ----------------
+  // ── Dark
   {
     id: 'darkTechnical',
     name: 'Dark Technical',
     description: 'Dark canvas with cyan technical accents for infra and flow diagrams.',
     category: 'dark',
-    block: `skinparam shadowing false
-skinparam defaultFontName "IBM Plex Sans"
-skinparam backgroundColor #0B1120
-skinparam defaultFontColor #E5EDF7
-skinparam ArrowColor #38BDF8
-skinparam ArrowFontColor #E5EDF7
-skinparam TitleFontColor #E5EDF7
-skinparam DefaultBorderColor #334155
-skinparam DefaultFontColor #E5EDF7
-skinparam classBackgroundColor #111827
-skinparam classBorderColor #38BDF8
-skinparam classHeaderBackgroundColor #1E293B
-skinparam ClassFontColor #E5EDF7
-skinparam ClassAttributeFontColor #CBD5E1
-skinparam componentBackgroundColor #111827
-skinparam componentBorderColor #38BDF8
-skinparam ComponentFontColor #E5EDF7
-skinparam nodeBackgroundColor #111827
-skinparam nodeBorderColor #60A5FA
-skinparam databaseBackgroundColor #182235
-skinparam databaseBorderColor #A78BFA
-skinparam cloudBackgroundColor #1E293B
-skinparam cloudBorderColor #38BDF8
-skinparam packageBackgroundColor #0F172A
-skinparam packageBorderColor #475569
-skinparam interfaceBackgroundColor #064E3B
-skinparam interfaceBorderColor #34D399
-skinparam noteBackgroundColor #1E293B
-skinparam noteBorderColor #FBBF24
-skinparam NoteFontColor #FEF3C7
-skinparam SequenceArrowColor #38BDF8
-skinparam SequenceArrowFontColor #E5EDF7
-skinparam SequenceParticipantBackgroundColor #111827
-skinparam SequenceParticipantBorderColor #38BDF8
-skinparam SequenceParticipantFontColor #E5EDF7
-skinparam SequenceActorBackgroundColor #1E293B
-skinparam SequenceActorBorderColor #38BDF8
-skinparam SequenceActorFontColor #E5EDF7
-skinparam SequenceLifeLineBorderColor #475569
-skinparam SequenceGroupBackgroundColor #1E293B
-skinparam SequenceGroupBorderColor #475569
-skinparam SequenceGroupHeaderFontColor #E5EDF7
-skinparam SequenceDividerBackgroundColor #1E293B
-skinparam SequenceDividerBorderColor #475569
-skinparam SequenceBoxBackgroundColor #0F172A
-skinparam SequenceBoxBorderColor #475569
-skinparam ActivityBackgroundColor #1E293B
-skinparam ActivityBorderColor #38BDF8
-skinparam ActivityFontColor #E5EDF7
-skinparam ActivityDiamondBackgroundColor #1E293B
-skinparam ActivityDiamondBorderColor #FBBF24
-skinparam ActivityDiamondFontColor #E5EDF7
-skinparam ActivityArrowColor #38BDF8
-skinparam ActivityStartColor #22C55E
-skinparam ActivityEndColor #EF4444
-skinparam ActivityBarColor #475569
-skinparam StateBackgroundColor #1E293B
-skinparam StateBorderColor #38BDF8
-skinparam StateFontColor #E5EDF7
-skinparam StateArrowColor #38BDF8
-skinparam UsecaseBackgroundColor #1E293B
-skinparam UsecaseBorderColor #38BDF8
-skinparam UsecaseFontColor #E5EDF7
-skinparam UsecaseActorBackgroundColor #1E293B
-skinparam UsecaseActorBorderColor #38BDF8
-skinparam UsecaseArrowColor #38BDF8`,
+    palette: {
+      font: 'IBM Plex Sans', shadowing: false,
+      bg: '#0B1120', text: '#E5EDF7', arrow: '#38BDF8', border: '#334155',
+      arrowFontColor: '#E5EDF7', titleFontColor: '#E5EDF7',
+      classBg: '#111827', classBorder: '#38BDF8',
+      classHeaderBg: '#1E293B', classFontColor: '#E5EDF7',
+      classAttributeFontColor: '#CBD5E1',
+      componentBg: '#111827', componentBorder: '#38BDF8',
+      componentFontColor: '#E5EDF7',
+      nodeBg: '#111827', nodeBorder: '#60A5FA',
+      databaseBg: '#182235', databaseBorder: '#A78BFA',
+      cloudBg: '#1E293B', cloudBorder: '#38BDF8',
+      packageBg: '#0F172A', packageBorder: '#475569',
+      interfaceBg: '#064E3B', interfaceBorder: '#34D399',
+      noteBg: '#1E293B', noteBorder: '#FBBF24', noteFontColor: '#FEF3C7',
+      sequenceParticipantBg: '#111827', sequenceParticipantBorder: '#38BDF8',
+      sequenceParticipantFontColor: '#E5EDF7',
+      sequenceActorBg: '#1E293B', sequenceActorBorder: '#38BDF8',
+      sequenceActorFontColor: '#E5EDF7',
+      sequenceLifelineBorder: '#475569',
+      sequenceGroupBg: '#1E293B', sequenceGroupBorder: '#475569',
+      sequenceGroupHeaderFontColor: '#E5EDF7',
+      sequenceDividerBg: '#1E293B', sequenceDividerBorder: '#475569',
+      sequenceBoxBg: '#0F172A', sequenceBoxBorder: '#475569',
+      sequenceArrowFontColor: '#E5EDF7',
+      activityBg: '#1E293B', activityBorder: '#38BDF8',
+      activityFontColor: '#E5EDF7',
+      activityDiamondBg: '#1E293B', activityDiamondBorder: '#FBBF24',
+      activityDiamondFontColor: '#E5EDF7',
+      activityArrow: '#38BDF8', activityStart: '#22C55E', activityEnd: '#EF4444',
+      activityBar: '#475569',
+      stateBg: '#1E293B', stateBorder: '#38BDF8', stateFontColor: '#E5EDF7',
+      usecaseBg: '#1E293B', usecaseBorder: '#38BDF8',
+      usecaseFontColor: '#E5EDF7', usecaseArrow: '#38BDF8',
+      usecaseActorBg: '#1E293B', usecaseActorBorder: '#38BDF8',
+    },
   },
   {
     id: 'midnightNeon',
     name: 'Midnight Neon',
     description: 'Deep navy with hot-pink and electric-cyan highlights.',
     category: 'dark',
-    block: `skinparam shadowing false
-skinparam defaultFontName "JetBrains Mono"
-skinparam backgroundColor #050816
-skinparam defaultFontColor #F5F3FF
-skinparam ArrowColor #F472B6
-skinparam ArrowFontColor #F5F3FF
-skinparam DefaultBorderColor #1E1B4B
-skinparam classBackgroundColor #0F172A
-skinparam classBorderColor #F472B6
-skinparam classHeaderBackgroundColor #1E1B4B
-skinparam componentBackgroundColor #0F172A
-skinparam componentBorderColor #22D3EE
-skinparam nodeBackgroundColor #0F172A
-skinparam nodeBorderColor #C084FC
-skinparam packageBackgroundColor #0B0F2A
-skinparam packageBorderColor #4338CA
-skinparam SequenceArrowColor #F472B6
-skinparam SequenceArrowFontColor #F5F3FF
-skinparam SequenceParticipantBackgroundColor #0F172A
-skinparam SequenceParticipantBorderColor #22D3EE
-skinparam SequenceParticipantFontColor #F5F3FF
-skinparam SequenceLifeLineBorderColor #4338CA
-skinparam NoteBackgroundColor #1E1B4B
-skinparam NoteBorderColor #C084FC
-skinparam NoteFontColor #F5F3FF`,
+    palette: {
+      font: 'JetBrains Mono', shadowing: false,
+      bg: '#050816', text: '#F5F3FF', arrow: '#F472B6', border: '#1E1B4B',
+      arrowFontColor: '#F5F3FF',
+      classBg: '#0F172A', classBorder: '#F472B6', classHeaderBg: '#1E1B4B',
+      componentBg: '#0F172A', componentBorder: '#22D3EE',
+      nodeBg: '#0F172A', nodeBorder: '#C084FC',
+      packageBg: '#0B0F2A', packageBorder: '#4338CA',
+      sequenceParticipantBg: '#0F172A', sequenceParticipantBorder: '#22D3EE',
+      sequenceParticipantFontColor: '#F5F3FF',
+      sequenceLifelineBorder: '#4338CA',
+      sequenceArrowFontColor: '#F5F3FF',
+      noteBg: '#1E1B4B', noteBorder: '#C084FC', noteFontColor: '#F5F3FF',
+    },
   },
   {
     id: 'matrixGreen',
     name: 'Matrix Green',
     description: 'Black background, monochrome phosphor green. Mono-font hacker vibe.',
     category: 'dark',
-    block: `skinparam shadowing false
-skinparam defaultFontName "Courier New"
-skinparam backgroundColor #000000
-skinparam defaultFontColor #22FF55
-skinparam ArrowColor #22FF55
-skinparam DefaultBorderColor #22FF55
-skinparam classBackgroundColor #001500
-skinparam classBorderColor #22FF55
-skinparam classHeaderBackgroundColor #002A00
-skinparam componentBackgroundColor #001500
-skinparam componentBorderColor #22FF55
-skinparam SequenceArrowColor #22FF55
-skinparam SequenceParticipantBackgroundColor #001500
-skinparam SequenceParticipantBorderColor #22FF55
-skinparam SequenceParticipantFontColor #22FF55
-skinparam SequenceLifeLineBorderColor #1A8033
-skinparam ClassFontColor #22FF55
-skinparam ComponentFontColor #22FF55`,
+    palette: {
+      font: 'Courier New', shadowing: false,
+      bg: '#000000', text: '#22FF55', arrow: '#22FF55', border: '#22FF55',
+      classBg: '#001500', classHeaderBg: '#002A00', classFontColor: '#22FF55',
+      componentBg: '#001500', componentFontColor: '#22FF55',
+      sequenceParticipantBg: '#001500',
+      sequenceParticipantFontColor: '#22FF55',
+      sequenceLifelineBorder: '#1A8033',
+    },
   },
 
-  // ---------------- Paper ----------------
+  // ── Paper
   {
     id: 'paperDocs',
     name: 'Paper Docs',
     description: 'Warm cream paper feel for README/PDF/handoff docs.',
     category: 'paper',
-    block: `skinparam shadowing false
-skinparam defaultFontName "Georgia"
-skinparam backgroundColor #FFF8E7
-skinparam defaultFontColor #2B2720
-skinparam ArrowColor #776845
-skinparam DefaultBorderColor #B89E52
-skinparam classBackgroundColor #FFFDF4
-skinparam classBorderColor #B89E52
-skinparam componentBackgroundColor #FFFDF4
-skinparam componentBorderColor #B89E52
-skinparam noteBackgroundColor #FFF3C4
-skinparam noteBorderColor #D6A700
-skinparam SequenceArrowColor #776845
-skinparam SequenceParticipantBackgroundColor #FFFDF4
-skinparam SequenceParticipantBorderColor #B89E52`,
+    palette: {
+      font: 'Georgia', shadowing: false,
+      bg: '#FFF8E7', text: '#2B2720', arrow: '#776845', border: '#B89E52',
+      classBg: '#FFFDF4', componentBg: '#FFFDF4',
+      noteBg: '#FFF3C4', noteBorder: '#D6A700',
+      sequenceParticipantBg: '#FFFDF4',
+    },
   },
   {
     id: 'parchment',
     name: 'Parchment',
     description: 'Antique paper with deep brown ink — great for narrative diagrams.',
     category: 'paper',
-    block: `skinparam shadowing true
-skinparam defaultFontName "Garamond"
-skinparam roundcorner 4
-skinparam backgroundColor #F1E4C9
-skinparam defaultFontColor #3B2A18
-skinparam ArrowColor #6B4A2B
-skinparam DefaultBorderColor #8A6437
-skinparam classBackgroundColor #FBEFD2
-skinparam classBorderColor #8A6437
-skinparam componentBackgroundColor #FBEFD2
-skinparam componentBorderColor #8A6437
-skinparam noteBackgroundColor #F6DEA7
-skinparam noteBorderColor #8A6437
-skinparam SequenceArrowColor #6B4A2B
-skinparam SequenceParticipantBackgroundColor #FBEFD2
-skinparam SequenceParticipantBorderColor #8A6437`,
+    palette: {
+      font: 'Garamond', roundCorner: 4, shadowing: true,
+      bg: '#F1E4C9', text: '#3B2A18', arrow: '#6B4A2B', border: '#8A6437',
+      classBg: '#FBEFD2', componentBg: '#FBEFD2',
+      noteBg: '#F6DEA7', noteBorder: '#8A6437',
+      sequenceParticipantBg: '#FBEFD2',
+    },
   },
 
-  // ---------------- Advanced ----------------
+  // ── Advanced
   {
     id: 'homelabInfra',
     name: 'Homelab Infra',
     description: 'Tokushiro homelab palette: Cloudflare, Docker, storage, agent services.',
     category: 'advanced',
-    block: `skinparam shadowing false
-skinparam defaultFontName "IBM Plex Sans"
-skinparam backgroundColor #0F172A
-skinparam defaultFontColor #E2E8F0
-skinparam ArrowColor #22D3EE
-skinparam DefaultBorderColor #475569
-skinparam cloudBackgroundColor #1E3A8A
-skinparam cloudBorderColor #60A5FA
-skinparam nodeBackgroundColor #172554
-skinparam nodeBorderColor #38BDF8
-skinparam componentBackgroundColor #1E293B
-skinparam componentBorderColor #2DD4BF
-skinparam databaseBackgroundColor #312E81
-skinparam databaseBorderColor #A78BFA
-skinparam queueBackgroundColor #064E3B
-skinparam queueBorderColor #34D399
-skinparam SequenceArrowColor #22D3EE
-skinparam SequenceParticipantBackgroundColor #1E293B
-skinparam SequenceParticipantBorderColor #2DD4BF
-skinparam SequenceParticipantFontColor #E2E8F0`,
+    palette: {
+      font: 'IBM Plex Sans', shadowing: false,
+      bg: '#0F172A', text: '#E2E8F0', arrow: '#22D3EE', border: '#475569',
+      cloudBg: '#1E3A8A', cloudBorder: '#60A5FA',
+      nodeBg: '#172554', nodeBorder: '#38BDF8',
+      componentBg: '#1E293B', componentBorder: '#2DD4BF',
+      databaseBg: '#312E81', databaseBorder: '#A78BFA',
+      queueBg: '#064E3B', queueBorder: '#34D399',
+      sequenceParticipantBg: '#1E293B', sequenceParticipantBorder: '#2DD4BF',
+      sequenceParticipantFontColor: '#E2E8F0',
+    },
   },
   {
     id: 'graphite',
     name: 'Graphite',
     description: 'High-contrast neutral grays — diagrams that look at home in any deck.',
     category: 'advanced',
-    block: `skinparam shadowing false
-skinparam roundcorner 6
-skinparam defaultFontName "IBM Plex Sans"
-skinparam backgroundColor #F7F7F8
-skinparam defaultFontColor #18181B
-skinparam ArrowColor #27272A
-skinparam ArrowThickness 1.5
-skinparam DefaultBorderColor #71717A
-skinparam classBackgroundColor #FFFFFF
-skinparam classBorderColor #52525B
-skinparam classHeaderBackgroundColor #E4E4E7
-skinparam componentBackgroundColor #FFFFFF
-skinparam componentBorderColor #52525B
-skinparam SequenceArrowColor #27272A
-skinparam SequenceParticipantBackgroundColor #FAFAFA
-skinparam SequenceParticipantBorderColor #52525B
-skinparam SequenceLifeLineBorderColor #A1A1AA`,
+    palette: {
+      font: 'IBM Plex Sans', roundCorner: 6, shadowing: false,
+      bg: '#F7F7F8', text: '#18181B', arrow: '#27272A', border: '#71717A',
+      arrowThickness: 1.5,
+      classBg: '#FFFFFF', classBorder: '#52525B', classHeaderBg: '#E4E4E7',
+      componentBg: '#FFFFFF', componentBorder: '#52525B',
+      sequenceParticipantBg: '#FAFAFA', sequenceParticipantBorder: '#52525B',
+      sequenceLifelineBorder: '#A1A1AA',
+    },
   },
   {
     id: 'forest',
     name: 'Forest',
     description: 'Earthy greens and deep browns for nature/sustainability themes.',
     category: 'advanced',
-    block: `skinparam shadowing false
-skinparam defaultFontName "Inter"
-skinparam backgroundColor #F5F3EE
-skinparam defaultFontColor #1F2937
-skinparam ArrowColor #166534
-skinparam DefaultBorderColor #15803D
-skinparam classBackgroundColor #ECFCCB
-skinparam classBorderColor #15803D
-skinparam componentBackgroundColor #DCFCE7
-skinparam componentBorderColor #15803D
-skinparam nodeBackgroundColor #BBF7D0
-skinparam nodeBorderColor #16A34A
-skinparam SequenceArrowColor #166534
-skinparam SequenceParticipantBackgroundColor #DCFCE7
-skinparam SequenceParticipantBorderColor #15803D`,
+    palette: {
+      font: 'Inter', shadowing: false,
+      bg: '#F5F3EE', text: '#1F2937', arrow: '#166534', border: '#15803D',
+      classBg: '#ECFCCB', componentBg: '#DCFCE7',
+      nodeBg: '#BBF7D0', nodeBorder: '#16A34A',
+      sequenceParticipantBg: '#DCFCE7',
+    },
   },
 ];
+
+export const STYLE_PRESETS: StylePreset[] = PALETTES.map(p => ({
+  ...p,
+  block: cssBlock(p.palette),
+}));
 
 export function applyStylePreset(source: string, preset: { block: string }): string {
   const styleBlock = `${STYLE_BLOCK_START}\n${preset.block.trim()}\n${STYLE_BLOCK_END}`;
