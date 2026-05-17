@@ -125,7 +125,15 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
         except FileNotFoundError as exc:
             return RenderResponse(ok=False, error='PlantUML runtime not available', details=str(exc))
 
+        # PlantUML 1.2026+ names its output after the `@startuml NAME` block
+        # rather than the input filename, so the input-stem path may miss.
+        # Glob the tmp dir for any non-empty .svg and prefer that when the
+        # expected path is empty.
         output_path = input_path.with_suffix('.svg')
+        if not output_path.exists() or output_path.stat().st_size == 0:
+            svgs = [p for p in Path(tmp).glob('*.svg') if p.is_file() and p.stat().st_size > 0]
+            if svgs:
+                output_path = svgs[0]
         elapsed_ms = int((time.perf_counter() - start) * 1000)
         details_text = (completed.stderr or completed.stdout or '').strip()
 
