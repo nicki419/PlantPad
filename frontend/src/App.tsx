@@ -227,10 +227,15 @@ export function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visualMode, activeTabId]);
 
-  // Shift+Cmd/Ctrl+F: Format current source. Works in both text and visual modes.
+  // Format current source. Two bindings:
+  //  • Shift+Cmd/Ctrl+F — Prettier-style
+  //  • Shift+Cmd/Ctrl+I — IDE-style "format document" (VS Code, IntelliJ)
+  // Works in both text and visual modes.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'f' || k === 'i') {
         e.preventDefault();
         handleFormat();
       }

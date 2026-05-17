@@ -1,0 +1,457 @@
+# PlantPad — Master Plan (2026-05-17)
+
+**Stored on server at:** `/opt/homelab/plantpad/MASTER_PLAN.md` (source of truth)
+**Mirrored at:** `C:/Users/oki13/Desktop/Ai/Ubuntu Server/.claude/worktrees/amazing-cannon-b6de81/plantpad-mirror/MASTER_PLAN.md`
+
+This plan was created from a full audit of the codebase against a 14-area feature
+roadmap (see "Monet.txt"). Each Sprint is a self-contained PR; pick them up across
+sessions as needed.
+
+## Resume protocol (read first if restarting)
+
+1. Read this file from start to finish.
+2. Find the first sprint with `[ ]` checkpoints. That's the next.
+3. After completing a checkpoint: change `[ ]` → `[x]`, add a one-line outcome
+   under "Result".
+4. Each sprint is independently deployable. Stopping mid-sprint is fine; pick
+   up at the next `[ ]`.
+5. After completing a full sprint: build, deploy via the standard pipe
+   (`tar | base64 | ssh ... base64 -d | tar xf -`), restart container, push the
+   commit to the GitHub branch.
+
+## Files-touched conventions
+
+Paths are relative to `/opt/homelab/plantpad/`. The dev mirror lives at
+`C:/Users/oki13/Desktop/Ai/Ubuntu Server/.claude/worktrees/amazing-cannon-b6de81/plantpad-mirror/`.
+
+## Sprint order (suggested)
+
+Foundation: 1 → 2 → 3
+Polish: 4 → 5 → 6 → 7 → 8
+Monetization-ready: 9 → 10 → 11
+Big bets: 12 → GitHub → GDPR
+
+---
+
+# Sprint 1 — Code editor parity
+
+The single biggest UX gap. `plantumlCompletions.ts` (391 lines) and
+`plantumlSnippets.ts` exist but were never imported anywhere; the
+`@codemirror/autocomplete` package isn't even in `package.json`. No linting, no
+hover tooltips, no auto-bracket. This sprint wires it all up.
+
+- [x] **CP1.1 — Add missing packages**
+  Result: 2026-05-17 — `@codemirror/autocomplete@^6.18.6` + `@codemirror/lint@^6.8.5` added to `frontend/package.json`. Built cleanly.
+
+- [x] **CP1.2 — Wire autocomplete + closeBrackets**
+  Result: 2026-05-17 — `plantumlAutocomplete`, `closeBrackets`, `closeBracketsKeymap`, `completionKeymap`, `lintKeymap` all wired into `EditorPane.tsx` extensions.
+
+- [x] **CP1.3 — Hover tooltips for keywords**
+  Result: 2026-05-17 — New `editor/plantumlHover.ts` with ~65 keyword descriptions covering block markers, sequence/class/component/activity/state, directives. Wired into EditorPane. CSS `.cm-plantuml-tooltip` styled.
+
+- [x] **CP1.4 — Lint provider for render errors**
+  Result: 2026-05-17 — `editor/plantumlLint.ts` uses StateField/StateEffect for re-lint on error change. `registerLintEditor(view)` in EditorPane mount; `setRenderError(line, msg)` called from `PreviewPane.tsx` on every render result. Gutter marker + line squiggle via `lintGutter()`.
+
+- [x] **CP1.5 — Fold @startX..@endX blocks**
+  Result: 2026-05-17 — `foldService` in `plantumlLanguage.ts` matches `@startX..@endX` pairs with tag-aware closer regex. Wired as `plantumlFolding` extension.
+
+- [x] **CP1.6 — Cmd+Shift+I format keybind**
+  Result: 2026-05-17 — `App.tsx` keymap now accepts both `Shift+Cmd+F` (existing Prettier-style) and `Shift+Cmd+I` (IDE-style).
+
+- [x] **CP1.7 — Deploy + verify + push to GitHub**
+  Result: 2026-05-17 — Built clean, container up. Pushed to branch `gantt-edges-responsive-2026-05-16`.
+
+---
+
+# Sprint 2 — Parser parity for newest model fields
+
+The parser silently drops sequence notes, groups, activate/deactivate, class
+packages, activity swimlanes + fork/join, state composite + entry/exit, gantt
+milestones/progress/holidays. They survive through `preserved[]` as escape
+hatch but visual edits don't round-trip cleanly.
+
+- [ ] **CP2.1 — Sequence notes**
+  `parseSequence` in `plantumlParser.ts:21-72` should recognize
+  `note (left|right|over) of "X" : text` (single line) and
+  `note (left|right|over) of "X" \n ... \n end note` (block). Populate
+  `SequenceDiagram.notes[]`.
+  Files: `frontend/src/lib/plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.2 — Sequence groups (alt/opt/loop/group/critical)**
+  Detect `alt label`, `else label`, `loop label`, `opt`, `group label`,
+  `critical` openers and `end` closers. Track which messages are inside which
+  group, populate `SequenceDiagram.groups[]`.
+  Files: `plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.3 — Sequence activate/deactivate**
+  When `activate X` precedes a message line, set the next-emitted message's
+  `activate=true`. Same for `deactivate X` after a message.
+  Files: `plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.4 — Class packages**
+  Wire the existing `package "X" { ... }` handler at `plantumlParser.ts:269`
+  into `ClassElement.packageName` — currently the package block is consumed
+  but the child classes don't get their parent recorded.
+  Files: `plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.5 — Activity swimlanes + fork/join**
+  Track current `|swimlane|` line and assign to subsequent activity nodes.
+  Parse `fork / fork again / end fork` into a fork node + outgoing edges to
+  each branch + a join node at the end.
+  Files: `plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.6 — State composite + entry/exit**
+  Wire the `state X { ... }` handler at `plantumlParser.ts:479` into
+  `StateNode.parent`. Parse `State : entry / action`, `State : exit / action`
+  into `entryAction` / `exitAction`. Other `State : body` lines append to
+  `body`.
+  Files: `plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.7 — Gantt milestones / progress / holidays**
+  `[X] happens at <date>` → milestone=true.
+  `[X] is N% complete` → progress=N.
+  `<date> is closed` → push to `GanttDiagram.holidays[]`.
+  `saturday/sunday are closed` → skipWeekends=true.
+  Files: `plantumlParser.ts`.
+  Result:
+
+- [ ] **CP2.8 — Deploy + verify round-trip + push**
+  For each diagram type: open a known-good source, switch to Visual and back,
+  verify identical (or improved-only) output.
+  Result:
+
+---
+
+# Sprint 3 — Planty action buttons
+
+Currently chat-only. Add 8 prompt-template buttons above the input.
+
+- [ ] **CP3.1 — Action button row in PlantyPanel**
+  Add a horizontal action bar above the chat input. Each button is a click
+  handler that prefills the input + auto-sends.
+  Files: `PlantyPanel.tsx`, `app.css`.
+  Result:
+
+- [ ] **CP3.2 — "Fix this error" button (visible when lastRenderError)**
+  Prompt: `Fix this PlantUML. Error: {lastRenderError}. Source:\n{source}`.
+  Result:
+
+- [ ] **CP3.3 — "Explain this diagram" button**
+  Prompt: `Explain what this diagram represents:\n{source}`.
+  Result:
+
+- [ ] **CP3.4 — "Improve layout" button**
+  Prompt: `Rewrite this PlantUML for cleaner Graphviz layout:\n{source}`.
+  Result:
+
+- [ ] **CP3.5 — "Make professional" button**
+  Prompt: `Apply a corporate-style theme and clean up labels:\n{source}`.
+  Result:
+
+- [ ] **CP3.6 — Mermaid → PlantUML / PlantUML → Mermaid buttons**
+  Two buttons; first takes pasted content, second uses current source.
+  Result:
+
+- [ ] **CP3.7 — Code → class diagram button**
+  Opens a paste input, sends `Generate a class diagram from this code:\n{paste}`.
+  Result:
+
+- [ ] **CP3.8 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 4 — Version history UI
+
+Backend is done (`/api/files/versions`, `/api/files/restore`); the entire UI
+is missing. ~5h.
+
+- [ ] **CP4.1 — API client functions**
+  Add `fetchVersions(path, projectId)` and `restoreVersion(path, versionId, projectId)` to `api/client.ts`.
+  Result:
+
+- [ ] **CP4.2 — Sidebar context menu entry "Show history"**
+  Right-click on a file row → "Show history" → opens modal.
+  Files: `Sidebar.tsx`.
+  Result:
+
+- [ ] **CP4.3 — Version list modal**
+  New `VersionHistoryModal.tsx` with: timestamp, size, "Preview" + "Restore"
+  buttons per row.
+  Result:
+
+- [ ] **CP4.4 — Side-by-side diff view**
+  Click "Preview" → split pane: current source left, version right. Use a
+  simple line diff (consider `diff` npm package or homegrown).
+  Result:
+
+- [ ] **CP4.5 — Restore action**
+  Confirmation modal → POST to `/api/files/restore` → refresh active document.
+  Result:
+
+- [ ] **CP4.6 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 5 — Deployment diagram + visual editor polish
+
+- [ ] **CP5.1 — DeploymentCanvas.tsx**
+  Clone `ComponentCanvas.tsx`. Add kinds: node, server, database, cloud,
+  container, executable, artifact. Cube + cylinder shapes via SVG.
+  Result:
+
+- [ ] **CP5.2 — Wire into VisualEditor as 9th tab**
+  Files: `VisualEditor.tsx`, `ElementToolbox.tsx`, `PropertiesPanel.tsx`.
+  Result:
+
+- [ ] **CP5.3 — Deployment codegen + parser**
+  Generate `node "X" { artifact "Y" }` syntax. Parse same.
+  Files: `plantumlCodegen.ts`, `plantumlParser.ts`, `visualModel.ts`.
+  Result:
+
+- [ ] **CP5.4 — Sequence vertical message drag**
+  Extend SequenceCanvas message drag handler so dragging a message up/down
+  reorders within the `messages[]` array.
+  Files: `SequenceCanvas.tsx`.
+  Result:
+
+- [ ] **CP5.5 — Marquee includes edges**
+  Extend GraphCanvas marquee hit-test to include edges whose midpoint or
+  any waypoint falls inside the box.
+  Files: `GraphCanvas.tsx`.
+  Result:
+
+- [ ] **CP5.6 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 6 — File system polish
+
+- [ ] **CP6.1 — Recent files dropdown**
+  Track in localStorage (`plantpad.recent.<projectId>`), max 10. Render under
+  File menu in header.
+  Result:
+
+- [ ] **CP6.2 — Desktop drag-drop .puml import**
+  Add `onDrop` to Sidebar's root container; reads dropped file content, calls
+  `createFile`.
+  Result:
+
+- [ ] **CP6.3 — Project zip export**
+  Backend `GET /api/projects/{pid}/export.zip` streams a zip of the project's
+  diagrams folder.
+  Files: `backend/app/projects.py`, `backend/app/workspace.py`.
+  Result:
+
+- [ ] **CP6.4 — Project zip import**
+  Backend `POST /api/projects/import-zip` (multipart): creates a new project,
+  unzips into it, returns new project id.
+  Result:
+
+- [ ] **CP6.5 — Frontend UI for zip import/export**
+  Buttons on Project Switcher modal.
+  Result:
+
+- [ ] **CP6.6 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 7 — Export polish
+
+- [ ] **CP7.1 — Transparent background option in ExportModal**
+  Checkbox; sends `-Sshadowing=false -Sbackgroundcolor=transparent` to PlantUML.
+  Result:
+
+- [ ] **CP7.2 — Copy as image / Copy as code buttons**
+  In PreviewPane toolbar. Uses Clipboard API.
+  Result:
+
+- [ ] **CP7.3 — Filename from title line**
+  Parse `title XYZ` from source, slugify, use as download filename.
+  Result:
+
+- [ ] **CP7.4 — Batch export ("Export all in project")**
+  ExportModal toggle. Backend zips one of each format for every file.
+  Result:
+
+- [ ] **CP7.5 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 8 — Template library expansion
+
+- [ ] **CP8.1 — Categorize existing 16 templates**
+  Add `category: 'architecture'|'devops'|'uml'|'student'|'misc'` to each in
+  `visualTemplates.ts`.
+  Result:
+
+- [ ] **CP8.2 — Add ~14 new templates**
+  Login-JWT, OAuth, payment, MVC, repository, K8s cluster, microservices,
+  sprint Gantt, thesis timeline, etc. See Monet's full list.
+  Result:
+
+- [ ] **CP8.3 — Category filter chips in TemplateGallery**
+  Files: `TemplateGallery.tsx`, `app.css`.
+  Result:
+
+- [ ] **CP8.4 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 9 — Project share links
+
+Mirrors the style-share infrastructure. SaaS hook.
+
+- [ ] **CP9.1 — Schema + endpoints**
+  New table `project_shares (id, project_id, token, access, expires_at, password_hash, created_by, created_at)`.
+  Endpoints: `POST /api/projects/{pid}/share`, `GET /api/projects/shared/{token}`,
+  `POST /api/projects/shared/{token}/accept`, `DELETE /api/projects/share/{id}`.
+  Result:
+
+- [ ] **CP9.2 — Share modal**
+  New `ShareProjectModal.tsx` with link-copy, password toggle, expiry picker,
+  access dropdown (read-only / editable).
+  Result:
+
+- [ ] **CP9.3 — Accept page**
+  Mirror `AcceptInvitePage.tsx` for project tokens.
+  Result:
+
+- [ ] **CP9.4 — Embed mode**
+  Route `/embed/{token}` returns minimal HTML with rendered SVG only — no
+  header, no sidebar.
+  Result:
+
+- [ ] **CP9.5 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 10 — Mermaid native rendering
+
+- [ ] **CP10.1 — Install mermaid npm package**
+  Files: `frontend/package.json`.
+  Result:
+
+- [ ] **CP10.2 — Source format detector**
+  In `App.tsx`, before render: detect `^graph (TB|LR|BT|RL)|^sequenceDiagram|^classDiagram|^flowchart` → set source format flag.
+  Result:
+
+- [ ] **CP10.3 — PreviewPane dispatches by format**
+  If Mermaid, call mermaid.render() client-side. If PlantUML, existing backend.
+  Result:
+
+- [ ] **CP10.4 — Editor: add Mermaid keywords to StreamLanguage**
+  Files: `editor/plantumlLanguage.ts` (rename or extend).
+  Result:
+
+- [ ] **CP10.5 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 11 — Stripe + plan tiers
+
+- [ ] **CP11.1 — Schema**
+  Add `users.plan TEXT DEFAULT 'free'`, `users.stripe_customer_id TEXT`,
+  `users.subscription_status TEXT`.
+  Result:
+
+- [ ] **CP11.2 — Stripe Checkout endpoint**
+  `POST /api/billing/checkout` returns Stripe session URL.
+  Files: `backend/app/billing.py` (new), wire in `main.py`.
+  Result:
+
+- [ ] **CP11.3 — Stripe webhook**
+  `POST /api/billing/webhook` handles `checkout.session.completed`,
+  `customer.subscription.updated`, `customer.subscription.deleted`.
+  Result:
+
+- [ ] **CP11.4 — Plan limit enforcement**
+  Middleware on `createFile`, `createProject`, Planty proxy. Free: 3 projects,
+  20 diagrams, 100 AI requests/day. Pro: unlimited. Team: + members.
+  Result:
+
+- [ ] **CP11.5 — Billing settings tab**
+  Plan card + "Manage subscription" → Stripe customer portal.
+  Result:
+
+- [ ] **CP11.6 — Deploy + push**
+  Result:
+
+---
+
+# Sprint 12 — Real-time collaboration (2-week effort, defer)
+
+Two-week project; tackle only after Sprints 1-11 are stable and there's user
+demand.
+
+- [ ] **CP12.1 — WebSocket endpoint with token auth**
+  Result:
+- [ ] **CP12.2 — Y.js + y-websocket integration on backend**
+  Result:
+- [ ] **CP12.3 — y-codemirror.next binding in EditorPane**
+  Result:
+- [ ] **CP12.4 — Awareness channel: cursor + name + color**
+  Result:
+- [ ] **CP12.5 — Periodic snapshot to disk (keeps version history)**
+  Result:
+- [ ] **CP12.6 — UI: presence indicator + toast on join/leave**
+  Result:
+- [ ] **CP12.7 — Deploy + push**
+  Result:
+
+---
+
+# Bonus — GitHub integration (3 days, Pro feature)
+
+- [ ] **CP-GH.1 — GitHub OAuth app + callback**
+  Result:
+- [ ] **CP-GH.2 — Encrypted token storage**
+  Result:
+- [ ] **CP-GH.3 — Repo browser modal**
+  Result:
+- [ ] **CP-GH.4 — Open from GitHub flow**
+  Result:
+- [ ] **CP-GH.5 — Commit back endpoint + button**
+  Result:
+- [ ] **CP-GH.6 — Optional: PR create**
+  Result:
+
+---
+
+# Bonus — GDPR + audit log (~5h)
+
+- [ ] **CP-GDPR.1 — Account delete endpoint**
+  Soft-delete + cascade + Stripe customer cleanup.
+  Result:
+- [ ] **CP-GDPR.2 — Data export endpoint**
+  Returns zip of all user's files + style/project DB rows.
+  Result:
+- [ ] **CP-GDPR.3 — audit_log table + FastAPI dependency**
+  Row per admin action.
+  Result:
+- [ ] **CP-GDPR.4 — Privacy settings tab UI**
+  Result:
+
+---
+
+# Design constants
+
+- **Backend source of truth:** `/opt/homelab/plantpad/`
+- **Mirror:** worktree path above
+- **Deploy pipe:** `tar | base64 -w0 | ssh ... 'cd /opt/homelab/plantpad && base64 -d | tar xf -'`
+- **Build:** `cd /opt/homelab && sudo docker compose build plantpad && sudo docker compose up -d plantpad`
+- **Branch on GitHub:** `gantt-edges-responsive-2026-05-16`
+- **SSH:** `ssh -i "C:/Users/oki13/Desktop/Ai/Ubuntu Server/codex_temp_ed25519" codexadmin@192.168.1.172`

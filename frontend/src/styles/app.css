@@ -74,6 +74,44 @@ button { cursor: pointer; }
 .code-editor { min-height: 0; overflow: hidden; background: var(--editor-bg); }
 .code-editor .cm-editor { height: 100%; }
 .code-editor .cm-focused { outline: none; }
+
+/* PlantUML hover tooltip — explains keywords on mouse hover. */
+.cm-plantuml-tooltip {
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px 10px; font-size: 12px; line-height: 1.4;
+  max-width: 360px;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+}
+.cm-plantuml-tooltip strong {
+  display: block; margin-bottom: 4px;
+  font-family: var(--font-mono); color: var(--accent); font-size: 12px;
+}
+
+/* Autocomplete popup styling — match panel theme. */
+.cm-tooltip.cm-tooltip-autocomplete {
+  background: var(--panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+}
+.cm-tooltip-autocomplete ul li {
+  padding: 4px 8px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  color: var(--text) !important;
+}
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--accent-soft) !important;
+  color: var(--text) !important;
+}
+.cm-tooltip-autocomplete ul li .cm-completionLabel { color: var(--text); }
+.cm-tooltip-autocomplete ul li .cm-completionMatchedText { color: var(--accent); font-weight: 600; text-decoration: none; }
+.cm-tooltip-autocomplete ul li .cm-completionDetail { color: var(--text-3); font-style: normal; margin-left: 8px; }
+
+/* Lint gutter marker styling */
+.cm-lint-marker-error { color: #dc2626; }
+.cm-diagnostic-error { border-left: 3px solid #dc2626 !important; }
 .static-editor { display: grid; grid-template-columns: 48px 1fr; min-height: 0; overflow: auto; background: #fffdf8; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; }
 .gutter { color: var(--text-3); text-align: right; padding: 14px 10px; user-select: none; background: #f5f1e8; border-right: 1px solid var(--border); }
 .static-editor pre { margin: 0; padding: 14px; color: #29261b; white-space: pre; }

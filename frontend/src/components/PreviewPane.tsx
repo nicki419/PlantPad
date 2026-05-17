@@ -2,6 +2,7 @@ import { useRef, useState, useCallback, useEffect } from 'react';
 import { Icon } from './Icon';
 import type { RenderResult } from '../api/client';
 import type { RenderMode } from '../types';
+import { setRenderError } from '../editor/plantumlLint';
 
 interface PreviewPaneProps {
   result: RenderResult | null;
@@ -23,6 +24,16 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
   const svgWrapRef = useRef<HTMLDivElement>(null);
   const panning = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
+
+  // Push render errors into the editor's lint provider so the failing line
+  // gets a red squiggle + gutter marker. Clears when the render succeeds.
+  useEffect(() => {
+    if (result && !result.ok) {
+      setRenderError(result.line ?? null, result.error ?? 'Render failed');
+    } else {
+      setRenderError(null, null);
+    }
+  }, [result?.ok, result?.line, result?.error]);
 
   // Read SVG natural size and lock it so the inner box doesn't react to the surrounding zoom.
   useEffect(() => {

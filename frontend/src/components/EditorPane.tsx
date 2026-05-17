@@ -4,7 +4,12 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLi
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
-import { plantumlLanguage, plantumlHighlighting } from '../editor/plantumlLanguage';
+import { closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import { lintGutter, lintKeymap } from '@codemirror/lint';
+import { plantumlLanguage, plantumlHighlighting, plantumlFolding } from '../editor/plantumlLanguage';
+import { plantumlAutocomplete } from '../editor/plantumlCompletions';
+import { plantumlHover } from '../editor/plantumlHover';
+import { plantumlLinter, registerLintEditor } from '../editor/plantumlLint';
 
 interface EditorPaneProps {
   source: string;
@@ -59,11 +64,46 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
         parent: hostRef.current,
         state: EditorState.create({
           doc: source,
-          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); })],
+          extensions: [
+            lineNumbers(),
+            foldGutter(),
+            lintGutter(),
+            history(),
+            drawSelection(),
+            highlightActiveLine(),
+            highlightActiveLineGutter(),
+            highlightSelectionMatches(),
+            bracketMatching(),
+            closeBrackets(),
+            indentOnInput(),
+            plantumlLanguage,
+            plantumlHighlighting,
+            plantumlFolding,
+            plantumlAutocomplete,
+            plantumlHover,
+            plantumlLinter,
+            themeCompartment.of(plantPadTheme()),
+            keymap.of([
+              ...defaultKeymap,
+              ...historyKeymap,
+              ...searchKeymap,
+              ...closeBracketsKeymap,
+              ...completionKeymap,
+              ...lintKeymap,
+              indentWithTab,
+            ]),
+            saveKeymap,
+            EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); }),
+          ],
         }),
       });
       viewRef.current = view;
-      return () => { view.destroy(); viewRef.current = null; };
+      registerLintEditor(view);
+      return () => {
+        if (viewRef.current === view) registerLintEditor(null);
+        view.destroy();
+        viewRef.current = null;
+      };
     }, []);
 
     useEffect(() => {
