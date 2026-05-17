@@ -42,6 +42,27 @@ button { cursor: pointer; }
 .tree-action:disabled { cursor: not-allowed; opacity: .45; }
 .empty-tree { color: var(--text-3); font-size: 12px; padding: 8px; }
 .tree-children { padding-left: 13px; } .dirty-dot, .accent { color: var(--accent); margin-left: auto; } .workspace-path { color: var(--text-3); font-family: var(--font-mono); font-size: 11px; }
+
+/* Folder-collapse toggle: the folder name + icon become a clickable button
+   with a chevron that rotates when expanded. */
+.tree-folder-toggle {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 6px;
+  background: transparent; border: 0;
+  color: inherit; font: inherit; font-weight: inherit;
+  text-align: left; cursor: pointer;
+  padding: 0;
+}
+.tree-folder-toggle:hover { color: var(--accent); }
+.tree-chevron {
+  display: inline-block;
+  font-size: 9px; color: var(--text-3);
+  width: 10px; text-align: center;
+  transition: transform 0.12s ease;
+  transform: rotate(0deg);
+}
+.tree-chevron.open { transform: rotate(90deg); }
+.tree-row.folder.collapsed .tree-chevron { color: var(--text-3); }
 .main { min-width: 0; min-height: 0; display: grid; grid-template-rows: 38px 1fr; }
 .tabs { display: flex; align-items: end; gap: 2px; border-bottom: 1px solid var(--border); background: var(--bg); padding-left: 8px; }
 .tab { max-width: 220px; padding: 10px 13px 9px; color: var(--text-3); border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 12px; }

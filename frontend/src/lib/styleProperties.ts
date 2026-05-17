@@ -238,6 +238,225 @@ function q(value: string): string {
   return `"${value}"`;
 }
 
+/**
+ * Modern CSS-style block. PlantUML 1.2025+ deprecated `skinparam padding`
+ * (printed a yellow warning right on top of the rendered PNG) and recommends
+ * the `<style>` block form documented at https://plantuml.com/style.
+ *
+ * We migrate the vast majority of color / font / spacing properties to the
+ * new syntax and only fall back to skinparam for things that don't have a
+ * CSS equivalent yet (linetype, Nodesep, Ranksep, packageStyle).
+ */
+export function generateStyleBlock(props: StyleProperties): string {
+  const G = props.global;
+  const S = props.sequence;
+  const C = props.classdiagram;
+  const A = props.activity;
+  const Comp = props.component;
+  const St = props.state;
+  const U = props.usecase;
+  const N = props.notes;
+
+  // Indented child block helper.
+  const block = (selector: string, body: string[]): string => {
+    const inner = body.filter(Boolean).map(l => '    ' + l).join('\n');
+    return `  ${selector} {\n${inner}\n  }`;
+  };
+
+  const parts: string[] = [];
+  parts.push('<style>');
+
+  // Global / root — picked up by everything that doesn't override.
+  parts.push(`  root {`);
+  parts.push(`    BackgroundColor ${G.backgroundColor}`);
+  parts.push(`    FontName ${G.fontName}`);
+  parts.push(`    FontSize ${G.fontSize}`);
+  parts.push(`    FontColor ${G.fontColor}`);
+  parts.push(`    LineColor ${G.defaultBorderColor}`);
+  parts.push(`    RoundCorner ${G.roundCorner}`);
+  parts.push(`    Padding ${G.padding}`);
+  parts.push(`    Shadowing ${G.shadowing ? '2.0' : '0.0'}`);
+  parts.push(`  }`);
+
+  parts.push(block('title', [
+    `FontColor ${G.titleFontColor}`,
+    `FontSize ${G.titleFontSize}`,
+    `FontStyle bold`,
+  ]));
+
+  parts.push(block('arrow', [
+    `LineColor ${G.arrowColor}`,
+    `LineThickness ${G.arrowThickness}`,
+    `FontColor ${G.arrowFontColor}`,
+    `FontSize ${G.arrowFontSize}`,
+  ]));
+
+  // Sequence
+  parts.push('  sequenceDiagram {');
+  parts.push(block('participant', [
+    `BackgroundColor ${S.participantBg}`,
+    `LineColor ${S.participantBorder}`,
+    `FontColor ${S.participantFontColor}`,
+  ]));
+  parts.push(block('actor', [
+    `BackgroundColor ${S.actorBg}`,
+    `LineColor ${S.actorBorder}`,
+    `FontColor ${S.actorFontColor}`,
+  ]));
+  parts.push(block('arrow', [
+    `LineColor ${S.arrowColor}`,
+    `FontColor ${S.arrowFontColor}`,
+    `FontSize ${S.arrowFontSize}`,
+  ]));
+  parts.push(block('lifeLine', [
+    `LineColor ${S.lifelineBorder}`,
+    `BackgroundColor ${S.lifelineBackground}`,
+  ]));
+  parts.push(block('group', [
+    `BackgroundColor ${S.groupBg}`,
+    `LineColor ${S.groupBorder}`,
+    `FontColor ${S.groupHeaderFontColor}`,
+  ]));
+  parts.push(block('divider', [
+    `BackgroundColor ${S.dividerBg}`,
+    `LineColor ${S.dividerBorder}`,
+  ]));
+  parts.push(block('box', [
+    `BackgroundColor ${S.boxBg}`,
+    `LineColor ${S.boxBorder}`,
+  ]));
+  parts.push('  }');
+
+  // Class
+  parts.push('  classDiagram {');
+  parts.push(block('class', [
+    `BackgroundColor ${C.classBg}`,
+    `LineColor ${C.classBorder}`,
+    `FontColor ${C.classFontColor}`,
+    block('header', [`BackgroundColor ${C.classHeaderBg}`]),
+    block('attribute', [
+      `FontColor ${C.classAttributeFontColor}`,
+      `FontSize ${C.classAttributeFontSize}`,
+    ]),
+  ]));
+  parts.push(block('interface', [
+    `BackgroundColor ${C.interfaceBg}`,
+    `LineColor ${C.interfaceBorder}`,
+  ]));
+  parts.push(block('abstract', [
+    `BackgroundColor ${C.abstractBg}`,
+    `LineColor ${C.abstractBorder}`,
+  ]));
+  parts.push(block('enum', [
+    `BackgroundColor ${C.enumBg}`,
+    `LineColor ${C.enumBorder}`,
+  ]));
+  parts.push(block('arrow', [
+    `LineColor ${C.arrowColor}`,
+    `FontColor ${C.arrowFontColor}`,
+  ]));
+  parts.push(block('package', [
+    `BackgroundColor ${C.packageBg}`,
+    `LineColor ${C.packageBorder}`,
+  ]));
+  parts.push('  }');
+
+  // Activity
+  parts.push('  activityDiagram {');
+  parts.push(block('activity', [
+    `BackgroundColor ${A.bg}`,
+    `LineColor ${A.border}`,
+    `FontColor ${A.fontColor}`,
+  ]));
+  parts.push(block('diamond', [
+    `BackgroundColor ${A.diamondBg}`,
+    `LineColor ${A.diamondBorder}`,
+    `FontColor ${A.diamondFontColor}`,
+  ]));
+  parts.push(block('arrow', [
+    `LineColor ${A.arrowColor}`,
+    `FontColor ${A.arrowFontColor}`,
+  ]));
+  parts.push(block('circle', [
+    `BackgroundColor ${A.startColor}`,
+  ]));
+  parts.push('  }');
+
+  // Component
+  parts.push('  componentDiagram {');
+  parts.push(block('component', [
+    `BackgroundColor ${Comp.componentBg}`,
+    `LineColor ${Comp.componentBorder}`,
+    `FontColor ${Comp.componentFontColor}`,
+  ]));
+  parts.push(block('interface', [
+    `BackgroundColor ${Comp.interfaceBg}`,
+    `LineColor ${Comp.interfaceBorder}`,
+  ]));
+  parts.push(block('database', [
+    `BackgroundColor ${Comp.databaseBg}`,
+    `LineColor ${Comp.databaseBorder}`,
+  ]));
+  parts.push(block('cloud', [
+    `BackgroundColor ${Comp.cloudBg}`,
+    `LineColor ${Comp.cloudBorder}`,
+  ]));
+  parts.push(block('node', [
+    `BackgroundColor ${Comp.nodeBg}`,
+    `LineColor ${Comp.nodeBorder}`,
+  ]));
+  parts.push('  }');
+
+  // State
+  parts.push('  stateDiagram {');
+  parts.push(block('state', [
+    `BackgroundColor ${St.stateBg}`,
+    `LineColor ${St.stateBorder}`,
+    `FontColor ${St.stateFontColor}`,
+  ]));
+  parts.push(block('arrow', [
+    `LineColor ${St.arrowColor}`,
+  ]));
+  parts.push('  }');
+
+  // Use case
+  parts.push('  useCaseDiagram {');
+  parts.push(block('actor', [
+    `BackgroundColor ${U.actorBg}`,
+    `LineColor ${U.actorBorder}`,
+  ]));
+  parts.push(block('usecase', [
+    `BackgroundColor ${U.usecaseBg}`,
+    `LineColor ${U.usecaseBorder}`,
+    `FontColor ${U.usecaseFontColor}`,
+  ]));
+  parts.push(block('arrow', [
+    `LineColor ${U.arrowColor}`,
+  ]));
+  parts.push('  }');
+
+  // Notes (applies wherever notes appear)
+  parts.push(block('note', [
+    `BackgroundColor ${N.bg}`,
+    `LineColor ${N.border}`,
+    `FontColor ${N.fontColor}`,
+    `FontSize ${N.fontSize}`,
+  ]));
+
+  parts.push('</style>');
+
+  // A handful of properties don't have CSS equivalents yet; keep them as
+  // skinparam after the style block.
+  const fallback: string[] = [];
+  if (G.lineType) fallback.push(`skinparam linetype ${G.lineType}`);
+  fallback.push(`skinparam Nodesep ${G.nodesep}`);
+  fallback.push(`skinparam Ranksep ${G.ranksep}`);
+  fallback.push(`skinparam defaultFontName ${q(G.fontName)}`);  // some renderers still honor this
+  if (Comp.packageStyle) fallback.push(`skinparam PackageStyle ${Comp.packageStyle}`);
+
+  return parts.join('\n') + '\n' + fallback.join('\n');
+}
+
 export function generateSkinparams(props: StyleProperties): string {
   const lines: string[] = [];
   const G = props.global;

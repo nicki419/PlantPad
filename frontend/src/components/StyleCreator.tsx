@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  DEFAULT_PROPERTIES, FONT_OPTIONS, generateSkinparams,
+  DEFAULT_PROPERTIES, FONT_OPTIONS, generateStyleBlock,
   type StyleProperties,
 } from '../lib/styleProperties';
 import { StylePreviewPane } from './StylePreviewPane';
@@ -71,7 +71,7 @@ export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
   const [selectedTemplate, setSelectedTemplate] = useState('sequence');
   const [section, setSection] = useState<SectionKey>('global');
 
-  const styleSource = rawMode ? rawSource : generateSkinparams(props);
+  const styleSource = rawMode ? rawSource : generateStyleBlock(props);
 
   function update<K extends keyof StyleProperties>(s: K, key: keyof StyleProperties[K], value: unknown) {
     setProps(p => ({ ...p, [s]: { ...p[s], [key]: value } }));

@@ -1,7 +1,26 @@
-import { useRef } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import type { FileNode, Project } from '../types';
 import { Icon } from './Icon';
 import { ProjectSwitcher } from './ProjectSwitcher';
+
+// Persisted per-project collapse state. Stored in localStorage as a set of
+// folder paths that are CLOSED (default = open). Keyed by project id so
+// switching projects doesn't bleed state across.
+function loadCollapsed(projectId: number | undefined): Set<string> {
+  if (projectId === undefined) return new Set();
+  try {
+    const raw = localStorage.getItem(`plantpad.tree.collapsed.${projectId}`);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.filter(s => typeof s === 'string') : []);
+  } catch { return new Set(); }
+}
+function saveCollapsed(projectId: number | undefined, collapsed: Set<string>) {
+  if (projectId === undefined) return;
+  try {
+    localStorage.setItem(`plantpad.tree.collapsed.${projectId}`, JSON.stringify(Array.from(collapsed)));
+  } catch { /* quota or disabled storage — silent */ }
+}
 
 interface SidebarProps {
   tree: FileNode[];
@@ -40,17 +59,22 @@ function filterTree(nodes: FileNode[], query: string): FileNode[] {
   });
 }
 
-function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: {
+function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: {
   node: FileNode; activePath: string;
+  isCollapsed: (path: string) => boolean;
+  onToggleCollapse: (path: string) => void;
   onPick: (n: FileNode) => void; onRename: (n: FileNode) => void;
   onDuplicate: (n: FileNode) => void; onDelete: (n: FileNode) => void;
   onDeleteFolder: (n: FileNode) => void; onMoveFile: (src: string, targetFolder: string) => void;
 }) {
   if (node.type === 'folder') {
+    // node.open === false comes from search filter (force-open). Otherwise use
+    // the persisted collapse state for this folder.
+    const collapsed = node.open === false ? false : isCollapsed(node.path);
     return (
       <div className="tree-group">
         <div
-          className="tree-row folder"
+          className={`tree-row folder${collapsed ? ' collapsed' : ''}`}
           onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }}
           onDragLeave={e => {
             if (e.currentTarget.contains(e.relatedTarget as Node)) return;
@@ -63,16 +87,27 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
             if (src) onMoveFile(src, node.path);
           }}
         >
-          <span className="tree-label"><Icon name="folder" size={13} /> {node.name}</span>
+          <button
+            type="button"
+            className="tree-folder-toggle"
+            onClick={() => onToggleCollapse(node.path)}
+            title={collapsed ? 'Expand' : 'Collapse'}
+            aria-label={collapsed ? 'Expand folder' : 'Collapse folder'}
+            aria-expanded={!collapsed}
+          >
+            <span className={`tree-chevron${collapsed ? '' : ' open'}`}>▸</span>
+            <Icon name="folder" size={13} /> {node.name}
+          </button>
           <span className="tree-actions">
             <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
             <button className="tree-action danger" title="Delete" onClick={() => onDeleteFolder(node)}><Icon name="x" size={11} /></button>
           </span>
         </div>
-        {node.open !== false && (
+        {!collapsed && (
           <div className="tree-children">
             {node.children?.map(child => (
               <TreeNode key={child.path} node={child} activePath={activePath}
+                isCollapsed={isCollapsed} onToggleCollapse={onToggleCollapse}
                 onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
                 onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
             ))}
@@ -107,6 +142,19 @@ export function Sidebar({
 }: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
   const visibleTree = filterTree(tree, searchQuery);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => loadCollapsed(activeProject?.id));
+  // Re-load collapse state whenever the active project changes.
+  useEffect(() => { setCollapsed(loadCollapsed(activeProject?.id)); }, [activeProject?.id]);
+  const toggleCollapse = useCallback((path: string) => {
+    setCollapsed(prev => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      saveCollapsed(activeProject?.id, next);
+      return next;
+    });
+  }, [activeProject?.id]);
+  const isCollapsed = useCallback((path: string) => collapsed.has(path), [collapsed]);
 
   function handleDragOver(e: React.DragEvent) {
     const el = treeRef.current;
@@ -137,6 +185,7 @@ export function Sidebar({
         {visibleTree.length > 0
           ? visibleTree.map(node => (
             <TreeNode key={node.path} node={node} activePath={activePath}
+              isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse}
               onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
               onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
           ))
