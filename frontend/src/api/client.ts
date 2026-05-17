@@ -59,6 +59,28 @@ export const projectsApi = {
     }),
   removeMember: (id: number, userId: number) =>
     request<void>(`/api/projects/${id}/members/${userId}`, { method: 'DELETE' }),
+  /** Trigger a browser download of the project as a .zip. */
+  exportZip: async (id: number, name: string): Promise<void> => {
+    const resp = await fetch(`/api/projects/${id}/export.zip`, { credentials: 'include' });
+    if (!resp.ok) throw new Error(`Export failed: ${resp.statusText}`);
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name.replace(/[^A-Za-z0-9._-]/g, '-')}.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
+  /** Create a new project from an uploaded .zip; returns the new project. */
+  importZip: async (name: string, file: File): Promise<Project> => {
+    const form = new FormData();
+    form.append('archive', file);
+    const resp = await fetch(
+      `/api/projects/import-zip?name=${encodeURIComponent(name)}`,
+      { method: 'POST', body: form, credentials: 'include' },
+    );
+    if (!resp.ok) throw new Error(await resp.text() || `Import failed: ${resp.statusText}`);
+    return resp.json() as Promise<Project>;
+  },
 };
 
 export async function fetchWorkspaceTree(projectId: number): Promise<FileNode[]> {

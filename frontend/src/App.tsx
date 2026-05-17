@@ -253,9 +253,31 @@ export function App() {
   const source = documents[activeTab?.path ?? ''] ?? '';
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
 
+  // Recent files — most-recently-opened path list, persisted per project.
+  // `pushRecent` is called on every successful file open; the dropdown in the
+  // File menu reads from localStorage on render so it stays in sync across
+  // tabs of the same browser session.
+  const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  useEffect(() => {
+    if (!activeProject) { setRecentFiles([]); return; }
+    try {
+      const raw = localStorage.getItem(`plantpad.recent.${activeProject.id}`);
+      setRecentFiles(raw ? (JSON.parse(raw) as string[]).filter(s => typeof s === 'string') : []);
+    } catch { setRecentFiles([]); }
+  }, [activeProject?.id]);
+  function pushRecent(path: string) {
+    if (!activeProject) return;
+    setRecentFiles(prev => {
+      const next = [path, ...prev.filter(p => p !== path)].slice(0, 10);
+      try { localStorage.setItem(`plantpad.recent.${activeProject.id}`, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
+
   function openTab(path: string, content: string) {
     setDocuments(d => ({ ...d, [path]: content }));
     setSavedDocuments(s => ({ ...s, [path]: s[path] !== undefined ? s[path] : content }));
+    pushRecent(path);
     setOpenTabs(tabs => {
       if (tabs.find(t => t.path === path)) return tabs;
       const name = path.split('/').pop() ?? path;
@@ -474,6 +496,33 @@ export function App() {
     }
   };
 
+  // Desktop drag-drop import: writes the dropped file into the project root.
+  // If the name collides, appends `-N` until unique.
+  const handleImportFile = async (name: string, content: string) => {
+    if (!activeProject) return;
+    const normalize = (s: string) => /\.(puml|plantuml|wsd|iuml)$/i.test(s) ? s : `${s.replace(/\.[^.]+$/, '')}.puml`;
+    const baseName = normalize(name);
+    let path = baseName;
+    const existing = new Set(collectFilePaths(tree));
+    let n = 2;
+    while (existing.has(path)) {
+      const m = baseName.match(/^(.*?)(\.\w+)?$/);
+      const stem = m ? m[1] : baseName;
+      const ext = m && m[2] ? m[2] : '.puml';
+      path = `${stem}-${n}${ext}`;
+      n++;
+      if (n > 100) break;
+    }
+    try {
+      const payload = await createFile(path, content, activeProject.id);
+      await refreshTree();
+      openTab(payload.path, content);
+      setStatusMessage(`imported ${payload.path}`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : 'import failed');
+    }
+  };
+
   const handleMoveFile = async (sourcePath: string, targetFolder: string) => {
     if (!activeProject) return;
     const filename = sourcePath.split('/').pop() ?? sourcePath;
@@ -665,6 +714,8 @@ export function App() {
         onNewFolder={handleNewFolder}
         onSave={handleSave}
         onFormat={handleFormat}
+        recentFiles={recentFiles}
+        onOpenRecent={path => handleOpenPath(path)}
         hasActiveFile={!!activeTab}
         visualMode={visualMode}
         onToggleVisual={() => setVisualMode(v => !v)}
@@ -689,6 +740,7 @@ export function App() {
           onDeleteFolder={handleDeleteFolder}
           onMoveFile={handleMoveFile}
           onShowHistory={node => setHistoryForPath(node.path)}
+          onImportFile={handleImportFile}
           activeProject={activeProject}
           projects={projects}
           onProjectSwitch={setActiveProject}

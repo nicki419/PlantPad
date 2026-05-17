@@ -227,33 +227,34 @@ is missing. ~5h.
 
 # Sprint 6 — File system polish
 
-- [ ] **CP6.1 — Recent files dropdown**
-  Track in localStorage (`plantpad.recent.<projectId>`), max 10. Render under
-  File menu in header.
-  Result:
+- [x] **CP6.1 — Recent files dropdown**
+  Result: 2026-05-17 — `recentFiles` state in App, persisted per-project at
+  `plantpad.recent.<projectId>` (max 10). `pushRecent` called from `openTab`.
+  Header File menu renders a "Recent files" section below New File / New Folder.
 
-- [ ] **CP6.2 — Desktop drag-drop .puml import**
-  Add `onDrop` to Sidebar's root container; reads dropped file content, calls
-  `createFile`.
-  Result:
+- [x] **CP6.2 — Desktop drag-drop .puml import**
+  Result: 2026-05-17 — Sidebar tree container handles `Files` drops. Filters
+  to `.puml/.plantuml/.wsd/.iuml/.txt`. App.handleImportFile picks a unique
+  name (collision → `-N` suffix), calls `createFile`, opens as active tab.
 
-- [ ] **CP6.3 — Project zip export**
-  Backend `GET /api/projects/{pid}/export.zip` streams a zip of the project's
-  diagrams folder.
-  Files: `backend/app/projects.py`, `backend/app/workspace.py`.
-  Result:
+- [x] **CP6.3 — Project zip export**
+  Result: 2026-05-17 — Backend `GET /api/projects/{pid}/export.zip` streams
+  a zipfile of every non-hidden file under `data/projects/<pid>/diagrams/`.
+  Versions and dotfiles excluded.
 
-- [ ] **CP6.4 — Project zip import**
-  Backend `POST /api/projects/import-zip` (multipart): creates a new project,
-  unzips into it, returns new project id.
-  Result:
+- [x] **CP6.4 — Project zip import**
+  Result: 2026-05-17 — Backend `POST /api/projects/import-zip?name=...`
+  multipart. Creates project, unzips into its diagrams folder, zip-slip
+  defense via resolved-relative check, extension filter.
 
-- [ ] **CP6.5 — Frontend UI for zip import/export**
-  Buttons on Project Switcher modal.
-  Result:
+- [x] **CP6.5 — Frontend UI for zip import/export**
+  Result: 2026-05-17 — `projectsApi.exportZip(id, name)` triggers a browser
+  download. `projectsApi.importZip(name, file)` uploads multipart, returns
+  the created project. ProjectSwitcher: ⬇ button per project (export),
+  ⬆ Import zip button next to + New project.
 
-- [ ] **CP6.6 — Deploy + push**
-  Result:
+- [x] **CP6.6 — Deploy + push**
+  Result: 2026-05-17 — Built clean, container up.
 
 ---
 

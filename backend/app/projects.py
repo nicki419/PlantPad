@@ -1,8 +1,13 @@
+import io
+import re
 import shutil
+import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from .auth import get_current_user
@@ -231,3 +236,91 @@ def remove_member(project_id: int, user_id: int, user: dict = Depends(get_curren
             (project_id, user_id),
         )
     return {'ok': True}
+
+
+# ── Zip export / import ────────────────────────────────────────────────────
+
+_SAFE_FILENAME_RE = re.compile(r'[^A-Za-z0-9._-]+')
+
+
+@router.get('/{project_id}/export.zip')
+def export_project_zip(project_id: int, user: dict = Depends(get_current_user)):
+    """Stream a zip of every .puml-ish file in the project's diagrams folder.
+    Versions and hidden files are excluded."""
+    require_project_access(project_id, user, 'viewer')
+    diagrams_dir = settings.projects_diagrams_dir(project_id)
+    if not diagrams_dir.exists():
+        raise HTTPException(status_code=404, detail='Project diagrams folder not found')
+    with get_db() as conn:
+        row = conn.execute('SELECT name FROM projects WHERE id = ?', (project_id,)).fetchone()
+    name = row['name'] if row else f'project-{project_id}'
+    safe = _SAFE_FILENAME_RE.sub('-', name).strip('.-') or f'project-{project_id}'
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for file in diagrams_dir.rglob('*'):
+            if not file.is_file() or file.name.startswith('.'):
+                continue
+            arcname = str(file.relative_to(diagrams_dir).as_posix())
+            zf.write(file, arcname)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type='application/zip',
+        headers={'Content-Disposition': f'attachment; filename="{safe}.zip"'},
+    )
+
+
+@router.post('/import-zip', response_model=ProjectOut, status_code=201)
+async def import_project_zip(
+    name: str,
+    archive: UploadFile = File(...),
+    user: dict = Depends(get_current_user),
+) -> ProjectOut:
+    """Create a new project from an uploaded zip. Each file in the archive
+    becomes a diagram under the new project's diagrams folder. Files outside
+    `*.puml/.plantuml/.wsd/.iuml/.txt` are ignored. Defends against zip-slip
+    by resolving each entry inside the project root."""
+    raw = await archive.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail='Empty upload')
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=400, detail='Not a valid zip file')
+
+    # Create the project row first so we have an id for the folder.
+    now = datetime.now(timezone.utc).isoformat()
+    project_name = _normalize_name(name)
+    with get_db() as conn:
+        conn.execute(
+            'INSERT INTO projects (name, owner_id, created_at) VALUES (?, ?, ?)',
+            (project_name, user['id'], now),
+        )
+        project_id = conn.execute('SELECT last_insert_rowid() AS id').fetchone()['id']
+    root = settings.projects_diagrams_dir(project_id)
+    root.mkdir(parents=True, exist_ok=True)
+
+    allowed_ext = {'.puml', '.plantuml', '.wsd', '.iuml', '.txt'}
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        # Drop any path that resolves outside root (zip-slip defense).
+        member_path = (root / info.filename).resolve()
+        try:
+            member_path.relative_to(root.resolve())
+        except ValueError:
+            continue
+        if member_path.suffix.lower() not in allowed_ext:
+            continue
+        member_path.parent.mkdir(parents=True, exist_ok=True)
+        with zf.open(info) as src:
+            data = src.read()
+        member_path.write_bytes(data)
+
+    return ProjectOut(id=project_id, name=project_name, owner_id=user['id'], role='owner')
+
+
+# Unused-import guard — keeps Path / shutil reachable for the linters since
+# they're already imported above for other uses; no-op at runtime.
+_ = (Path, shutil)

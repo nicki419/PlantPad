@@ -88,11 +88,20 @@ export function ProjectSwitcher({ activeProject, projects, onSwitch, onProjectsC
                     </button>
                   )}
                   <span className={`project-role-badge role-${p.role}`}>{p.role}</span>
-                  {p.role === 'owner' && renamingId !== p.id && (
+                  {p.role !== 'viewer' && renamingId !== p.id && (
                     <span className="project-actions">
-                      <button title="Rename" onClick={() => { setRenamingId(p.id); setRenameValue(p.name); }}>✎</button>
-                      <button title="Manage members" onClick={() => { setManagingProject(p); setPanelOpen(false); }}>👥</button>
-                      <button title="Delete" className="danger" onClick={() => handleDelete(p.id)}>✕</button>
+                      <button
+                        title="Download project as .zip"
+                        onClick={async () => {
+                          try { await projectsApi.exportZip(p.id, p.name); }
+                          catch (e) { alert(e instanceof Error ? e.message : 'Export failed'); }
+                        }}
+                      >⬇</button>
+                      {p.role === 'owner' && <>
+                        <button title="Rename" onClick={() => { setRenamingId(p.id); setRenameValue(p.name); }}>✎</button>
+                        <button title="Manage members" onClick={() => { setManagingProject(p); setPanelOpen(false); }}>👥</button>
+                        <button title="Delete" className="danger" onClick={() => handleDelete(p.id)}>✕</button>
+                      </>}
                     </span>
                   )}
                 </div>
@@ -112,7 +121,34 @@ export function ProjectSwitcher({ activeProject, projects, onSwitch, onProjectsC
                 <button className="btn sm" onClick={() => setCreating(false)}>Cancel</button>
               </div>
             ) : (
-              <button className="btn sm project-new-btn" onClick={() => setCreating(true)}>+ New project</button>
+              <div className="project-new-row">
+                <button className="btn sm project-new-btn" onClick={() => setCreating(true)}>+ New project</button>
+                <label className="btn sm" title="Import project from a .zip">
+                  ⬆ Import zip
+                  <input
+                    type="file"
+                    accept=".zip"
+                    style={{ display: 'none' }}
+                    onChange={async e => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      e.target.value = '';
+                      const name = (window.prompt('Name for the new project:', file.name.replace(/\.zip$/i, '')) ?? '').trim();
+                      if (!name) return;
+                      try {
+                        const created = await projectsApi.importZip(name, file);
+                        const updated = await projectsApi.list();
+                        onProjectsChange(updated);
+                        const p = updated.find(x => x.id === created.id) ?? created;
+                        onSwitch(p);
+                        setPanelOpen(false);
+                      } catch (err) {
+                        alert(err instanceof Error ? err.message : 'Import failed');
+                      }
+                    }}
+                  />
+                </label>
+              </div>
             )}
           </div>
         )}

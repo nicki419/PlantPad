@@ -36,6 +36,8 @@ interface SidebarProps {
   onDeleteFolder: (node: FileNode) => void;
   onMoveFile: (sourcePath: string, targetFolder: string) => void;
   onShowHistory: (node: FileNode) => void;
+  /** Called when the user drops a .puml file from the OS onto the tree. */
+  onImportFile?: (name: string, content: string) => void;
   activeProject: Project | null;
   projects: Project[];
   onProjectSwitch: (project: Project) => void;
@@ -142,7 +144,7 @@ function TreeNode({ node, activePath, isCollapsed, onToggleCollapse, onPick, onR
 export function Sidebar({
   tree, activePath, searchQuery, onSearchQueryChange,
   onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile,
-  onShowHistory,
+  onShowHistory, onImportFile,
   activeProject, projects, onProjectSwitch, onProjectsChange,
 }: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
@@ -162,12 +164,32 @@ export function Sidebar({
   const isCollapsed = useCallback((path: string) => collapsed.has(path), [collapsed]);
 
   function handleDragOver(e: React.DragEvent) {
+    // If the user is dragging files from the OS, accept the drop.
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
     const el = treeRef.current;
     if (!el) return;
     const { top, bottom } = el.getBoundingClientRect();
     const edge = 40;
     if (e.clientY < top + edge) el.scrollTop -= 8;
     else if (e.clientY > bottom - edge) el.scrollTop += 8;
+  }
+
+  async function handleFileDrop(e: React.DragEvent) {
+    const files = e.dataTransfer.files;
+    if (!files || files.length === 0 || !onImportFile) return;
+    e.preventDefault();
+    // Only PlantUML-ish files. Anything else is ignored to avoid surprising imports.
+    const supported = /\.(puml|plantuml|wsd|iuml|txt)$/i;
+    for (const file of Array.from(files)) {
+      if (!supported.test(file.name)) continue;
+      try {
+        const text = await file.text();
+        onImportFile(file.name, text);
+      } catch { /* swallow per-file errors so other files still import */ }
+    }
   }
 
   return (
@@ -186,7 +208,7 @@ export function Sidebar({
         <Icon name="search" size={12} />
         <input placeholder="Find in project…" value={searchQuery} onChange={e => onSearchQueryChange(e.target.value)} />
       </label>
-      <div className="tree" ref={treeRef} onDragOver={handleDragOver}>
+      <div className="tree" ref={treeRef} onDragOver={handleDragOver} onDrop={handleFileDrop}>
         {visibleTree.length > 0
           ? visibleTree.map(node => (
             <TreeNode key={node.path} node={node} activePath={activePath}
