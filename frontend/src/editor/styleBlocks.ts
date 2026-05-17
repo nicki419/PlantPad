@@ -133,6 +133,15 @@ export interface Palette {
   noteBorder?: string;
   noteFontColor?: string;
   noteFontSize?: number;
+  // Gantt
+  ganttTaskBg?: string;
+  ganttTaskBorder?: string;
+  ganttTaskFontColor?: string;
+  ganttMilestoneBg?: string;
+  ganttMilestoneBorder?: string;
+  ganttArrow?: string;
+  ganttSeparatorBg?: string;
+  ganttSeparatorBorder?: string;
 }
 
 /** Convert a Palette into a PlantUML `<style>` block. Defaults derived from
@@ -325,6 +334,34 @@ export function cssBlock(p: Palette): string {
   out.push(`    LineColor ${get('noteBorder', p.border)}`);
   out.push(`    FontColor ${get('noteFontColor', p.text)}`);
   if (p.noteFontSize !== undefined) out.push(`    FontSize ${p.noteFontSize}`);
+  out.push('  }');
+
+  // ── ganttDiagram — task bars, milestones, arrows, separators, notes.
+  // Defaults derive from the global palette so gantts pick up the theme too.
+  out.push('  ganttDiagram {');
+  out.push(`    BackgroundColor ${p.bg}`);
+  out.push(`    FontColor ${p.text}`);
+  out.push('    task {');
+  out.push(`      BackgroundColor ${get('ganttTaskBg', get('classBg', p.bg))}`);
+  out.push(`      LineColor ${get('ganttTaskBorder', get('classBorder', p.border))}`);
+  out.push(`      FontColor ${get('ganttTaskFontColor', p.text)}`);
+  out.push('    }');
+  out.push('    milestone {');
+  out.push(`      BackgroundColor ${get('ganttMilestoneBg', p.arrow)}`);
+  out.push(`      LineColor ${get('ganttMilestoneBorder', p.arrow)}`);
+  out.push('    }');
+  out.push('    arrow {');
+  out.push(`      LineColor ${get('ganttArrow', p.arrow)}`);
+  out.push('    }');
+  out.push('    separator {');
+  out.push(`      BackgroundColor ${get('ganttSeparatorBg', p.bg)}`);
+  out.push(`      LineColor ${get('ganttSeparatorBorder', p.border)}`);
+  out.push('    }');
+  out.push('    note {');
+  out.push(`      BackgroundColor ${get('noteBg', p.bg)}`);
+  out.push(`      LineColor ${get('noteBorder', p.border)}`);
+  out.push(`      FontColor ${get('noteFontColor', p.text)}`);
+  out.push('    }');
   out.push('  }');
 
   out.push('</style>');

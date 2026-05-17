@@ -440,8 +440,91 @@ export function generateStyleBlock(props: StyleProperties): string {
     `FontSize ${N.fontSize}`,
   ]));
 
+  // Gantt — supported via PlantUML's CSS-style block at the diagram level.
+  parts.push('  ganttDiagram {');
+  parts.push(`    BackgroundColor ${G.backgroundColor}`);
+  parts.push(`    FontColor ${G.fontColor}`);
+  parts.push(`    task {`);
+  parts.push(`      BackgroundColor ${C.classBg}`);
+  parts.push(`      LineColor ${C.classBorder}`);
+  parts.push(`      FontColor ${G.fontColor}`);
+  parts.push(`    }`);
+  parts.push(`    milestone {`);
+  parts.push(`      BackgroundColor ${G.arrowColor}`);
+  parts.push(`      LineColor ${G.arrowColor}`);
+  parts.push(`    }`);
+  parts.push(`    arrow {`);
+  parts.push(`      LineColor ${G.arrowColor}`);
+  parts.push(`    }`);
+  parts.push(`    separator {`);
+  parts.push(`      LineColor ${G.defaultBorderColor}`);
+  parts.push(`      BackgroundColor ${G.backgroundColor}`);
+  parts.push(`    }`);
+  parts.push(`    note {`);
+  parts.push(`      BackgroundColor ${N.bg}`);
+  parts.push(`      LineColor ${N.border}`);
+  parts.push(`      FontColor ${N.fontColor}`);
+  parts.push(`    }`);
+  parts.push('  }');
+
   parts.push('</style>');
   return parts.join('\n');
+}
+
+/**
+ * Convert a legacy skinparam-based style block into the modern CSS `<style>`
+ * form. Non-skinparam lines (comments, `!include`, `!option`, etc.) are
+ * preserved verbatim around the new block.
+ *
+ * Wiring: called from every style-import path (raw paste, JSON import, share
+ * link) so users can drop a skinparam snippet and have it stored in the
+ * modern form, and from export so legacy DB entries roundtrip as CSS.
+ *
+ * If the source has no `skinparam` lines, returns it unchanged.
+ */
+export function migrateStyleSource(source: string): string {
+  const hasSkin = /\bskinparam\b/i.test(source);
+  if (!hasSkin) return source;
+
+  // Parse skinparams into structured props, fill missing fields from defaults
+  // so generateStyleBlock can emit a full CSS block.
+  const partial = parseSkinparams(source);
+  const merged: StyleProperties = mergeProps(DEFAULT_PROPERTIES, partial);
+  const cssBlock = generateStyleBlock(merged);
+
+  // Strip skinparam lines, leave everything else. Find the index of the first
+  // skinparam line so we can splice the CSS block in at the same spot
+  // (preserves the user's intended ordering of comments / !includes).
+  const lines = source.split('\n');
+  let firstSkinparamIdx = -1;
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*skinparam\b/i.test(line)) {
+      if (firstSkinparamIdx === -1) firstSkinparamIdx = kept.length;
+      continue;
+    }
+    kept.push(line);
+  }
+  if (firstSkinparamIdx < 0) firstSkinparamIdx = 0;
+  kept.splice(firstSkinparamIdx, 0, cssBlock);
+  return kept.join('\n');
+}
+
+/** Recursive merge — Partial<StyleProperties> overlays on full defaults. */
+function mergeProps(base: StyleProperties, patch: Partial<StyleProperties>): StyleProperties {
+  const out: StyleProperties = JSON.parse(JSON.stringify(base));
+  for (const key of Object.keys(patch)) {
+    const k = key as keyof StyleProperties;
+    const v = patch[k];
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const target = out[k] as unknown as Record<string, unknown>;
+      Object.assign(target, v as Record<string, unknown>);
+    } else if (v !== undefined) {
+      (out as unknown as Record<string, unknown>)[key] = v;
+    }
+  }
+  return out;
 }
 
 export function parseSkinparams(source: string): Partial<StyleProperties> {

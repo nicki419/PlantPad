@@ -9,6 +9,7 @@ import { StyleCreator } from './StyleCreator';
 
 // Import STYLE_PRESETS from the project's canonical location:
 import { STYLE_PRESETS, CATEGORY_LABELS, type StylePreset, type StyleCategory } from '../editor/styleBlocks';
+import { migrateStyleSource } from '../lib/styleProperties';
 
 type Tab = 'library' | 'create' | 'shared';
 type CategoryFilter = 'all' | StyleCategory;
@@ -45,14 +46,18 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   async function handleImportRawPaste() {
     setRawPasteError('');
     const cleaned = rawPaste.trim();
-    if (!cleaned) { setRawPasteError('Paste a block of skinparam / !option lines first.'); return; }
-    if (!/skinparam|!option|!include/i.test(cleaned)) {
-      setRawPasteError("Doesn't look like a PlantUML style block — expected `skinparam` or `!option` lines.");
+    if (!cleaned) { setRawPasteError('Paste a PlantUML style block (CSS <style>…</style> or legacy skinparam lines).'); return; }
+    if (!/<\s*style\s*>|skinparam|!option|!include/i.test(cleaned)) {
+      setRawPasteError("Doesn't look like a PlantUML style block — expected a <style> block or skinparam/!option lines.");
       return;
     }
     const name = rawPasteName.trim() || `Pasted style ${new Date().toISOString().slice(0, 16)}`;
     try {
-      const saved = await createServerStyle(name, cleaned);
+      // Auto-migrate legacy skinparam to modern <style> CSS so the saved
+      // style matches everything we now emit and survives PlantUML's
+      // skinparam deprecation warnings.
+      const modernSource = migrateStyleSource(cleaned);
+      const saved = await createServerStyle(name, modernSource);
       setServerStyles(s => [saved, ...s]);
       setRawPaste('');
       setRawPasteName('');
@@ -106,7 +111,8 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
     if (!tokenMatch) { setShareError('Invalid share link or token'); return; }
     try {
       const style = await fetchSharedStyle(tokenMatch[0]);
-      const saved = await createServerStyle(`${style.name} (imported)`, style.source, style.description ?? undefined);
+      const modernSource = migrateStyleSource(style.source);
+      const saved = await createServerStyle(`${style.name} (imported)`, modernSource, style.description ?? undefined);
       setServerStyles(s => [saved, ...s]);
       setTab('library');
     } catch {
@@ -122,7 +128,8 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
       const text = await file.text();
       const parsed = JSON.parse(text);
       if (!parsed.name || !parsed.source) throw new Error('Invalid style file — must have name and source');
-      const saved = await createServerStyle(parsed.name, parsed.source, parsed.description);
+      const modernSource = migrateStyleSource(parsed.source);
+      const saved = await createServerStyle(parsed.name, modernSource, parsed.description);
       setServerStyles(s => [saved, ...s]);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Failed to import style');
@@ -132,7 +139,10 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   }
 
   function handleExportStyle(style: ServerStyle) {
-    const data = JSON.stringify({ name: style.name, description: style.description, source: style.source }, null, 2);
+    // Export in the modern CSS form even if the DB still has skinparams —
+    // recipients get a future-proof file regardless of when this style was saved.
+    const modernSource = migrateStyleSource(style.source);
+    const data = JSON.stringify({ name: style.name, description: style.description, source: modernSource }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -209,7 +219,8 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   }
 
   function handleExportSharedStyle(style: ServerStyle) {
-    const data = JSON.stringify({ name: style.name, description: style.description, source: style.source }, null, 2);
+    const modernSource = migrateStyleSource(style.source);
+    const data = JSON.stringify({ name: style.name, description: style.description, source: modernSource }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -441,7 +452,7 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
             <div className="style-import-divider" />
 
             <div className="ttl small">Or paste raw <code>skinparam</code> block</div>
-            <p className="style-import-hint">Drop any PlantUML style snippet (lines starting with <code>skinparam</code>, <code>!option</code>, etc.). Comments and blank lines are kept.</p>
+            <p className="style-import-hint">Drop any PlantUML style — modern <code>&lt;style&gt;</code> blocks or legacy <code>skinparam</code> lines. Skinparams are auto-converted to <code>&lt;style&gt;</code> CSS on save.</p>
             <label className="field-label">
               Style name
               <input
