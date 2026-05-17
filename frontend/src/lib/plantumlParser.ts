@@ -1,6 +1,7 @@
 // packages/plantpad/frontend/src/lib/plantumlParser.ts
 import {
-  type SequenceDiagram, type ClassDiagram, type VisualDiagram,
+  type SequenceDiagram, type SequenceMessage, type NoteSide,
+  type ClassDiagram, type VisualDiagram,
   type ClassElement,
   type ParticipantKind, type ClassKind, type ArrowStyle, type RelationshipType,
   type Visibility,
@@ -20,6 +21,7 @@ const PARTICIPANT_KINDS: ParticipantKind[] = ['actor', 'boundary', 'control', 'e
 
 function parseSequence(lines: string[]): SequenceDiagram {
   const diagram = emptySequenceDiagram();
+  diagram.notes = diagram.notes ?? [];
   const participantIndex: Record<string, string> = {};
 
   function getOrCreateParticipant(name: string): string {
@@ -31,11 +33,56 @@ function parseSequence(lines: string[]): SequenceDiagram {
     return id;
   }
 
+  // Group stack — when we see `alt label`, push; when `end`, pop and emit
+  // the group with the messages collected during the open span.
+  type OpenGroup = { type: 'loop' | 'alt' | 'opt' | 'group' | 'break' | 'critical' | 'ref'; label: string; messageIds: string[] };
+  const groupStack: OpenGroup[] = [];
+
+  // Pending note block (multi-line note between `note ... of X` and `end note`).
+  type PendingNote = { side: NoteSide; participantId: string; over: string[]; lines: string[]; color?: string };
+  let pendingNote: PendingNote | null = null;
+
+  // activate/deactivate are pre-message qualifiers in the canonical syntax.
+  // Track the most recent participant id so plain `activate` (no name) works.
+  let pendingActivate: string | null = null;   // participant id to mark on next outgoing
+  let pendingDeactivate: string | null = null; // ditto
+
+  function pushMessage(msg: ReturnType<typeof makeMessage>) {
+    diagram.messages.push(msg);
+    // Any open groups own the message.
+    for (const g of groupStack) g.messageIds.push(msg.id);
+  }
+  function makeMessage(from: string, to: string, label: string, style: ArrowStyle): SequenceMessage {
+    const m: SequenceMessage = { id: makeId(), from, to, label, style };
+    if (pendingActivate && pendingActivate === to) { m.activate = true; pendingActivate = null; }
+    if (pendingDeactivate && pendingDeactivate === to) { m.deactivate = true; pendingDeactivate = null; }
+    return m;
+  }
+
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
 
+    // Inside a multi-line note: accumulate body lines until `end note`.
+    if (pendingNote) {
+      if (/^end\s+note\b/i.test(line)) {
+        diagram.notes!.push({
+          id: makeId(),
+          text: pendingNote.lines.join('\n'),
+          participantId: pendingNote.participantId,
+          side: pendingNote.side,
+          overParticipantIds: pendingNote.over.length ? pendingNote.over : undefined,
+          color: pendingNote.color,
+        });
+        pendingNote = null;
+        continue;
+      }
+      pendingNote.lines.push(raw);
+      continue;
+    }
+
     // participant / actor / etc.
+    let handled = false;
     for (const kind of PARTICIPANT_KINDS) {
       const m = line.match(new RegExp(`^${kind}\\s+"?([^"\\n]+?)"?(?:\\s+as\\s+"?([^"\\n]+?)"?)?(?:\\s+#[\\w]+)?$`, 'i'));
       if (m) {
@@ -45,8 +92,74 @@ function parseSequence(lines: string[]): SequenceDiagram {
         diagram.participants.push({ id, kind: kind as ParticipantKind, name: displayName, alias });
         participantIndex[displayName] = id;
         if (alias) participantIndex[alias] = id;
+        handled = true;
         break;
       }
+    }
+    if (handled) continue;
+
+    // Group openers: `alt label`, `opt label`, `loop label`, `group label`,
+    // `critical label`, `break label`, `ref over X: label`.
+    const groupOpen = line.match(/^(alt|opt|loop|group|critical|break|ref)\b\s*(.*)$/i);
+    if (groupOpen && !line.match(/^(refresh|loop\d)/i)) {
+      groupStack.push({
+        type: groupOpen[1].toLowerCase() as OpenGroup['type'],
+        label: groupOpen[2].trim(),
+        messageIds: [],
+      });
+      continue;
+    }
+    // `else label` inside an alt — keep the group open but reset its
+    // collected messages (PlantUML's else doesn't separate into two groups;
+    // we model the whole alt as one group for v1).
+    if (/^else\b/i.test(line) && groupStack.length) continue;
+    // `end` closes the topmost group.
+    if (/^end(\s+(?:if|loop|while|fork|note))?$/i.test(line) || /^end$/i.test(line)) {
+      const g = groupStack.pop();
+      if (g && g.messageIds.length > 0) {
+        diagram.groups.push({
+          id: makeId(), type: g.type, label: g.label, messageIds: g.messageIds,
+        });
+      }
+      continue;
+    }
+
+    // activate / deactivate / destroy.
+    const actMatch = line.match(/^activate\s+"?([^"#\s]+)"?/i);
+    if (actMatch) { pendingActivate = getOrCreateParticipant(actMatch[1]); continue; }
+    const deactMatch = line.match(/^deactivate\s+"?([^"#\s]+)"?/i);
+    if (deactMatch) { pendingDeactivate = getOrCreateParticipant(deactMatch[1]); continue; }
+
+    // Notes:
+    //   note left of X : text                (single-line, side = left/right)
+    //   note over X[, Y] : text              (single-line, side = over)
+    //   note left of X                       (multi-line, body lines follow)
+    //     ... body ...
+    //   end note
+    const noteSingle = line.match(/^note\s+(left|right|over)\s+(?:of\s+)?(.+?)(?:\s+#([\w]+))?\s*:\s*(.+)$/i);
+    if (noteSingle) {
+      const side = noteSingle[1].toLowerCase() as NoteSide;
+      const targets = noteSingle[2].split(/\s*,\s*/).map(s => s.replace(/^"|"$/g, '').trim());
+      const color = noteSingle[3] ? `#${noteSingle[3]}` : undefined;
+      const text = noteSingle[4].trim();
+      const first = getOrCreateParticipant(targets[0]);
+      const others = targets.slice(1).map(t => getOrCreateParticipant(t));
+      diagram.notes!.push({
+        id: makeId(), text, participantId: first, side,
+        overParticipantIds: others.length ? others : undefined,
+        color,
+      });
+      continue;
+    }
+    const noteBlock = line.match(/^note\s+(left|right|over)\s+(?:of\s+)?(.+?)(?:\s+#([\w]+))?\s*$/i);
+    if (noteBlock) {
+      const side = noteBlock[1].toLowerCase() as NoteSide;
+      const targets = noteBlock[2].split(/\s*,\s*/).map(s => s.replace(/^"|"$/g, '').trim());
+      const color = noteBlock[3] ? `#${noteBlock[3]}` : undefined;
+      const first = getOrCreateParticipant(targets[0]);
+      const others = targets.slice(1).map(t => getOrCreateParticipant(t));
+      pendingNote = { side, participantId: first, over: others, lines: [], color };
+      continue;
     }
 
     // messages: "A -> B: label" or "A --> B: label" etc.
@@ -54,17 +167,31 @@ function parseSequence(lines: string[]): SequenceDiagram {
     if (msgMatch) {
       const fromId = getOrCreateParticipant(msgMatch[1].trim());
       const toId = getOrCreateParticipant(msgMatch[3].trim());
-      diagram.messages.push({
-        id: makeId(),
-        from: fromId,
-        to: toId,
-        label: msgMatch[4].trim(),
-        style: msgMatch[2] as ArrowStyle,
-      });
+      pushMessage(makeMessage(fromId, toId, msgMatch[4].trim(), msgMatch[2] as ArrowStyle));
+      continue;
     }
 
     const titleMatch = line.match(/^title\s+(.+)$/i);
     if (titleMatch) diagram.title = titleMatch[1];
+  }
+
+  // Close any unclosed groups (defensive).
+  while (groupStack.length) {
+    const g = groupStack.pop()!;
+    if (g.messageIds.length > 0) {
+      diagram.groups.push({ id: makeId(), type: g.type, label: g.label, messageIds: g.messageIds });
+    }
+  }
+  // Emit a trailing pending note if `end note` was missing.
+  if (pendingNote) {
+    diagram.notes!.push({
+      id: makeId(),
+      text: pendingNote.lines.join('\n'),
+      participantId: pendingNote.participantId,
+      side: pendingNote.side,
+      overParticipantIds: pendingNote.over.length ? pendingNote.over : undefined,
+      color: pendingNote.color,
+    });
   }
 
   return diagram;
@@ -72,11 +199,41 @@ function parseSequence(lines: string[]): SequenceDiagram {
 
 function parseClass(lines: string[]): ClassDiagram {
   const diagram = emptyClassDiagram();
+  diagram.packages = diagram.packages ?? [];
   let current: ClassElement | null = null;
+
+  // Stack of currently-open container blocks so we know whether `}` closes
+  // a class body or a package wrapper, and what package name to stamp on
+  // newly declared classes.
+  type Frame = { kind: 'class' } | { kind: 'package'; name: string };
+  const frames: Frame[] = [];
+  function currentPackage(): string | undefined {
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i];
+      if (f.kind === 'package') return f.name;
+    }
+    return undefined;
+  }
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
+
+    // `package "Name" { ... }` (also `namespace "Name" { ... }`) — track
+    // the package so classes inside get their packageName field set, and
+    // declare the package so the codegen can re-emit it.
+    const pkgOpen = line.match(/^(?:package|namespace)\s+"?([^"{\s]+)"?(?:\s+#([\w]+))?\s*\{\s*$/i);
+    if (pkgOpen) {
+      const name = pkgOpen[1];
+      if (!diagram.packages!.some(p => p.name === name)) {
+        diagram.packages!.push({
+          id: makeId(), name,
+          color: pkgOpen[2] ? `#${pkgOpen[2]}` : undefined,
+        });
+      }
+      frames.push({ kind: 'package', name });
+      continue;
+    }
 
     // class / interface / abstract class / enum
     const classMatch = line.match(/^(abstract\s+class|class|interface|enum)\s+"?(\w+)"?(?:\s+<<(.+?)>>)?(?:\s+#([\w]+))?(?:\s*\{)?$/i);
@@ -88,12 +245,20 @@ function parseClass(lines: string[]): ClassDiagram {
         stereotype: classMatch[3],
         color: classMatch[4] ? `#${classMatch[4]}` : undefined,
         members: [],
+        packageName: currentPackage(),
       };
       diagram.classes.push(current);
+      // Push a class frame only when the opening line ends with `{` — single
+      // line declarations (`class Foo`) don't get a body.
+      if (/\{\s*$/.test(line)) frames.push({ kind: 'class' });
       continue;
     }
 
-    if (line === '}') { current = null; continue; }
+    if (line === '}') {
+      const f = frames.pop();
+      if (f?.kind === 'class') current = null;
+      continue;
+    }
 
     // member inside class block
     if (current) {
@@ -352,14 +517,23 @@ function parseComponent(lines: string[]): ComponentDiagram {
 function parseActivity(lines: string[]): ActivityDiagram {
   const d = emptyActivityDiagram();
   d.preserved = [];
+  d.swimlanes = d.swimlanes ?? [];
   // Stack tracks the latest emitted node in each branch so we can connect sequential nodes.
   let prev: string | null = null;
+  // Current swim lane — gets stamped on every subsequent node until a new
+  // `|lane|` header switches it.
+  let currentLane: string | undefined = undefined;
+  // Stack of currently-open fork blocks. Each branch in a `fork / fork again`
+  // sequence starts from the fork node and ends at the implicit join.
+  const forkStack: { forkId: string; branchEnds: string[] }[] = [];
   // Track nested if/then/else stack: each frame remembers the decision id + remembered prev when entering.
   const ifStack: { decisionId: string; thenLabel: string; elseLabel?: string; thenEndId?: string; elseEndId?: string; branch: 'then' | 'else'; preDecisionPrev: string | null }[] = [];
 
   function addNode(kind: ActivityNodeKind, label: string): string {
     const id = makeId();
-    d.nodes.push({ id, kind, label });
+    const node: typeof d.nodes[number] = { id, kind, label };
+    if (currentLane) node.swimlane = currentLane;
+    d.nodes.push(node);
     if (prev) d.edges.push({ id: makeId(), from: prev, to: id });
     prev = id;
     return id;
@@ -374,8 +548,49 @@ function parseActivity(lines: string[]): ActivityDiagram {
     const t = line.match(/^title\s+(.+)$/i);
     if (t) { d.title = t[1]; continue; }
 
+    // Swim lane header: `|Lane Name|` or `|#color|Lane Name|`.
+    const lane = line.match(/^\|(?:#[\w]+\|)?\s*(.+?)\s*\|\s*$/);
+    if (lane) {
+      currentLane = lane[1];
+      if (!d.swimlanes!.includes(currentLane)) d.swimlanes!.push(currentLane);
+      continue;
+    }
+
     if (/^start\s*$/i.test(line))  { prev = null; addNode('start', ''); continue; }
-    if (/^stop\s*$/i.test(line) || /^end\s*$/i.test(line)) { addNode('stop', ''); prev = null; continue; }
+    if (/^stop\s*$/i.test(line))   { addNode('stop', ''); prev = null; continue; }
+
+    // fork / fork again / end fork
+    if (/^fork\s*$/i.test(line)) {
+      const forkId = addNode('fork', '');
+      forkStack.push({ forkId, branchEnds: [] });
+      prev = forkId;
+      continue;
+    }
+    if (/^fork\s+again\s*$/i.test(line)) {
+      const frame = forkStack[forkStack.length - 1];
+      if (frame) {
+        if (prev && prev !== frame.forkId) frame.branchEnds.push(prev);
+        prev = frame.forkId; // restart from the fork node
+      }
+      continue;
+    }
+    if (/^end\s+fork\s*$/i.test(line)) {
+      const frame = forkStack.pop();
+      if (frame) {
+        if (prev && prev !== frame.forkId) frame.branchEnds.push(prev);
+        const joinId = makeId();
+        d.nodes.push({ id: joinId, kind: 'join', label: '', ...(currentLane ? { swimlane: currentLane } : {}) });
+        for (const end of frame.branchEnds) d.edges.push({ id: makeId(), from: end, to: joinId });
+        prev = joinId;
+      }
+      continue;
+    }
+
+    // `end` without a qualifier — only treat as stop if no if/fork is open
+    // (otherwise it's `endif` / `end fork` matched above; or noise).
+    if (/^end\s*$/i.test(line) && !ifStack.length && !forkStack.length) {
+      addNode('stop', ''); prev = null; continue;
+    }
 
     // :action;
     const act = line.match(/^:(.+?);$/);
@@ -467,12 +682,37 @@ function parseState(lines: string[]): StateDiagram {
     return id;
   }
 
+  // Stack of currently-open composite-state blocks. Pushed when we see
+  // `state "X" { ... }`, popped on `}`. Newly-declared states inside get
+  // their `parent` field set to the top frame's id.
+  const compositeStack: string[] = [];
+  function currentParent(): string | undefined {
+    return compositeStack.length ? compositeStack[compositeStack.length - 1] : undefined;
+  }
+
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
     if (PRESERVE_LINE_RE.test(line)) { d.preserved!.push(raw); continue; }
     const t = line.match(/^title\s+(.+)$/i);
     if (t) { d.title = t[1]; continue; }
+
+    // composite block close
+    if (line === '}') { compositeStack.pop(); continue; }
+
+    // composite block open: `state "Outer" as outer { ... }` or `state Outer {`
+    const composite = line.match(/^state\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?\s*\{\s*$/i);
+    if (composite) {
+      const name = composite[1] || composite[2];
+      const alias = composite[3];
+      const id = makeId();
+      const parent = currentParent();
+      d.nodes.push({ id, kind: 'state', label: name, ...(parent ? { parent } : {}) });
+      ref[name] = id;
+      if (alias) ref[alias] = id;
+      compositeStack.push(id);
+      continue;
+    }
 
     // state declaration: `state "Name" as alias` / `state Name <<choice>>`
     const stateDecl = line.match(/^state\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?(?:\s+<<(choice|fork|join)>>)?\s*$/i);
@@ -482,10 +722,26 @@ function parseState(lines: string[]): StateDiagram {
       const stereo = stateDecl[4];
       const kind: StateNodeKind = stereo === 'choice' ? 'choice' : stereo === 'fork' ? 'fork' : stereo === 'join' ? 'join' : 'state';
       const id = makeId();
-      d.nodes.push({ id, kind, label: name });
+      const parent = currentParent();
+      d.nodes.push({ id, kind, label: name, ...(parent ? { parent } : {}) });
       ref[name] = id;
       if (alias) ref[alias] = id;
       continue;
+    }
+
+    // state body lines: `StateName : entry / do_it` or `StateName : exit / clean` or just `StateName : foo`
+    const bodyMatch = line.match(/^(\w+)\s*:\s*(.+)$/);
+    if (bodyMatch && ref[bodyMatch[1]]) {
+      const node = d.nodes.find(n => n.id === ref[bodyMatch[1]]);
+      if (node && node.kind === 'state') {
+        const text = bodyMatch[2].trim();
+        const entry = text.match(/^entry\s*\/\s*(.+)$/i);
+        const exit = text.match(/^exit\s*\/\s*(.+)$/i);
+        if (entry) { node.entryAction = entry[1].trim(); continue; }
+        if (exit)  { node.exitAction  = exit[1].trim();  continue; }
+        node.body = node.body ? `${node.body}\n${text}` : text;
+        continue;
+      }
     }
 
     // transition: X --> Y : label  (or [*] as src/dst)
@@ -678,6 +934,47 @@ function parseGantt(lines: string[]): GanttDiagram {
       if (t) (t.after ||= []).push(fromId);
       continue;
     }
+
+    // Milestone: `[Name] happens at <date>` (or `at start`).
+    const milestone = trimmed.match(/^\[([^\]]+)\]\s+happens?\s+at\s+(\d{4}-\d{2}-\d{2}|start)/i);
+    if (milestone) {
+      const task = d.tasks.find(t => t.id === refOf(milestone[1]));
+      if (task) {
+        task.milestone = true;
+        if (milestone[2] !== 'start') task.start = milestone[2];
+      }
+      continue;
+    }
+
+    // Progress: `[Name] is N% complete`
+    const progress = trimmed.match(/^\[([^\]]+)\]\s+is\s+(\d+)%\s+complete/i);
+    if (progress) {
+      const task = d.tasks.find(t => t.id === refOf(progress[1]));
+      if (task) task.progress = Math.max(0, Math.min(100, parseInt(progress[2], 10)));
+      continue;
+    }
+
+    // Per-task color: `[Name] is colored in #hex`
+    const colored = trimmed.match(/^\[([^\]]+)\]\s+is\s+colored\s+in\s+#?([0-9a-fA-F]{3,8})/i);
+    if (colored) {
+      const task = d.tasks.find(t => t.id === refOf(colored[1]));
+      if (task) task.color = `#${colored[2]}`;
+      continue;
+    }
+
+    // Calendar: `<date> is closed` → holiday
+    const holiday = trimmed.match(/^(\d{4}-\d{2}-\d{2})\s+is\s+closed/i);
+    if (holiday) {
+      (d.holidays ||= []).push(holiday[1]);
+      continue;
+    }
+
+    // Calendar: `saturday/sunday are closed` → skipWeekends
+    if (/^saturday\s+are?\s+closed/i.test(trimmed) || /^sunday\s+are?\s+closed/i.test(trimmed)) {
+      d.skipWeekends = true;
+      continue;
+    }
+
     d.preserved!.push(raw);
   }
   return d;

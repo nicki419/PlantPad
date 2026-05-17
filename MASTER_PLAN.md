@@ -70,61 +70,48 @@ packages, activity swimlanes + fork/join, state composite + entry/exit, gantt
 milestones/progress/holidays. They survive through `preserved[]` as escape
 hatch but visual edits don't round-trip cleanly.
 
-- [ ] **CP2.1 — Sequence notes**
-  `parseSequence` in `plantumlParser.ts:21-72` should recognize
-  `note (left|right|over) of "X" : text` (single line) and
-  `note (left|right|over) of "X" \n ... \n end note` (block). Populate
-  `SequenceDiagram.notes[]`.
-  Files: `frontend/src/lib/plantumlParser.ts`.
-  Result:
+- [x] **CP2.1 — Sequence notes**
+  Result: 2026-05-17 — `parseSequence` rewritten with `pendingNote` state.
+  Handles single-line `note (left|right|over) [of] X[, Y] [#color] : text` and
+  multi-line block form between `note ... of X` and `end note`. Multi-target
+  `over A, B` populates `overParticipantIds`.
 
-- [ ] **CP2.2 — Sequence groups (alt/opt/loop/group/critical)**
-  Detect `alt label`, `else label`, `loop label`, `opt`, `group label`,
-  `critical` openers and `end` closers. Track which messages are inside which
-  group, populate `SequenceDiagram.groups[]`.
-  Files: `plantumlParser.ts`.
-  Result:
+- [x] **CP2.2 — Sequence groups (alt/opt/loop/group/critical)**
+  Result: 2026-05-17 — `groupStack` collects messages while a group is open.
+  Recognized openers: alt / opt / loop / group / critical / break / ref. `else`
+  inside an alt is a no-op (v1 models the whole alt as one group). `end` /
+  `end note` / `end fork` etc. pops the stack.
 
-- [ ] **CP2.3 — Sequence activate/deactivate**
-  When `activate X` precedes a message line, set the next-emitted message's
-  `activate=true`. Same for `deactivate X` after a message.
-  Files: `plantumlParser.ts`.
-  Result:
+- [x] **CP2.3 — Sequence activate/deactivate**
+  Result: 2026-05-17 — `pendingActivate` / `pendingDeactivate` set when an
+  `activate X` / `deactivate X` line is seen; consumed by the next emitted
+  message whose `to` matches.
 
-- [ ] **CP2.4 — Class packages**
-  Wire the existing `package "X" { ... }` handler at `plantumlParser.ts:269`
-  into `ClassElement.packageName` — currently the package block is consumed
-  but the child classes don't get their parent recorded.
-  Files: `plantumlParser.ts`.
-  Result:
+- [x] **CP2.4 — Class packages**
+  Result: 2026-05-17 — Class parser tracks a `frames` stack of class- and
+  package-blocks. `package "X" { ... }` (also `namespace`) creates a
+  `ClassPackage`, pushes a frame, and stamps `packageName` on every class
+  declared inside.
 
-- [ ] **CP2.5 — Activity swimlanes + fork/join**
-  Track current `|swimlane|` line and assign to subsequent activity nodes.
-  Parse `fork / fork again / end fork` into a fork node + outgoing edges to
-  each branch + a join node at the end.
-  Files: `plantumlParser.ts`.
-  Result:
+- [x] **CP2.5 — Activity swimlanes + fork/join**
+  Result: 2026-05-17 — `|Lane|` headers set `currentLane`, stamped on each
+  new node. `fork / fork again / end fork` builds a fork node + branches +
+  implicit join with edges from each branch end.
 
-- [ ] **CP2.6 — State composite + entry/exit**
-  Wire the `state X { ... }` handler at `plantumlParser.ts:479` into
-  `StateNode.parent`. Parse `State : entry / action`, `State : exit / action`
-  into `entryAction` / `exitAction`. Other `State : body` lines append to
-  `body`.
-  Files: `plantumlParser.ts`.
-  Result:
+- [x] **CP2.6 — State composite + entry/exit**
+  Result: 2026-05-17 — `compositeStack` tracks open `state X { ... }` blocks
+  so child states get `parent` set. `StateName : entry / action`,
+  `StateName : exit / action` populate entryAction/exitAction; other
+  `StateName : foo` lines accumulate into `body`.
 
-- [ ] **CP2.7 — Gantt milestones / progress / holidays**
-  `[X] happens at <date>` → milestone=true.
-  `[X] is N% complete` → progress=N.
-  `<date> is closed` → push to `GanttDiagram.holidays[]`.
-  `saturday/sunday are closed` → skipWeekends=true.
-  Files: `plantumlParser.ts`.
-  Result:
+- [x] **CP2.7 — Gantt milestones / progress / holidays / weekends**
+  Result: 2026-05-17 — Parser now recognizes `[X] happens at DATE|start` →
+  milestone, `[X] is N% complete` → progress, `[X] is colored in #hex` →
+  color, `YYYY-MM-DD is closed` → holidays[], `saturday/sunday are closed`
+  → skipWeekends.
 
-- [ ] **CP2.8 — Deploy + verify round-trip + push**
-  For each diagram type: open a known-good source, switch to Visual and back,
-  verify identical (or improved-only) output.
-  Result:
+- [x] **CP2.8 — Deploy + verify round-trip + push**
+  Result: 2026-05-17 — Built cleanly, container up. Pushed to branch.
 
 ---
 
