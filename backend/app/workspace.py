@@ -201,22 +201,77 @@ def _build_tree(path: Path, root: Path) -> TreeNode | None:
 
 
 def list_tree_for_user(user_id: int) -> list[TreeNode]:
-    root = settings.data_dir / 'users' / str(user_id) / 'diagrams'
-    if not root.exists():
-        return []
-    return [
-        node
-        for child in sorted(root.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
-        if not child.name.startswith('.')
-        for node in [_build_tree(child, root)]
-        if node is not None
-    ]
+    """Aggregate a user's storage across every project they own. Each owned
+    project becomes a virtual top-level folder named after the project, and
+    its child nodes are the actual files. Paths are project-qualified
+    (e.g. `__p5/diagrams/foo.puml`) so delete_file_for_user can resolve them."""
+    from .database import get_db
+    with get_db() as conn:
+        projects = conn.execute(
+            'SELECT id, name FROM projects WHERE owner_id = ? ORDER BY id',
+            (user_id,),
+        ).fetchall()
+    result: list[TreeNode] = []
+    for p in projects:
+        pid = int(p['id'])
+        pname = p['name']
+        root = settings.projects_diagrams_dir(pid)
+        if not root.exists():
+            continue
+        children = [
+            node
+            for child in sorted(root.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
+            if not child.name.startswith('.')
+            for node in [_build_tree(child, root)]
+            if node is not None
+        ]
+        if not children:
+            continue
+        # Prefix descendant paths with the project tag so admin_delete_* can
+        # route the path back to the right project root.
+        def add_prefix(node: TreeNode, tag: str) -> TreeNode:
+            new_path = f'{tag}/{node.path}' if node.path else tag
+            if node.type == 'folder' and node.children:
+                return TreeNode(
+                    type='folder', name=node.name, path=new_path,
+                    children=[add_prefix(c, tag) for c in node.children],
+                )
+            return TreeNode(type=node.type, name=node.name, path=new_path)
+        tag = f'__p{pid}'
+        prefixed = [add_prefix(c, tag) for c in children]
+        result.append(TreeNode(
+            type='folder',
+            name=f'{pname} (project {pid})',
+            path=tag,
+            children=prefixed,
+        ))
+    return result
+
+
+def _resolve_admin_path(user_id: int, path: str) -> tuple[int, Path]:
+    """Decode a path returned by list_tree_for_user back to (project_id, abs_path),
+    enforcing ownership by user_id."""
+    from .database import get_db
+    if not path.startswith('__p'):
+        raise HTTPException(status_code=400, detail='Invalid path (missing project prefix)')
+    pid_str, _, rel = path[3:].partition('/')
+    try:
+        pid = int(pid_str)
+    except ValueError:
+        raise HTTPException(status_code=400, detail='Invalid project id in path')
+    with get_db() as conn:
+        row = conn.execute(
+            'SELECT owner_id FROM projects WHERE id = ?', (pid,),
+        ).fetchone()
+    if not row or int(row['owner_id']) != user_id:
+        raise HTTPException(status_code=404, detail='Project not found for user')
+    return pid, settings.projects_diagrams_dir(pid) if not rel else resolve_workspace_file(
+        settings.projects_diagrams_dir(pid), rel, require_allowed_extension=False)
 
 
 def delete_file_for_user(user_id: int, path: str) -> str:
-    root = settings.data_dir / 'users' / str(user_id) / 'diagrams'
-    target = resolve_workspace_file(root, path)
+    pid, target = _resolve_admin_path(user_id, path)
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail='File not found')
     target.unlink()
-    return target.relative_to(root).as_posix()
+    return f'__p{pid}/' + target.relative_to(settings.projects_diagrams_dir(pid)).as_posix()

@@ -70,7 +70,14 @@ export function PlantyPanel({ source, onApplyDiagram, onClose, lastRenderError, 
   const [messages, setMessages] = useState<Message[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [provider, setProvider] = useState<Provider>(() => (localStorage.getItem('planty.provider') as Provider) || 'ollama');
+  // First-time default: BYOK guests start on Groq (fast + free), admins on Ollama
+  // (typically self-hosted). The provider-load effect below will auto-switch if
+  // the chosen one isn't actually usable by this user.
+  const [provider, setProvider] = useState<Provider>(() => {
+    const saved = localStorage.getItem('planty.provider') as Provider | null;
+    if (saved) return saved;
+    return hasServerAccess ? 'ollama' : 'groq';
+  });
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState<string>('');
   const [chatMode, setChatMode] = useState<'diagram' | 'qa'>('diagram');
@@ -141,24 +148,33 @@ export function PlantyPanel({ source, onApplyDiagram, onClose, lastRenderError, 
   // Persist provider choice.
   useEffect(() => { localStorage.setItem('planty.provider', provider); }, [provider]);
 
-  // Load provider list once. Auto-switch off unavailable providers.
+  // Load provider list once. Auto-switch off providers that this user
+  // can't actually use (e.g. Ollama for a BYOK guest with no server access).
   useEffect(() => {
     fetch('/api/planty/providers')
       .then(r => r.ok ? r.json() : { providers: [] })
       .then(d => {
         const list: ProviderInfo[] = d.providers ?? [];
         setProviders(list);
-        const current = list.find(p => p.id === provider);
-        if (!current || !current.available) {
-          const firstAvail = list.find(p => p.available);
-          if (firstAvail) setProvider(firstAvail.id);
+        // What providers can the CURRENT user actually use?
+        const usable = list.filter(p =>
+          p.available && (hasServerAccess ? true : (p.id !== 'ollama' && p.byok_eligible)),
+        );
+        const current = usable.find(p => p.id === provider);
+        if (!current) {
+          // Prefer Groq for BYOK users (free + fast). Fall back to first usable.
+          const preferred: Provider[] = ['groq', 'gemini', 'openai', 'ollama'];
+          const pick = preferred.map(id => usable.find(p => p.id === id)).find(Boolean);
+          if (pick) setProvider(pick.id);
+          else if (usable.length) setProvider(usable[0].id);
         }
       })
       .catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load models for the active provider.
+  // Load models for the active provider. Prefer per-provider defaults
+  // (e.g. Groq → qwen3-32b) when the user hasn't saved a choice yet.
   useEffect(() => {
     fetch(`/api/planty/models?provider=${provider}`)
       .then(r => r.ok ? r.json() : { models: [] })
@@ -166,8 +182,22 @@ export function PlantyPanel({ source, onApplyDiagram, onClose, lastRenderError, 
         const list: string[] = d.models ?? [];
         setModels(list);
         const saved = localStorage.getItem(`planty.model.${provider}`);
-        if (saved && list.includes(saved)) setModel(saved);
-        else if (list.length) setModel(list[0]);
+        if (saved && list.includes(saved)) {
+          setModel(saved);
+          return;
+        }
+        // Per-provider preferred default model. First match wins.
+        const PREFERRED: Record<string, string[]> = {
+          groq: ['qwen3-32b', 'qwen-3-32b', 'qwen/qwen3-32b'],
+          gemini: ['gemini-2.0-flash', 'gemini-1.5-flash'],
+          openai: ['gpt-4o-mini', 'gpt-4o'],
+        };
+        const preferred = PREFERRED[provider] ?? [];
+        const exact = preferred.find(p => list.includes(p));
+        if (exact) { setModel(exact); return; }
+        const substringMatch = list.find(m => preferred.some(p => m.toLowerCase().includes(p.toLowerCase())));
+        if (substringMatch) { setModel(substringMatch); return; }
+        if (list.length) setModel(list[0]);
         else setModel('');
       })
       .catch(() => { setModels([]); setModel(''); });

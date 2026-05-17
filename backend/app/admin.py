@@ -28,27 +28,35 @@ def _dir_stats(dirpath: Path) -> tuple[int, int]:
 
 @router.get('/storage', response_model=StorageOverview)
 def storage_overview(admin: dict = Depends(require_admin)) -> StorageOverview:
-    # Source of truth: the users table. We then look up each user's filesystem
-    # directory for file count + size. Users with no files yet still show up
-    # (with 0 / 0 B) so the admin sees a complete roster, not just whoever
-    # happens to have a folder on disk. The previous implementation walked
-    # only the filesystem and never joined back to the DB, which is why
-    # every row showed "User 1" with email/display_name unset.
-    users_dir = settings.data_dir / 'users'
+    # Storage lives under data/projects/<project_id>/diagrams/ (not
+    # data/users/<uid>/diagrams as the original implementation assumed).
+    # A user's stats are aggregated across every project they OWN — we
+    # deliberately ignore project_members so each file counts toward exactly
+    # one user (the owner) and the totals add up.
     result: list[UserStorageStats] = []
     with get_db() as conn:
-        rows = conn.execute(
+        user_rows = conn.execute(
             'SELECT id, email, display_name FROM users ORDER BY id'
         ).fetchall()
-    for r in rows:
-        uid = int(r['id'])
-        user_dir = users_dir / str(uid) / 'diagrams'
-        file_count, total_bytes = _dir_stats(user_dir)
+        project_rows = conn.execute(
+            'SELECT id, owner_id FROM projects'
+        ).fetchall()
+    projects_by_owner: dict[int, list[int]] = {}
+    for r in project_rows:
+        projects_by_owner.setdefault(int(r['owner_id']), []).append(int(r['id']))
+    for u in user_rows:
+        uid = int(u['id'])
+        files = 0
+        total_bytes = 0
+        for pid in projects_by_owner.get(uid, []):
+            f, b = _dir_stats(settings.projects_diagrams_dir(pid))
+            files += f
+            total_bytes += b
         result.append(UserStorageStats(
             user_id=uid,
-            email=r['email'],
-            display_name=r['display_name'],
-            file_count=file_count,
+            email=u['email'],
+            display_name=u['display_name'],
+            file_count=files,
             total_bytes=total_bytes,
         ))
     total = sum(u.total_bytes for u in result)
@@ -71,8 +79,8 @@ def admin_delete_file(user_id: int, path: str, admin: dict = Depends(require_adm
 
 @router.delete('/folders')
 def admin_delete_folder(user_id: int, path: str, admin: dict = Depends(require_admin)) -> dict:
-    user_diagrams = settings.data_dir / 'users' / str(user_id) / 'diagrams'
-    target = resolve_workspace_file(user_diagrams, path, require_allowed_extension=False)
+    from .workspace import _resolve_admin_path
+    _, target = _resolve_admin_path(user_id, path)
     if not target.exists() or not target.is_dir():
         raise HTTPException(status_code=404, detail='Folder not found')
     shutil.rmtree(target)
