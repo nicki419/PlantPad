@@ -286,6 +286,29 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
     handleDiagramChange(next);
   }
 
+  function addSequenceGroup(type: 'loop' | 'alt' | 'opt' | 'group' | 'critical') {
+    if (diagram.type !== 'sequence') return;
+    // Wrap currently-selected messages. If nothing selected, wrap ALL messages
+    // so the user can shrink the group afterwards instead of seeing nothing.
+    const selectedMsgIds = diagram.messages
+      .filter(m => selectedIds.has(m.id))
+      .map(m => m.id);
+    const messageIds = selectedMsgIds.length > 0
+      ? selectedMsgIds
+      : diagram.messages.map(m => m.id);
+    if (messageIds.length === 0) return;
+    const next: SequenceDiagram = {
+      ...diagram,
+      groups: [...diagram.groups, {
+        id: makeId(),
+        type,
+        label: type === 'alt' ? 'condition' : type === 'loop' ? '1..N' : '',
+        messageIds,
+      }],
+    };
+    handleDiagramChange(next);
+  }
+
   function addClass(kind: ClassKind) {
     if (diagram.type !== 'class') return;
     const next: ClassDiagram = {
@@ -728,7 +751,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
           <SequenceToolbox
             onAddParticipant={addParticipant}
             onAddMessage={addMessage}
-            onAddGroup={() => {}}
+            onAddGroup={addSequenceGroup}
             onAddNote={addNote}
           />
         )}

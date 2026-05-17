@@ -85,8 +85,18 @@ export interface ClassElement {
   members: ClassMember[];
   /** Optional sticky-note text. Emitted as `note left of ClassName : text`. */
   note?: string;
+  /** Package this class belongs to. Empty = top-level. Wraps the class in a
+   *  `package "PkgName" { ... }` block in codegen. */
+  packageName?: string;
   x?: number;
   y?: number;
+}
+
+export interface ClassPackage {
+  id: string;
+  name: string;
+  /** Optional color tint for the package frame. */
+  color?: string;
 }
 
 export type RelationshipType =
@@ -114,6 +124,8 @@ export interface ClassDiagram {
   title?: string;
   classes: ClassElement[];
   relationships: ClassRelationship[];
+  /** Packages declared in the diagram. Classes reference them by name. */
+  packages?: ClassPackage[];
   preserved?: string[];
 }
 
@@ -168,6 +180,8 @@ export interface ActivityNode {
   id: string;
   kind: ActivityNodeKind;
   label: string;
+  /** Swim lane this node belongs to (lane name, free-form). */
+  swimlane?: string;
   x?: number;
   y?: number;
   color?: string;
@@ -188,6 +202,8 @@ export interface ActivityDiagram {
   title?: string;
   nodes: ActivityNode[];
   edges: ActivityEdge[];
+  /** Ordered list of swim lane names; nodes reference these via swimlane. */
+  swimlanes?: string[];
   preserved?: string[];
 }
 
@@ -205,6 +221,9 @@ export interface StateNode {
   entryAction?: string;
   /** Exit action — emitted as `State : exit / action`. */
   exitAction?: string;
+  /** Parent state id. When set, this state is a child of a composite state
+   *  and gets nested inside its parent's `state Parent { ... }` block. */
+  parent?: string;
   x?: number;
   y?: number;
   color?: string;

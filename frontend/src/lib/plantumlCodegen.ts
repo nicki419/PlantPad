@@ -2,7 +2,7 @@
 import type {
   SequenceDiagram, ClassDiagram, VisualDiagram, SequenceParticipant, ClassElement, ClassRelationship,
   ComponentDiagram, ComponentElement, ComponentLink,
-  ActivityDiagram, StateDiagram, UseCaseDiagram,
+  ActivityDiagram, ActivityNode, StateDiagram, UseCaseDiagram,
   MindmapDiagram, GanttDiagram,
 } from './visualModel';
 
@@ -79,7 +79,30 @@ export function generateSequence(diagram: SequenceDiagram): string {
   // message wasn't removed. Emitting it would produce broken PlantUML.
   const participantIds = new Set(diagram.participants.map(p => p.id));
   const liveMessages = diagram.messages.filter(m => participantIds.has(m.from) && participantIds.has(m.to));
+  // Build group lookup: which message id starts/ends which groups (in order).
+  // Multiple groups can start at the same message — we open them outermost-first.
+  const groups = diagram.groups ?? [];
+  const groupOpenAt = new Map<string, typeof groups>();   // msgId → groups opening at that message
+  const groupCloseAt = new Map<string, typeof groups>();  // msgId → groups closing at that message
+  for (const g of groups) {
+    const memberIds = g.messageIds.filter(id => liveMessages.some(m => m.id === id));
+    if (memberIds.length === 0) continue;
+    const first = memberIds[0];
+    const last = memberIds[memberIds.length - 1];
+    if (!groupOpenAt.has(first)) groupOpenAt.set(first, []);
+    if (!groupCloseAt.has(last)) groupCloseAt.set(last, []);
+    groupOpenAt.get(first)!.push(g);
+    groupCloseAt.get(last)!.unshift(g);  // unshift so closes are in reverse open-order
+  }
+  let indent = '';
   for (const msg of liveMessages) {
+    // Open any groups starting at this message.
+    const opens = groupOpenAt.get(msg.id) ?? [];
+    for (const g of opens) {
+      const label = g.label ? ` ${g.label}` : '';
+      lines.push(`${indent}${g.type}${label}`);
+      indent += '  ';
+    }
     const fromParticipant = diagram.participants.find(p => p.id === msg.from);
     const toParticipant = diagram.participants.find(p => p.id === msg.to);
     const fromName = fromParticipant
@@ -92,9 +115,15 @@ export function generateSequence(diagram: SequenceDiagram): string {
           ? toParticipant.alias
           : `"${toParticipant.name}"`)
       : msg.to;
-    if (msg.activate) lines.push(`activate ${toName}`);
-    lines.push(`${fromName} ${msg.style} ${toName}: ${msg.label}`);
-    if (msg.deactivate) lines.push(`deactivate ${toName}`);
+    if (msg.activate) lines.push(`${indent}activate ${toName}`);
+    lines.push(`${indent}${fromName} ${msg.style} ${toName}: ${msg.label}`);
+    if (msg.deactivate) lines.push(`${indent}deactivate ${toName}`);
+    // Close groups ending at this message (in reverse-open order).
+    const closes = groupCloseAt.get(msg.id) ?? [];
+    for (const _g of closes) {
+      indent = indent.slice(2);
+      lines.push(`${indent}end`);
+    }
   }
 
   // Notes (emitted after messages — order within the message timeline is not
@@ -149,9 +178,42 @@ export function generateClass_(diagram: ClassDiagram): string {
   }
   lines.push('');
 
+  // Group classes by package so we can emit `package "Name" { ... }` blocks.
+  // Classes with no packageName are emitted at top level.
+  const byPackage = new Map<string, ClassElement[]>();
+  const topLevel: ClassElement[] = [];
   for (const c of diagram.classes) {
+    if (c.packageName) {
+      if (!byPackage.has(c.packageName)) byPackage.set(c.packageName, []);
+      byPackage.get(c.packageName)!.push(c);
+    } else {
+      topLevel.push(c);
+    }
+  }
+  for (const c of topLevel) {
     lines.push(generateClass(c));
     lines.push('');
+  }
+  // Emit each declared package with its classes inside. Also emit any
+  // ad-hoc package referenced by a class but not declared in `packages`.
+  const declaredPackages = new Set((diagram.packages ?? []).map(p => p.name));
+  const allPackageNames = new Set<string>([
+    ...(diagram.packages ?? []).map(p => p.name),
+    ...byPackage.keys(),
+  ]);
+  for (const pkgName of allPackageNames) {
+    const pkg = (diagram.packages ?? []).find(p => p.name === pkgName);
+    const color = pkg?.color ? ` #${pkg.color.replace('#', '')}` : '';
+    lines.push(`package "${pkgName}"${color} {`);
+    for (const c of byPackage.get(pkgName) ?? []) {
+      // Indent each line of the class definition.
+      const cls = generateClass(c).split('\n').map(l => '  ' + l).join('\n');
+      lines.push(cls);
+      lines.push('');
+    }
+    lines.push('}');
+    lines.push('');
+    void declaredPackages; // referenced for clarity above
   }
   // Drop relationships pointing at deleted classes.
   const classIds = new Set(diagram.classes.map(c => c.id));
@@ -295,12 +357,22 @@ export function generateActivity(diagram: ActivityDiagram): string {
 
   // Try linear walk: if every visited node has ≤1 incoming + the only branches come from decisions.
   const visited = new Set<string>();
+  // Track current swim lane so we emit `|lane|` headers only when it changes.
+  let currentLane: string | undefined = undefined;
+  function emitLaneIfChanged(node: ActivityNode, indent: string) {
+    if (node.swimlane && node.swimlane !== currentLane) {
+      currentLane = node.swimlane;
+      lines.push(`${indent}|${node.swimlane}|`);
+    }
+  }
+
   function walk(nodeId: string, indent: string): boolean {
     if (visited.has(nodeId)) return false; // cycle
     visited.add(nodeId);
     const node = diagram.nodes.find(n => n.id === nodeId);
     if (!node) return true;
     const out = outgoing.get(nodeId) ?? [];
+    emitLaneIfChanged(node, indent);
 
     if (node.kind === 'start') lines.push(`${indent}start`);
     else if (node.kind === 'stop') { lines.push(`${indent}stop`); return true; }
@@ -386,19 +458,44 @@ export function generateState(diagram: StateDiagram): string {
     return a;
   }
 
-  for (const node of diagram.nodes) {
-    if (node.kind === 'start' || node.kind === 'stop') continue;
+  // Composite-state emission: group by parent, walk top-level (no parent) first,
+  // and for each composite, emit `state Parent { ... }` containing children.
+  const childrenOf = new Map<string | undefined, typeof diagram.nodes>();
+  for (const n of diagram.nodes) {
+    const key = n.parent;
+    if (!childrenOf.has(key)) childrenOf.set(key, []);
+    childrenOf.get(key)!.push(n);
+  }
+  function emitState(node: typeof diagram.nodes[number], indent: string) {
+    if (node.kind === 'start' || node.kind === 'stop') return;
     const a = aliasFor(node.id);
     const stereo = node.kind === 'choice' ? ' <<choice>>' : node.kind === 'fork' ? ' <<fork>>' : node.kind === 'join' ? ' <<join>>' : '';
-    lines.push(`state "${node.label || a}" as ${a}${stereo}`);
-    // Entry / exit / internal body lines — each on its own `State : ...` line.
-    if (node.entryAction) lines.push(`${a} : entry / ${node.entryAction}`);
-    if (node.exitAction)  lines.push(`${a} : exit / ${node.exitAction}`);
-    if (node.body) {
-      for (const bl of node.body.split('\n')) {
-        if (bl.trim()) lines.push(`${a} : ${bl}`);
+    const kids = (childrenOf.get(node.id) ?? []).filter(c => c.kind !== 'start' && c.kind !== 'stop');
+    if (kids.length > 0) {
+      // Composite state: nested block.
+      lines.push(`${indent}state "${node.label || a}" as ${a}${stereo} {`);
+      if (node.entryAction) lines.push(`${indent}  ${a} : entry / ${node.entryAction}`);
+      if (node.exitAction)  lines.push(`${indent}  ${a} : exit / ${node.exitAction}`);
+      if (node.body) {
+        for (const bl of node.body.split('\n')) {
+          if (bl.trim()) lines.push(`${indent}  ${a} : ${bl}`);
+        }
+      }
+      for (const child of kids) emitState(child, indent + '  ');
+      lines.push(`${indent}}`);
+    } else {
+      lines.push(`${indent}state "${node.label || a}" as ${a}${stereo}`);
+      if (node.entryAction) lines.push(`${indent}${a} : entry / ${node.entryAction}`);
+      if (node.exitAction)  lines.push(`${indent}${a} : exit / ${node.exitAction}`);
+      if (node.body) {
+        for (const bl of node.body.split('\n')) {
+          if (bl.trim()) lines.push(`${indent}${a} : ${bl}`);
+        }
       }
     }
+  }
+  for (const node of (childrenOf.get(undefined) ?? [])) {
+    emitState(node, '');
   }
   if (diagram.nodes.length > 0) lines.push('');
   const stateNodeIds = new Set(diagram.nodes.map(n => n.id));

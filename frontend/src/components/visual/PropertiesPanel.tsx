@@ -30,6 +30,56 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
     const participant = diagram.participants.find(p => p.id === selectedId);
     const message = diagram.messages.find(m => m.id === selectedId);
     const note = (diagram.notes ?? []).find(n => n.id === selectedId);
+    const group = (diagram.groups ?? []).find(g => g.id === selectedId);
+
+    if (group) {
+      const updateGroup = (patch: Partial<typeof group>) => {
+        onChange({
+          ...diagram,
+          groups: diagram.groups.map(g => g.id === selectedId ? { ...g, ...patch } : g),
+        });
+      };
+      const removeGroup = () => {
+        onChange({ ...diagram, groups: diagram.groups.filter(g => g.id !== selectedId) });
+      };
+      const GROUP_TYPES = ['loop', 'alt', 'opt', 'group', 'critical', 'break', 'ref'] as const;
+      const messagesInOrder = diagram.messages;
+      const memberSet = new Set(group.messageIds);
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">{group.type} group</div>
+          <label className="field-label">
+            Type
+            <select value={group.type} onChange={e => updateGroup({ type: e.target.value as typeof group.type })}>
+              {GROUP_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          <label className="field-label">
+            Label <small>(condition / count)</small>
+            <input value={group.label} onChange={e => updateGroup({ label: e.target.value })} placeholder="e.g. 1..N or [valid]" />
+          </label>
+          <div className="field-section">Messages in this group</div>
+          <div className="prop-dep-list">
+            {messagesInOrder.map(m => (
+              <label key={m.id} className="prop-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={memberSet.has(m.id)}
+                  onChange={() => {
+                    const next = memberSet.has(m.id)
+                      ? group.messageIds.filter(id => id !== m.id)
+                      : [...group.messageIds, m.id];
+                    updateGroup({ messageIds: next });
+                  }}
+                />
+                <span>{m.label || '(message)'}</span>
+              </label>
+            ))}
+          </div>
+          <button type="button" className="btn sm danger prop-delete-btn" onClick={removeGroup}>🗑 Delete group</button>
+        </div>
+      );
+    }
 
     if (note) {
       const updateNote = (patch: Partial<SequenceNote>) => {
@@ -187,6 +237,21 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               placeholder="Optional note text"
               rows={2}
             />
+          </label>
+          <label className="field-label">
+            Package <small>(grouping)</small>
+            <input
+              list="class-packages"
+              value={classEl.packageName ?? ''}
+              onChange={e => updateClass('packageName', e.target.value || undefined)}
+              placeholder="(none) or type a package name"
+            />
+            <datalist id="class-packages">
+              {Array.from(new Set([
+                ...(diagram.classes.map(c => c.packageName).filter(Boolean) as string[]),
+                ...((diagram.packages ?? []).map(p => p.name)),
+              ])).map(name => <option key={name} value={name} />)}
+            </datalist>
           </label>
           <div className="field-section">Members</div>
           {classEl.members.map((m, mi) => {
@@ -365,7 +430,11 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
       const update = (field: keyof ActivityNode, value: unknown) => {
         onChange({ ...diagram, nodes: diagram.nodes.map(n => n.id === selectedId ? { ...n, [field]: value } : n) });
       };
-      const kinds: ActivityNodeKind[] = ['start', 'stop', 'action', 'decision', 'merge', 'note'];
+      const kinds: ActivityNodeKind[] = ['start', 'stop', 'action', 'decision', 'merge', 'fork', 'join', 'note'];
+      const existingLanes = Array.from(new Set([
+        ...(diagram.swimlanes ?? []),
+        ...diagram.nodes.map(n => n.swimlane).filter(Boolean) as string[],
+      ]));
       return (
         <div className="properties-panel">
           <div className="prop-title">{node.kind}</div>
@@ -376,6 +445,18 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
             <select value={node.kind} onChange={e => update('kind', e.target.value as ActivityNodeKind)}>
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
+          </label>
+          <label className="field-label">
+            Swim lane <small>(free-form column)</small>
+            <input
+              list="activity-swimlanes"
+              value={node.swimlane ?? ''}
+              onChange={e => update('swimlane', e.target.value || undefined)}
+              placeholder="(none) or e.g. Backend, Client"
+            />
+            <datalist id="activity-swimlanes">
+              {existingLanes.map(l => <option key={l} value={l} />)}
+            </datalist>
           </label>
         </div>
       );
@@ -414,6 +495,42 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
+          {isPlainState && (() => {
+            // Build descendants set so a state can't pick itself or a descendant
+            // as its parent (would create an infinite loop).
+            const descendants = new Set<string>([node.id]);
+            let changed = true;
+            while (changed) {
+              changed = false;
+              for (const n of diagram.nodes) {
+                if (n.parent && descendants.has(n.parent) && !descendants.has(n.id)) {
+                  descendants.add(n.id);
+                  changed = true;
+                }
+              }
+            }
+            const eligibleParents = diagram.nodes.filter(
+              n => n.kind === 'state' && !descendants.has(n.id),
+            );
+            return (
+              <>
+                {eligibleParents.length > 0 && (
+                  <label className="field-label">
+                    Parent state <small>(nest inside)</small>
+                    <select
+                      value={node.parent ?? ''}
+                      onChange={e => update('parent', e.target.value || undefined)}
+                    >
+                      <option value="">(top level)</option>
+                      {eligibleParents.map(p => (
+                        <option key={p.id} value={p.id}>{p.label || '(unnamed)'}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            );
+          })()}
           {isPlainState && (
             <>
               <label className="field-label">

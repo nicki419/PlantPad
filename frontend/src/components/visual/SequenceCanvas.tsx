@@ -304,6 +304,58 @@ export function SequenceCanvas({ diagram, selectedIds, onSelect, onSelectMany, o
           );
         })()}
 
+        {/* Groups — bordered rectangles around the message rows they contain.
+            Each group is drawn behind the messages with a label tab on top-left. */}
+        {(diagram.groups ?? []).map(g => {
+          const memberIdxs = g.messageIds
+            .map(id => diagram.messages.findIndex(m => m.id === id))
+            .filter(i => i >= 0);
+          if (memberIdxs.length === 0) return null;
+          const minIdx = Math.min(...memberIdxs);
+          const maxIdx = Math.max(...memberIdxs);
+          const yTop = CANVAS_PADDING + PARTICIPANT_HEIGHT + (minIdx + 1) * ROW_HEIGHT - 28;
+          const yBot = CANVAS_PADDING + PARTICIPANT_HEIGHT + (maxIdx + 1) * ROW_HEIGHT + 14;
+          const isSelected = selectedIds.has(g.id);
+          const groupColor =
+            g.type === 'alt' ? '#9333ea' :
+            g.type === 'opt' ? '#0891b2' :
+            g.type === 'loop' ? '#16a34a' :
+            g.type === 'critical' ? '#dc2626' :
+            '#6b7280';
+          const x = CANVAS_PADDING - 12;
+          const w = totalWidth - CANVAS_PADDING * 2 + 24;
+          const labelText = `${g.type}${g.label ? ` [${g.label}]` : ''}`;
+          return (
+            <g
+              key={g.id}
+              onMouseDown={e => { e.stopPropagation(); onSelect(g.id, { additive: e.shiftKey }); }}
+              style={{ cursor: 'pointer' }}
+            >
+              <rect
+                x={x} y={yTop} width={w} height={yBot - yTop} rx={4}
+                fill={isSelected ? `${groupColor}10` : 'transparent'}
+                stroke={groupColor}
+                strokeWidth={isSelected ? 2 : 1.2}
+                strokeDasharray={isSelected ? undefined : '4,3'}
+                pointerEvents="visible"
+                fillOpacity={isSelected ? 1 : 0.7}
+              />
+              <rect
+                x={x} y={yTop} width={labelText.length * 7 + 12} height={18}
+                fill={groupColor}
+              />
+              <text
+                x={x + 6} y={yTop + 13}
+                fill="#fff"
+                fontSize={10} fontWeight={600}
+                style={{ pointerEvents: 'none', userSelect: 'none' }}
+              >
+                {labelText}
+              </text>
+            </g>
+          );
+        })}
+
         {/* Messages */}
         {diagram.messages.map((msg, idx) => {
           const fromIdx = getParticipantIndex(msg.from);

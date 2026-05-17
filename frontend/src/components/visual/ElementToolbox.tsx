@@ -7,7 +7,7 @@ import type {
 interface SequenceToolboxProps {
   onAddParticipant: (kind: ParticipantKind) => void;
   onAddMessage: () => void;
-  onAddGroup: (type: 'loop' | 'alt' | 'opt') => void;
+  onAddGroup: (type: 'loop' | 'alt' | 'opt' | 'group' | 'critical') => void;
   onAddNote?: () => void;
 }
 
@@ -69,9 +69,14 @@ export function SequenceToolbox({ onAddParticipant, onAddMessage, onAddGroup, on
         </button>
       )}
       <div className="toolbox-divider" />
-      <div className="toolbox-section-label">Groups</div>
-      {(['loop', 'alt', 'opt'] as const).map(g => (
-        <button key={g} className="toolbox-btn" onClick={() => onAddGroup(g)}>
+      <div className="toolbox-section-label">Groups <small>· wrap selected msgs</small></div>
+      {(['loop', 'alt', 'opt', 'group', 'critical'] as const).map(g => (
+        <button
+          key={g}
+          className="toolbox-btn"
+          title={`Wrap selected messages in a ${g} block (wraps all messages if none selected)`}
+          onClick={() => onAddGroup(g)}
+        >
           <span className="toolbox-icon">[ ]</span>
           <span>{g}</span>
         </button>

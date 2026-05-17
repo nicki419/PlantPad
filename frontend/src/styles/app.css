@@ -300,7 +300,14 @@ body.dark .statusbar { background: #1a1814; }
 body.dark .new-item-error { color: #f87171; }
 
 /* ─── Visual Editor ─────────────────────────────────────────────────── */
-.visual-editor { display: grid; grid-template-rows: 36px 1fr; min-height: 0; background: var(--panel); }
+/* Flex column instead of fixed-row grid so the optional warning band stays at
+   its natural height. With grid-template-rows: 36px 1fr the conditional
+   warning landed in row 2 (1fr) and stretched to fill all available space,
+   shoving the body down with a huge blank gap. */
+.visual-editor { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.visual-editor > .visual-editor-toolbar { flex: 0 0 36px; }
+.visual-editor > .ve-warning { flex: 0 0 auto; }
+.visual-editor > .visual-editor-body { flex: 1 1 auto; min-height: 0; }
 .visual-editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg); }
 /* (Toolbar styles consolidated below at line ~468 — duplicate removed.) */
 .visual-editor-body { display: grid; grid-template-columns: 140px 1fr 220px; min-height: 0; overflow: hidden; }

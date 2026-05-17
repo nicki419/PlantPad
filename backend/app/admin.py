@@ -28,21 +28,29 @@ def _dir_stats(dirpath: Path) -> tuple[int, int]:
 
 @router.get('/storage', response_model=StorageOverview)
 def storage_overview(admin: dict = Depends(require_admin)) -> StorageOverview:
+    # Source of truth: the users table. We then look up each user's filesystem
+    # directory for file count + size. Users with no files yet still show up
+    # (with 0 / 0 B) so the admin sees a complete roster, not just whoever
+    # happens to have a folder on disk. The previous implementation walked
+    # only the filesystem and never joined back to the DB, which is why
+    # every row showed "User 1" with email/display_name unset.
     users_dir = settings.data_dir / 'users'
     result: list[UserStorageStats] = []
-    if users_dir.exists():
-        for user_dir in sorted(users_dir.iterdir()):
-            if not user_dir.is_dir() or not user_dir.name.isdigit():
-                continue
-            uid = int(user_dir.name)
-            file_count, total_bytes = _dir_stats(user_dir / 'diagrams')
-            result.append(UserStorageStats(
-                user_id=uid,
-                email=None,
-                display_name=None,
-                file_count=file_count,
-                total_bytes=total_bytes,
-            ))
+    with get_db() as conn:
+        rows = conn.execute(
+            'SELECT id, email, display_name FROM users ORDER BY id'
+        ).fetchall()
+    for r in rows:
+        uid = int(r['id'])
+        user_dir = users_dir / str(uid) / 'diagrams'
+        file_count, total_bytes = _dir_stats(user_dir)
+        result.append(UserStorageStats(
+            user_id=uid,
+            email=r['email'],
+            display_name=r['display_name'],
+            file_count=file_count,
+            total_bytes=total_bytes,
+        ))
     total = sum(u.total_bytes for u in result)
     return StorageOverview(users=result, total_bytes=total)
 
