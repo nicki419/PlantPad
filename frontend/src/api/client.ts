@@ -59,6 +59,58 @@ export const projectsApi = {
     }),
   removeMember: (id: number, userId: number) =>
     request<void>(`/api/projects/${id}/members/${userId}`, { method: 'DELETE' }),
+  // ── Share links ─────────────────────────────────────────────────────────
+  createShare: (id: number, payload: { access: 'viewer' | 'editor'; password?: string; expires_in_days?: number }) =>
+    request<ProjectShare>(`/api/projects/${id}/shares`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listShares: (id: number) => request<ProjectShare[]>(`/api/projects/${id}/shares`),
+  revokeShare: (shareId: number) =>
+    request<void>(`/api/projects/shares/${shareId}`, { method: 'DELETE' }),
+  // Public — no auth required.
+  previewShare: (token: string) =>
+    request<SharedProjectPreview>(`/api/projects/shared/${token}`),
+  acceptShare: (token: string, password?: string) =>
+    request<Project>(`/api/projects/shared/${token}/accept`, {
+      method: 'POST',
+      body: JSON.stringify({ password: password || null }),
+    }),
+  /** Trigger a browser download of the project as a .zip. */
+  exportZip: async (id: number, name: string): Promise<void> => {
+    const resp = await fetch(`/api/projects/${id}/export.zip`, { credentials: 'include' });
+    if (!resp.ok) throw new Error(`Export failed: ${resp.statusText}`);
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name.replace(/[^A-Za-z0-9._-]/g, '-')}.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
+  /** Trigger a browser download of every diagram in the project rendered to the
+   *  given format, packaged as a single .zip. Files that fail to render get a
+   *  `<path>.error.txt` entry in the zip so the user still gets the rest. */
+  exportAllZip: async (id: number, name: string, format: 'svg' | 'png' | 'pdf' | 'tex'): Promise<void> => {
+    const resp = await fetch(`/api/projects/${id}/export-all.zip?format=${format}`, { credentials: 'include' });
+    if (!resp.ok) throw new Error(`Batch export failed: ${resp.statusText}`);
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name.replace(/[^A-Za-z0-9._-]/g, '-')}-${format}.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
+  /** Create a new project from an uploaded .zip; returns the new project. */
+  importZip: async (name: string, file: File): Promise<Project> => {
+    const form = new FormData();
+    form.append('archive', file);
+    const resp = await fetch(
+      `/api/projects/import-zip?name=${encodeURIComponent(name)}`,
+      { method: 'POST', body: form, credentials: 'include' },
+    );
+    if (!resp.ok) throw new Error(await resp.text() || `Import failed: ${resp.statusText}`);
+    return resp.json() as Promise<Project>;
+  },
 };
 
 export async function fetchWorkspaceTree(projectId: number): Promise<FileNode[]> {
@@ -175,6 +227,59 @@ export async function renameFile(oldPath: string, newPath: string, projectId: nu
     method: 'POST',
     body: JSON.stringify({ old_path: oldPath, new_path: newPath }),
   });
+}
+
+// ── Version history ────────────────────────────────────────────────────────
+// Backend stores a copy of every saved version under
+// data/projects/<pid>/.versions/<path>/<id>. `id` is a sortable timestamp
+// string returned by /api/files/versions; pass it to /api/files/restore
+// to overwrite the live file with that snapshot's content.
+// ── Project share types ────────────────────────────────────────────────────
+export interface ProjectShare {
+  id: number;
+  project_id: number;
+  token: string;
+  access: 'viewer' | 'editor';
+  expires_at: string | null;
+  has_password: boolean;
+  created_at: string;
+  revoked: boolean;
+}
+export interface SharedProjectPreview {
+  project_name: string;
+  owner_email: string;
+  access: 'viewer' | 'editor';
+  requires_password: boolean;
+  expires_at: string | null;
+  file_count: number;
+}
+
+export interface VersionInfo {
+  id: string;
+  created_at: string;
+  size: number;
+}
+export async function fetchVersions(path: string, projectId: number): Promise<VersionInfo[]> {
+  const resp = await request<{ path: string; versions: VersionInfo[] }>(
+    `/api/files/versions?path=${encodeURIComponent(path)}&${projectQuery(projectId)}`,
+  );
+  return resp.versions;
+}
+export async function fetchVersionContent(path: string, versionId: string, projectId: number): Promise<string> {
+  // Non-destructive read of a specific version — used by the diff modal.
+  // Different endpoint from `restoreVersion` which actually overwrites the
+  // live file on disk.
+  const resp = await request<FilePayload>(
+    `/api/files/version-content?path=${encodeURIComponent(path)}&version_id=${encodeURIComponent(versionId)}&${projectQuery(projectId)}`,
+  );
+  return resp.content ?? '';
+}
+export async function restoreVersion(path: string, versionId: string, projectId: number): Promise<string> {
+  const resp = await request<FilePayload>(`/api/files/restore?${projectQuery(projectId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ path, version_id: versionId }),
+  });
+  return resp.content ?? '';
 }
 
 export interface UserStorageStats {

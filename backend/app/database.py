@@ -63,7 +63,20 @@ CREATE TABLE IF NOT EXISTS style_shares (
     shared_with  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (style_id, shared_with)
 );
-CREATE INDEX IF NOT EXISTS idx_project_members_user ON project_members(user_id);
+CREATE TABLE IF NOT EXISTS project_shares (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    token          TEXT NOT NULL UNIQUE,
+    access         TEXT NOT NULL CHECK(access IN ('viewer', 'editor')),
+    password_hash  TEXT,
+    expires_at     TEXT,
+    created_by     INTEGER NOT NULL REFERENCES users(id),
+    created_at     TEXT NOT NULL,
+    revoked        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_project_shares_token   ON project_shares(token);
+CREATE INDEX IF NOT EXISTS idx_project_shares_project ON project_shares(project_id);
+CREATE INDEX IF NOT EXISTS idx_project_members_user   ON project_members(user_id);
 """
 
 def _db_path() -> str:

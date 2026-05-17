@@ -7,6 +7,8 @@ import {
 import { useAuth } from './contexts/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { AcceptInvitePage } from './components/AcceptInvitePage';
+import { AcceptSharePage } from './components/AcceptSharePage';
+import { EmbedPage } from './components/EmbedPage';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
@@ -24,6 +26,7 @@ import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
+import { VersionHistoryModal } from './components/VersionHistoryModal';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
@@ -130,6 +133,9 @@ export function App() {
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
 
+  // Version history modal — null = closed, string = path being browsed.
+  const [historyForPath, setHistoryForPath] = useState<string | null>(null);
+
   const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
   const renderCacheRef = useRef<Record<string, { source: string; globalStyle: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
 
@@ -166,7 +172,16 @@ export function App() {
     projectsApi.list()
       .then(loaded => {
         setProjects(loaded);
-        setActiveProject(current => current ?? loaded[0] ?? null);
+        // Support `?project=ID` so the accept-share redirect can deep-link to the
+        // just-joined project; otherwise keep current selection or first item.
+        const urlProjectId = Number(new URLSearchParams(window.location.search).get('project') || 0);
+        const fromUrl = urlProjectId ? loaded.find(p => p.id === urlProjectId) : undefined;
+        setActiveProject(current => fromUrl ?? current ?? loaded[0] ?? null);
+        if (fromUrl) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('project');
+          window.history.replaceState({}, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams}` : ''));
+        }
         if (loaded.length === 0) setStatusMessage('No projects yet. Create one from the project switcher.');
       })
       .catch(error => setStatusMessage(error instanceof Error ? error.message : 'failed to load projects'));
@@ -227,10 +242,15 @@ export function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visualMode, activeTabId]);
 
-  // Shift+Cmd/Ctrl+F: Format current source. Works in both text and visual modes.
+  // Format current source. Two bindings:
+  //  • Shift+Cmd/Ctrl+F — Prettier-style
+  //  • Shift+Cmd/Ctrl+I — IDE-style "format document" (VS Code, IntelliJ)
+  // Works in both text and visual modes.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'f' || k === 'i') {
         e.preventDefault();
         handleFormat();
       }
@@ -244,9 +264,31 @@ export function App() {
   const source = documents[activeTab?.path ?? ''] ?? '';
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
 
+  // Recent files — most-recently-opened path list, persisted per project.
+  // `pushRecent` is called on every successful file open; the dropdown in the
+  // File menu reads from localStorage on render so it stays in sync across
+  // tabs of the same browser session.
+  const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  useEffect(() => {
+    if (!activeProject) { setRecentFiles([]); return; }
+    try {
+      const raw = localStorage.getItem(`plantpad.recent.${activeProject.id}`);
+      setRecentFiles(raw ? (JSON.parse(raw) as string[]).filter(s => typeof s === 'string') : []);
+    } catch { setRecentFiles([]); }
+  }, [activeProject?.id]);
+  function pushRecent(path: string) {
+    if (!activeProject) return;
+    setRecentFiles(prev => {
+      const next = [path, ...prev.filter(p => p !== path)].slice(0, 10);
+      try { localStorage.setItem(`plantpad.recent.${activeProject.id}`, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
+
   function openTab(path: string, content: string) {
     setDocuments(d => ({ ...d, [path]: content }));
     setSavedDocuments(s => ({ ...s, [path]: s[path] !== undefined ? s[path] : content }));
+    pushRecent(path);
     setOpenTabs(tabs => {
       if (tabs.find(t => t.path === path)) return tabs;
       const name = path.split('/').pop() ?? path;
@@ -465,6 +507,33 @@ export function App() {
     }
   };
 
+  // Desktop drag-drop import: writes the dropped file into the project root.
+  // If the name collides, appends `-N` until unique.
+  const handleImportFile = async (name: string, content: string) => {
+    if (!activeProject) return;
+    const normalize = (s: string) => /\.(puml|plantuml|wsd|iuml)$/i.test(s) ? s : `${s.replace(/\.[^.]+$/, '')}.puml`;
+    const baseName = normalize(name);
+    let path = baseName;
+    const existing = new Set(collectFilePaths(tree));
+    let n = 2;
+    while (existing.has(path)) {
+      const m = baseName.match(/^(.*?)(\.\w+)?$/);
+      const stem = m ? m[1] : baseName;
+      const ext = m && m[2] ? m[2] : '.puml';
+      path = `${stem}-${n}${ext}`;
+      n++;
+      if (n > 100) break;
+    }
+    try {
+      const payload = await createFile(path, content, activeProject.id);
+      await refreshTree();
+      openTab(payload.path, content);
+      setStatusMessage(`imported ${payload.path}`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : 'import failed');
+    }
+  };
+
   const handleMoveFile = async (sourcePath: string, targetFolder: string) => {
     if (!activeProject) return;
     const filename = sourcePath.split('/').pop() ?? sourcePath;
@@ -526,11 +595,25 @@ export function App() {
   }, [activeTab?.path, source, renderMode, activeProject?.id, settings.globalStyleSource]);
 
   // --- Export ---
+  // Pick the download filename, in order of preference:
+  //   1. `title XYZ` line inside the diagram (slugified)
+  //   2. the file name on disk, without extension
+  //   3. literal "diagram"
+  function exportFilename(): string {
+    const titleMatch = source.match(/^\s*title\s+(.+?)\s*$/mi);
+    const titleSlug = titleMatch
+      ? titleMatch[1].trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '')
+      : '';
+    if (titleSlug) return titleSlug;
+    const fromPath = activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '');
+    return fromPath || 'diagram';
+  }
+
   const handleExport = async (format: ExportFormat, options?: ExportOptions) => {
     if (!activeProject) return;
     setExporting(format);
     try {
-      await downloadExport(format, source, activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'diagram', options, activeProject.id, settings.globalStyleSource || undefined);
+      await downloadExport(format, source, exportFilename(), options, activeProject.id, settings.globalStyleSource || undefined);
       setStatusMessage(`exported ${format.toUpperCase()}`);
       setShowExport(false);
     } catch (error) {
@@ -617,6 +700,12 @@ export function App() {
   if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
   const isResetPassword = window.location.pathname === '/reset-password' && !!params.get('token');
   if (isResetPassword) return <ResetPasswordPage token={params.get('token')!} />;
+  // Public embed: /embed/<token> — minimal SVG-only view, no auth.
+  const embedMatch = window.location.pathname.match(/^\/embed\/([^/]+)\/?$/);
+  if (embedMatch) return <EmbedPage token={decodeURIComponent(embedMatch[1])} />;
+  // Accept-share: /accept-share/<token>
+  const acceptShareMatch = window.location.pathname.match(/^\/accept-share\/([^/]+)\/?$/);
+  if (acceptShareMatch) return <AcceptSharePage token={decodeURIComponent(acceptShareMatch[1])} />;
 
   if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
   if (authEnabled && !user) return <LoginPage />;
@@ -656,6 +745,8 @@ export function App() {
         onNewFolder={handleNewFolder}
         onSave={handleSave}
         onFormat={handleFormat}
+        recentFiles={recentFiles}
+        onOpenRecent={path => handleOpenPath(path)}
         hasActiveFile={!!activeTab}
         visualMode={visualMode}
         onToggleVisual={() => setVisualMode(v => !v)}
@@ -679,6 +770,8 @@ export function App() {
           onDelete={handleDelete}
           onDeleteFolder={handleDeleteFolder}
           onMoveFile={handleMoveFile}
+          onShowHistory={node => setHistoryForPath(node.path)}
+          onImportFile={handleImportFile}
           activeProject={activeProject}
           projects={projects}
           onProjectSwitch={setActiveProject}
@@ -727,6 +820,7 @@ export function App() {
               onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
               renderMode={renderMode}
               onManualRender={handleManualRender}
+              source={source}
             />
           </div>
         </main>
@@ -751,7 +845,18 @@ export function App() {
         )}
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
-      {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
+      {showExport && (
+        <ExportModal
+          onClose={() => setShowExport(false)}
+          onExport={handleExport}
+          onExportAll={activeProject ? async fmt => {
+            await projectsApi.exportAllZip(activeProject.id, activeProject.name, fmt as 'svg' | 'png' | 'pdf' | 'tex');
+            setStatusMessage(`exported all as ${fmt.toUpperCase()}`);
+            setShowExport(false);
+          } : undefined}
+          exporting={exporting}
+        />
+      )}
       {showStyle && (
         <StyleAssistant
           onClose={() => setShowStyle(false)}
@@ -778,6 +883,22 @@ export function App() {
       )}
       {dialog && <Dialog {...dialog} />}
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
+      {historyForPath && activeProject && (
+        <VersionHistoryModal
+          path={historyForPath}
+          projectId={activeProject.id}
+          currentSource={documents[historyForPath] ?? ''}
+          onRestored={restored => {
+            setDocuments(d => ({ ...d, [historyForPath]: restored }));
+            setSavedDocuments(s => ({ ...s, [historyForPath]: restored }));
+            // Open the restored file as the active tab if not already.
+            if (activeTab?.path !== historyForPath) {
+              openTab(historyForPath, restored);
+            }
+          }}
+          onClose={() => setHistoryForPath(null)}
+        />
+      )}
       {newItemMode && (
         <NewItemDialog
           mode={newItemMode}
