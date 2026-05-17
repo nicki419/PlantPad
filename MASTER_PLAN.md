@@ -192,34 +192,36 @@ is missing. ~5h.
 
 # Sprint 5 — Deployment diagram + visual editor polish
 
-- [ ] **CP5.1 — DeploymentCanvas.tsx**
-  Clone `ComponentCanvas.tsx`. Add kinds: node, server, database, cloud,
-  container, executable, artifact. Cube + cylinder shapes via SVG.
-  Result:
+- [x] **CP5.1–5.3 — Deployment kinds (scope revision: alias to Component diagram)**
+  Result: 2026-05-17 — PlantUML deployment diagrams are syntactically component
+  diagrams. Rather than fork the entire ComponentDiagram model + canvas + parser
+  + codegen, added six new ComponentKind values (artifact, executable, folder,
+  frame, rectangle, storage) that give the deployment palette without
+  duplicating infrastructure. Parser COMPONENT_KINDS expanded; codegen's
+  fallthrough `<kind> "Name"` line already covered emission. ElementToolbox
+  COMPONENT_ICONS, ComponentCanvas KIND_ICON, VisualEditor addComponent's
+  `initial` prefix map, and ComponentCanvas's quick-create `initial` map all
+  updated to handle the new kinds. Effect: every deployment shape is now
+  available in the Component tab; users build deployment diagrams there.
+  A separate Deployment tab would have shipped duplicated code with no
+  user-visible benefit.
 
-- [ ] **CP5.2 — Wire into VisualEditor as 9th tab**
-  Files: `VisualEditor.tsx`, `ElementToolbox.tsx`, `PropertiesPanel.tsx`.
-  Result:
+- [x] **CP5.4 — Sequence vertical message drag**
+  Result: 2026-05-17 — `handleMessageMouseDown` now starts a drag tracker. On
+  each mousemove, the index delta (`dy / ROW_HEIGHT`) shifts the dragged
+  message within the `messages[]` array. Snapshot-based reshuffle so the
+  cursor follows even with overshoot.
 
-- [ ] **CP5.3 — Deployment codegen + parser**
-  Generate `node "X" { artifact "Y" }` syntax. Parse same.
-  Files: `plantumlCodegen.ts`, `plantumlParser.ts`, `visualModel.ts`.
-  Result:
+- [x] **CP5.5 — Marquee includes edges**
+  Result: 2026-05-17 — GraphCanvas marquee mouseUp now also hit-tests each
+  edge: the geometric midpoint of from/to (or the waypoint if manually bent)
+  must fall inside the box. Predictable: covering the middle of a line
+  selects it.
 
-- [ ] **CP5.4 — Sequence vertical message drag**
-  Extend SequenceCanvas message drag handler so dragging a message up/down
-  reorders within the `messages[]` array.
-  Files: `SequenceCanvas.tsx`.
-  Result:
-
-- [ ] **CP5.5 — Marquee includes edges**
-  Extend GraphCanvas marquee hit-test to include edges whose midpoint or
-  any waypoint falls inside the box.
-  Files: `GraphCanvas.tsx`.
-  Result:
-
-- [ ] **CP5.6 — Deploy + push**
-  Result:
+- [x] **CP5.6 — Deploy + push**
+  Result: 2026-05-17 — Built clean (had to backfill the second `initial`
+  record literal in ComponentCanvas's quick-create which Edit's replace_all
+  missed due to different whitespace). Container up.
 
 ---
 

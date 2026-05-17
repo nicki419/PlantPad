@@ -113,6 +113,15 @@ const COMPONENT_ICONS: Record<ComponentKind, string> = {
   person: '🧑',
   system: '◆',
   container: '▭',
+  // Deployment-flavored kinds. Available in the same palette so users
+  // building deployment diagrams (which PlantUML treats as component
+  // diagrams syntactically) get the cubes/folders/artifacts they need.
+  artifact: '📄',
+  executable: '▶',
+  folder: '📁',
+  frame: '⊟',
+  rectangle: '▭',
+  storage: '🗄',
 };
 
 const COMP_LINK_STYLES: { style: ComponentLinkStyle; label: string; icon: string }[] = [

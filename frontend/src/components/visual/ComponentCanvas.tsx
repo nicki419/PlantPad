@@ -33,6 +33,13 @@ const KIND_ICON: Record<ComponentKind, string> = {
   person: '🧑',
   system: '◆',
   container: '▭',
+  // Deployment-flavored kinds
+  artifact: '📄',
+  executable: '▶',
+  folder: '📁',
+  frame: '⊟',
+  rectangle: '▭',
+  storage: '🗄',
 };
 
 function getPos(e: ComponentElement, index: number): { x: number; y: number } {
@@ -138,6 +145,7 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
     const initial: Record<ComponentKind, string> = {
       component: 'C', interface: 'I', database: 'DB', cloud: 'Cloud', node: 'Node', queue: 'Q', actor: 'User', package: 'Pkg',
       person: 'User', system: 'System', container: 'App',
+      artifact: 'Art', executable: 'Exe', folder: 'Folder', frame: 'Frame', rectangle: 'Rect', storage: 'Store',
     };
     onChange({
       ...diagramRef.current,
@@ -555,6 +563,7 @@ export function ComponentCanvas({ diagram, selectedIds, onSelect, onSelectMany, 
                 component: 'C', interface: 'I', database: 'DB', cloud: 'Cloud',
                 node: 'Node', queue: 'Q', actor: 'User', package: 'Pkg',
                 person: 'User', system: 'System', container: 'App',
+                artifact: 'Art', executable: 'Exe', folder: 'Folder', frame: 'Frame', rectangle: 'Rect', storage: 'Store',
               };
               return (
                 <button

@@ -304,7 +304,7 @@ function parseClass(lines: string[]): ClassDiagram {
   return diagram;
 }
 
-const COMPONENT_KINDS: ComponentKind[] = ['component', 'interface', 'database', 'cloud', 'node', 'queue', 'actor', 'package'];
+const COMPONENT_KINDS: ComponentKind[] = ['component', 'interface', 'database', 'cloud', 'node', 'queue', 'actor', 'package', 'artifact', 'executable', 'folder', 'frame', 'rectangle', 'storage'];
 
 // Split a parenthesised argument list, respecting quoted strings.
 function splitArgs(input: string): string[] {

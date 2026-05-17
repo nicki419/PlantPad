@@ -134,7 +134,9 @@ export interface ClassDiagram {
 export type ComponentKind =
   | 'component' | 'interface' | 'database' | 'cloud' | 'node' | 'queue' | 'actor' | 'package'
   // C4 model kinds
-  | 'person' | 'system' | 'container';
+  | 'person' | 'system' | 'container'
+  // Deployment-diagram kinds — same shape under PlantUML's component-diagram syntax
+  | 'artifact' | 'executable' | 'folder' | 'frame' | 'rectangle' | 'storage';
 export type ComponentLinkStyle = '-->' | '->' | '--' | '..>' | '..';
 
 export interface ComponentElement {

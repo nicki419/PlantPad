@@ -345,11 +345,37 @@ export function GraphCanvas({
       setMarquee(null);
       if (box.w < 4 && box.h < 4) return;
       const hits = new Set<string>();
+      // Nodes: intersect the box with the node rect.
       nodesRef.current.forEach((n, idx) => {
         const p = getPos(n, idx);
         const s = specOf(n.kind);
         const intersects = p.x < box.x + box.w && p.x + s.width > box.x && p.y < box.y + box.h && p.y + s.height > box.y;
         if (intersects) hits.add(n.id);
+      });
+      // Edges: hit-test the midpoint of each edge's bounding box. Cheaper and
+      // more predictable than path-vs-rect; users dragging a marquee usually
+      // expect "if I covered the middle of this line, select it".
+      const inBox = (x: number, y: number) =>
+        x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+      edgesRef.current.forEach(edge => {
+        const fromIdx = nodesRef.current.findIndex(n => n.id === edge.from);
+        const toIdx = nodesRef.current.findIndex(n => n.id === edge.to);
+        if (fromIdx < 0 || toIdx < 0) return;
+        const fp = getPos(nodesRef.current[fromIdx], fromIdx);
+        const tp = getPos(nodesRef.current[toIdx], toIdx);
+        const fs = specOf(nodesRef.current[fromIdx].kind);
+        const ts = specOf(nodesRef.current[toIdx].kind);
+        const fx = fp.x + fs.width / 2;
+        const fy = fp.y + fs.height / 2;
+        const tx = tp.x + ts.width / 2;
+        const ty = tp.y + ts.height / 2;
+        // Test the geometric midpoint AND the waypoint (if any) so manually
+        // bent edges are still hit when their bend is over the box.
+        const midX = (fx + tx) / 2;
+        const midY = (fy + ty) / 2;
+        const inside = inBox(midX, midY)
+          || (edge.waypoint && inBox(edge.waypoint.x, edge.waypoint.y));
+        if (inside) hits.add(edge.id);
       });
       onSelectMany(hits);
     }

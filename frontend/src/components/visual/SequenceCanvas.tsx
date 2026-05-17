@@ -103,6 +103,38 @@ export function SequenceCanvas({ diagram, selectedIds, onSelect, onSelectMany, o
   function handleMessageMouseDown(e: React.MouseEvent, messageId: string) {
     e.stopPropagation();
     onSelect(messageId, { additive: e.shiftKey });
+
+    // Vertical drag to reorder the message in `messages[]`. We compare the
+    // initial mouse Y against subsequent positions and reshuffle the array
+    // by index every time the threshold of ROW_HEIGHT/2 is crossed.
+    const startY = e.clientY;
+    const startIndex = diagramRef.current.messages.findIndex(m => m.id === messageId);
+    if (startIndex < 0) return;
+    let dragged = false;
+    let snapshot = [...diagramRef.current.messages];
+    let lastIndex = startIndex;
+
+    function onMove(ev: MouseEvent) {
+      const dy = ev.clientY - startY;
+      const indexDelta = Math.round(dy / ROW_HEIGHT);
+      const newIndex = Math.max(0, Math.min(snapshot.length - 1, startIndex + indexDelta));
+      if (newIndex === lastIndex) return;
+      dragged = true;
+      const next = [...snapshot];
+      const [moved] = next.splice(lastIndex, 1);
+      next.splice(newIndex, 0, moved);
+      lastIndex = newIndex;
+      snapshot = next;
+      onChange({ ...diagramRef.current, messages: next });
+    }
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      // Without this hint the click-to-select would feel sticky on drag.
+      void dragged;
+    }
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
   }
 
   // --- Hover-handle linking: drag from a participant to another to create a message ---

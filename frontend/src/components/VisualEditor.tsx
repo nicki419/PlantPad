@@ -323,6 +323,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
     const initial: Record<ComponentKind, string> = {
       component: 'C', interface: 'I', database: 'DB', cloud: 'Cloud', node: 'Node', queue: 'Q', actor: 'User', package: 'Pkg',
       person: 'User', system: 'System', container: 'App',
+      artifact: 'Art', executable: 'Exe', folder: 'Folder', frame: 'Frame', rectangle: 'Rect', storage: 'Store',
     };
     const next: ComponentDiagram = {
       ...diagram,
