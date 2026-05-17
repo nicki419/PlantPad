@@ -293,22 +293,33 @@ is missing. ~5h.
 
 # Sprint 8 — Template library expansion
 
-- [ ] **CP8.1 — Categorize existing 16 templates**
-  Add `category: 'architecture'|'devops'|'uml'|'student'|'misc'` to each in
-  `visualTemplates.ts`.
-  Result:
+- [x] **CP8.1 — Categorize existing 12 templates**
+  Result: 2026-05-17 — Note: the real template list lives in
+  `editor/templates.ts` (12 entries), not `visualTemplates.ts` (the visual
+  editor's start-from-template picker — separate concern). Added `category`
+  field + `TEMPLATE_CATEGORY_LABELS` map to the interface. Tagged the 12
+  existing templates as `uml | architecture | student | misc` per their
+  content.
 
-- [ ] **CP8.2 — Add ~14 new templates**
-  Login-JWT, OAuth, payment, MVC, repository, K8s cluster, microservices,
-  sprint Gantt, thesis timeline, etc. See Monet's full list.
-  Result:
+- [x] **CP8.2 — Add ~14 new templates**
+  Result: 2026-05-17 — Added 14 high-value templates covering Monet's full
+  category list. Architecture: sequence-jwt-login, sequence-oauth-flow,
+  sequence-payment, component-k8s. DevOps: component-cicd, component-docker-stack,
+  activity-incident, activity-deploy, gantt-sprint-detail. UML: class-mvc,
+  class-repository. Student: gantt-thesis, mindmap-system-design,
+  usecase-user-journey. Total library is now 26 templates.
 
-- [ ] **CP8.3 — Category filter chips in TemplateGallery**
-  Files: `TemplateGallery.tsx`, `app.css`.
-  Result:
+- [x] **CP8.3 — Category filter chips in TemplateGallery**
+  Result: 2026-05-17 — TemplateGallery rewritten: category pill row at the
+  top showing counts per category, search box on the right, computed
+  `categoriesPresent` so chips only show for non-empty categories.
+  `.template-chip` + `.template-gallery-search` CSS added. 720px+ grid
+  reflows inside the modal.
 
-- [ ] **CP8.4 — Deploy + push**
-  Result:
+- [x] **CP8.4 — Deploy + push**
+  Result: 2026-05-17 — Built cleanly after fixing escape-sequence issues
+  introduced by an earlier batch script (literal backslash before `'` in
+  3 category values needed cleanup). Container up.
 
 ---
 

@@ -730,6 +730,51 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
 .planty-msg .btn { align-self: flex-start; }
 .planty-toolbar { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--bg); font-size: 11px; }
 .planty-toggle { display: flex; align-items: center; gap: 6px; color: var(--text-2); cursor: pointer; }
+/* Template gallery — modal with category chips + search + grid of templates. */
+.template-gallery-modal {
+  width: min(96vw, 980px);
+  max-height: 86vh;
+  display: flex; flex-direction: column;
+}
+.template-gallery-filters {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  align-items: center;
+}
+.template-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px;
+  background: transparent; border: 1px solid var(--border); border-radius: 14px;
+  font: inherit; font-size: 12px; color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.template-chip:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.template-chip.active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
+.template-chip.active .template-chip-count { color: rgba(255,255,255,0.85); }
+.template-chip-count {
+  font-size: 10px; color: var(--text-3);
+  background: rgba(0,0,0,0.06);
+  padding: 1px 6px; border-radius: 8px;
+}
+.template-gallery-search {
+  flex: 1; min-width: 140px;
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg); color: var(--text);
+  font: inherit; font-size: 12px;
+}
+.template-gallery-search:focus { outline: none; border-color: var(--accent); }
+.template-gallery-grid { overflow-y: auto; max-height: 70vh; }
+.template-gallery-empty {
+  grid-column: 1 / -1; padding: 40px 20px; text-align: center;
+  color: var(--text-3); font-size: 13px;
+}
+
 /* Version history modal — side-by-side list + diff. Wider than the default
    modal so the diff column gets room. */
 .version-history-modal {
