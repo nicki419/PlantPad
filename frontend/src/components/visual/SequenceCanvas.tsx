@@ -34,8 +34,10 @@ export function SequenceCanvas({ diagram, selectedIds, onSelect, onSelectMany, o
   const diagramRef = useRef(diagram);
   diagramRef.current = diagram;
 
+  const NOTE_ROW_HEIGHT = 44;
+  const notes = diagram.notes ?? [];
   const totalWidth = Math.max(800, diagram.participants.length * (PARTICIPANT_WIDTH + COLUMN_GAP) + CANVAS_PADDING * 2);
-  const totalHeight = Math.max(400, CANVAS_PADDING * 2 + PARTICIPANT_HEIGHT + diagram.messages.length * ROW_HEIGHT + 40);
+  const totalHeight = Math.max(400, CANVAS_PADDING * 2 + PARTICIPANT_HEIGHT + diagram.messages.length * ROW_HEIGHT + notes.length * NOTE_ROW_HEIGHT + 60);
 
   function participantX(index: number): number {
     return CANVAS_PADDING + index * (PARTICIPANT_WIDTH + COLUMN_GAP) + PARTICIPANT_WIDTH / 2;
@@ -330,6 +332,56 @@ export function SequenceCanvas({ diagram, selectedIds, onSelect, onSelectMany, o
                 {msg.label}
               </text>
               <line x1={x1} y1={y} x2={x2} y2={y} stroke="transparent" strokeWidth={12} />
+            </g>
+          );
+        })}
+
+        {/* Notes — rendered as yellow rectangles beneath the message timeline.
+            Each note is anchored to its participant column with a small leader. */}
+        {notes.map((note, ni) => {
+          const idx = getParticipantIndex(note.participantId);
+          if (idx < 0) return null;
+          const y = CANVAS_PADDING + PARTICIPANT_HEIGHT + (diagram.messages.length + 1) * ROW_HEIGHT + ni * NOTE_ROW_HEIGHT + 12;
+          let x: number, w: number;
+          if (note.side === 'over') {
+            const others = (note.overParticipantIds ?? []).map(id => getParticipantIndex(id)).filter(i => i >= 0);
+            const all = [idx, ...others];
+            const minI = Math.min(...all);
+            const maxI = Math.max(...all);
+            x = participantX(minI) - 70;
+            w = (participantX(maxI) + 70) - x;
+          } else if (note.side === 'left') {
+            x = participantX(idx) - 150;
+            w = 130;
+          } else { // right
+            x = participantX(idx) + 20;
+            w = 130;
+          }
+          const isSelected = selectedIds.has(note.id);
+          const fill = note.color || '#FEF3C7';
+          const stroke = isSelected ? 'var(--accent)' : '#CA8A04';
+          const text = note.text || '(empty note)';
+          const truncated = text.length > 40 ? text.slice(0, 39) + '…' : text;
+          return (
+            <g
+              key={note.id}
+              onMouseDown={e => { e.stopPropagation(); onSelect(note.id, { additive: e.shiftKey }); }}
+              style={{ cursor: 'pointer' }}
+            >
+              <path
+                d={`M ${x} ${y} L ${x + w - 8} ${y} L ${x + w} ${y + 8} L ${x + w} ${y + 32} L ${x} ${y + 32} Z`}
+                fill={fill}
+                stroke={stroke}
+                strokeWidth={isSelected ? 2 : 1}
+              />
+              <text
+                x={x + 8} y={y + 20}
+                fontSize={11}
+                fill="var(--text)"
+                style={{ pointerEvents: 'none', userSelect: 'none' }}
+              >
+                {truncated}
+              </text>
             </g>
           );
         })}

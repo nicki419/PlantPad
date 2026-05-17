@@ -302,10 +302,7 @@ body.dark .new-item-error { color: #f87171; }
 /* ─── Visual Editor ─────────────────────────────────────────────────── */
 .visual-editor { display: grid; grid-template-rows: 36px 1fr; min-height: 0; background: var(--panel); }
 .visual-editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg); }
-.ve-type-toggle { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.ve-type-toggle button { border: 0; border-radius: 0; background: transparent; color: var(--text-2); padding: 4px 10px; font-size: 12px; }
-.ve-type-toggle button.active { background: var(--accent); color: #fff; }
-.ve-toolbar-spacer { flex: 1; }
+/* (Toolbar styles consolidated below at line ~468 — duplicate removed.) */
 .visual-editor-body { display: grid; grid-template-columns: 140px 1fr 220px; min-height: 0; overflow: hidden; }
 .visual-canvas-area { overflow: auto; background: var(--editor-bg); position: relative; }
 .visual-unsupported { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-3); font-size: 14px; text-align: center; gap: 6px; }
@@ -313,9 +310,7 @@ body.dark .new-item-error { color: #f87171; }
 /* Visual toolbox */
 .visual-toolbox { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-right: 1px solid var(--border); background: var(--bg); overflow-y: auto; }
 .toolbox-section-label { font-size: 10px; font-weight: 600; letter-spacing: .05em; color: var(--text-3); text-transform: uppercase; padding: 4px 4px 2px; }
-.toolbox-btn { display: flex; align-items: center; gap: 5px; border: 1px solid transparent; background: transparent; border-radius: 5px; padding: 4px 6px; color: var(--text-2); font-size: 11px; text-align: left; }
-.toolbox-btn:hover { background: var(--accent-soft); border-color: var(--border); color: var(--text); }
-.toolbox-icon { font-size: 12px; width: 16px; text-align: center; flex-shrink: 0; }
+/* (.toolbox-btn defined later — duplicate removed.) */
 .toolbox-divider { height: 1px; background: var(--border); margin: 4px 0; }
 
 /* Sequence canvas */
@@ -327,16 +322,73 @@ body.dark .new-item-error { color: #f87171; }
 .class-canvas { display: block; }
 
 /* Properties panel */
-.properties-panel { padding: 10px; border-left: 1px solid var(--border); background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-.properties-panel.empty { align-items: center; justify-content: center; color: var(--text-3); }
-.prop-title { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); padding-bottom: 2px; border-bottom: 1px solid var(--border); }
-.properties-panel .field-label { display: flex; flex-direction: column; gap: 2px; color: var(--text-2); font-size: 11px; font-weight: 500; }
-.properties-panel .field-label input, .properties-panel .field-label select { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 3px 6px; font: inherit; font-size: 11px; }
-.properties-panel .field-label input:focus, .properties-panel .field-label select:focus { outline: none; border-color: var(--accent); }
-.member-row { display: flex; align-items: center; gap: 3px; }
-.member-row input { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 2px 5px; font: inherit; font-size: 11px; }
-.member-row select { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 2px 2px; font: inherit; font-size: 11px; }
-.member-row input:focus, .member-row select:focus { outline: none; border-color: var(--accent); }
+.properties-panel { padding: 12px; border-left: 1px solid var(--border); background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.properties-panel.empty { align-items: center; justify-content: center; color: var(--text-3); text-align: center; padding: 24px 16px; }
+.prop-title {
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-3);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+.properties-panel .field-label {
+  display: flex; flex-direction: column; gap: 4px;
+  color: var(--text-2); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.properties-panel .field-label small { font-weight: 400; color: var(--text-3); }
+.properties-panel .field-label input,
+.properties-panel .field-label select,
+.properties-panel .field-label textarea {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text);
+  padding: 6px 8px;
+  font: inherit; font-size: 12px;
+  font-weight: 400;
+}
+.properties-panel .field-label textarea { font-family: var(--font-mono); font-size: 11px; resize: vertical; min-height: 50px; }
+.properties-panel .field-label input:focus,
+.properties-panel .field-label select:focus,
+.properties-panel .field-label textarea:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* Inline checkbox-style toggle row: tiny label next to a checkbox. */
+.properties-panel .field-toggle {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 500; color: var(--text-2);
+  cursor: pointer;
+  padding: 2px 0;
+}
+.properties-panel .field-toggle input { margin: 0; cursor: pointer; }
+.properties-panel .field-toggles {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  padding: 2px 0;
+}
+/* Subsection label inside properties panel (e.g. "Members", "Dependencies"). */
+.properties-panel .field-section {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-3);
+  margin-top: 4px;
+}
+.member-row {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 6px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px;
+}
+.member-row-top { display: flex; align-items: center; gap: 4px; }
+.member-row-top input,
+.member-row-top select {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 5px; color: var(--text);
+  padding: 4px 6px; font: inherit; font-size: 11px;
+  min-width: 0;
+}
+.member-row-top input { flex: 1; }
+.member-row-top input:focus,
+.member-row-top select:focus { outline: none; border-color: var(--accent); }
+.member-row-flags { display: flex; flex-wrap: wrap; gap: 10px; padding-left: 2px; }
 .btn.sm.danger { border-color: rgba(180,35,24,.3); color: #b42318; background: rgba(180,35,24,.06); }
 .btn.sm.danger:hover { background: rgba(180,35,24,.12); }
 

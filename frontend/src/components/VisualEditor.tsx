@@ -272,6 +272,20 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
     handleDiagramChange(next);
   }
 
+  function addNote() {
+    if (diagram.type !== 'sequence' || diagram.participants.length === 0) return;
+    const next: SequenceDiagram = {
+      ...diagram,
+      notes: [...(diagram.notes ?? []), {
+        id: makeId(),
+        text: 'Note text',
+        participantId: diagram.participants[0].id,
+        side: 'right',
+      }],
+    };
+    handleDiagramChange(next);
+  }
+
   function addClass(kind: ClassKind) {
     if (diagram.type !== 'class') return;
     const next: ClassDiagram = {
@@ -715,6 +729,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
             onAddParticipant={addParticipant}
             onAddMessage={addMessage}
             onAddGroup={() => {}}
+            onAddNote={addNote}
           />
         )}
         {diagram.type === 'class' && (

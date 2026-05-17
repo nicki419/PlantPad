@@ -17,6 +17,8 @@ const ACTION_W = 160;
 const ACTION_H = 50;
 const DECISION = 80;
 const TERM = 36;
+const BAR_W = 120;
+const BAR_H = 10;
 
 export const ACTIVITY_PALETTE_MIME = 'application/x-plantpad-activity';
 
@@ -28,6 +30,14 @@ function activitySpec(kind: string): NodeSpec {
       <circle cx={x + TERM / 2} cy={y + TERM / 2} r={TERM / 2 - 2}
         fill={kind === 'stop' ? 'var(--text)' : 'var(--editor-bg, #fff)'}
         stroke={selected ? 'var(--accent)' : 'var(--text)'} strokeWidth={selected ? 3 : 2} />
+    ),
+  };
+  if (kind === 'fork' || kind === 'join') return {
+    width: BAR_W, height: BAR_H,
+    render: ({ x, y, selected }) => (
+      <rect x={x} y={y} width={BAR_W} height={BAR_H} rx={2}
+        fill={selected ? 'var(--accent)' : 'var(--text)'}
+        stroke={selected ? 'var(--accent)' : 'var(--text)'} strokeWidth={1} />
     ),
   };
   if (kind === 'decision' || kind === 'merge') return {

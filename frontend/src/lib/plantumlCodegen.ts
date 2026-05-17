@@ -37,6 +37,16 @@ function generateClass(c: ClassElement): string {
     lines.push(`  ${m.visibility}${static_}${abstract_}${m.name}${parens}${type_}`);
   }
   lines.push('}');
+  if (c.note) {
+    const noteLines = c.note.split('\n');
+    if (noteLines.length === 1) {
+      lines.push(`note left of "${c.name}" : ${noteLines[0]}`);
+    } else {
+      lines.push(`note left of "${c.name}"`);
+      for (const nl of noteLines) lines.push(nl);
+      lines.push('end note');
+    }
+  }
   return lines.join('\n');
 }
 
@@ -85,6 +95,43 @@ export function generateSequence(diagram: SequenceDiagram): string {
     if (msg.activate) lines.push(`activate ${toName}`);
     lines.push(`${fromName} ${msg.style} ${toName}: ${msg.label}`);
     if (msg.deactivate) lines.push(`deactivate ${toName}`);
+  }
+
+  // Notes (emitted after messages — order within the message timeline is not
+  // currently modeled, so notes always render at the end of the sequence).
+  const notes = diagram.notes ?? [];
+  const nameOf = (id: string) => {
+    const p = diagram.participants.find(x => x.id === id);
+    if (!p) return `"${id}"`;
+    return p.alias && p.alias !== p.name ? p.alias : `"${p.name}"`;
+  };
+  for (const note of notes) {
+    if (!participantIds.has(note.participantId)) continue;
+    const color = note.color ? ` #${note.color.replace('#', '')}` : '';
+    if (note.side === 'over') {
+      const all = [note.participantId, ...(note.overParticipantIds ?? [])]
+        .filter(id => participantIds.has(id))
+        .map(nameOf)
+        .join(', ');
+      // Multi-line notes use a note block; single-line uses inline.
+      const ls = note.text.split('\n');
+      if (ls.length === 1) {
+        lines.push(`note over ${all}${color} : ${ls[0]}`);
+      } else {
+        lines.push(`note over ${all}${color}`);
+        for (const l of ls) lines.push(l);
+        lines.push('end note');
+      }
+    } else {
+      const ls = note.text.split('\n');
+      if (ls.length === 1) {
+        lines.push(`note ${note.side} of ${nameOf(note.participantId)}${color} : ${ls[0]}`);
+      } else {
+        lines.push(`note ${note.side} of ${nameOf(note.participantId)}${color}`);
+        for (const l of ls) lines.push(l);
+        lines.push('end note');
+      }
+    }
   }
   lines.push('');
   lines.push('@enduml');
@@ -260,6 +307,24 @@ export function generateActivity(diagram: ActivityDiagram): string {
     else if (node.kind === 'action') lines.push(`${indent}:${node.label};`);
     else if (node.kind === 'note') lines.push(`${indent}note right\n${indent}  ${node.label}\n${indent}end note`);
     else if (node.kind === 'merge') { /* implicit merge; no syntax */ }
+    else if (node.kind === 'fork') {
+      // Emit each outgoing branch in a fork / fork again / end fork block.
+      if (out.length >= 2) {
+        lines.push(`${indent}fork`);
+        walk(out[0].to, indent + '  ');
+        for (let i = 1; i < out.length; i++) {
+          lines.push(`${indent}fork again`);
+          walk(out[i].to, indent + '  ');
+        }
+        lines.push(`${indent}end fork`);
+        return true;
+      }
+      // Fall through for degenerate fork with <2 outgoing.
+    }
+    else if (node.kind === 'join') {
+      // Joins are implicit at end-of-fork; no explicit syntax needed.
+      // Continue linearly from the first outgoing edge.
+    }
     else if (node.kind === 'decision') {
       const yesEdge = out.find(e => /^y(es)?$/i.test(e.label ?? 'yes')) ?? out[0];
       const noEdge  = out.find(e => e !== yesEdge);
@@ -326,6 +391,14 @@ export function generateState(diagram: StateDiagram): string {
     const a = aliasFor(node.id);
     const stereo = node.kind === 'choice' ? ' <<choice>>' : node.kind === 'fork' ? ' <<fork>>' : node.kind === 'join' ? ' <<join>>' : '';
     lines.push(`state "${node.label || a}" as ${a}${stereo}`);
+    // Entry / exit / internal body lines — each on its own `State : ...` line.
+    if (node.entryAction) lines.push(`${a} : entry / ${node.entryAction}`);
+    if (node.exitAction)  lines.push(`${a} : exit / ${node.exitAction}`);
+    if (node.body) {
+      for (const bl of node.body.split('\n')) {
+        if (bl.trim()) lines.push(`${a} : ${bl}`);
+      }
+    }
   }
   if (diagram.nodes.length > 0) lines.push('');
   const stateNodeIds = new Set(diagram.nodes.map(n => n.id));
@@ -443,12 +516,36 @@ export function generateGantt(diagram: GanttDiagram): string {
     for (const p of diagram.preserved) lines.push(p);
   }
   if (diagram.projectStart) lines.push(`Project starts ${diagram.projectStart}`);
+  // Calendar exclusions — must appear before tasks so PlantUML factors them in.
+  if (diagram.skipWeekends) {
+    lines.push('saturday are closed');
+    lines.push('sunday are closed');
+  }
+  for (const h of diagram.holidays ?? []) {
+    lines.push(`${h} is closed`);
+  }
   lines.push('');
   for (const task of diagram.tasks) {
+    if (task.milestone) {
+      // Single-day milestone marker. PlantUML: `[label] happens at <date>`.
+      const when = task.start ?? diagram.projectStart;
+      if (when) lines.push(`[${task.label}] happens at ${when}`);
+      else lines.push(`[${task.label}] happens at start`);
+      continue;
+    }
     if (task.start && task.end) {
       lines.push(`[${task.label}] starts ${task.start} and ends ${task.end}`);
     } else {
       lines.push(`[${task.label}] lasts ${task.durationDays ?? 5} days`);
+    }
+    // Per-task color: `[label] is colored in #hex`.
+    if (task.color) {
+      lines.push(`[${task.label}] is colored in #${task.color.replace('#', '')}`);
+    }
+    // Progress %: `[label] is 50% complete`.
+    if (task.progress !== undefined && task.progress > 0) {
+      const pct = Math.max(0, Math.min(100, Math.round(task.progress)));
+      lines.push(`[${task.label}] is ${pct}% complete`);
     }
   }
   for (const task of diagram.tasks) {

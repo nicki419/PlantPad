@@ -8,6 +8,7 @@ interface SequenceToolboxProps {
   onAddParticipant: (kind: ParticipantKind) => void;
   onAddMessage: () => void;
   onAddGroup: (type: 'loop' | 'alt' | 'opt') => void;
+  onAddNote?: () => void;
 }
 
 interface ClassToolboxProps {
@@ -35,7 +36,7 @@ const CLASS_ICONS: Record<ClassKind, string> = {
   enum: '⋮',
 };
 
-export function SequenceToolbox({ onAddParticipant, onAddMessage, onAddGroup }: SequenceToolboxProps) {
+export function SequenceToolbox({ onAddParticipant, onAddMessage, onAddGroup, onAddNote }: SequenceToolboxProps) {
   return (
     <div className="visual-toolbox">
       <div className="toolbox-section-label">Participants <small>· drag onto canvas</small></div>
@@ -61,6 +62,12 @@ export function SequenceToolbox({ onAddParticipant, onAddMessage, onAddGroup }: 
         <span className="toolbox-icon">→</span>
         <span>Message</span>
       </button>
+      {onAddNote && (
+        <button className="toolbox-btn" onClick={() => onAddNote()}>
+          <span className="toolbox-icon">📝</span>
+          <span>Note</span>
+        </button>
+      )}
       <div className="toolbox-divider" />
       <div className="toolbox-section-label">Groups</div>
       {(['loop', 'alt', 'opt'] as const).map(g => (
@@ -157,6 +164,8 @@ const ACTIVITY_KINDS: { kind: ActivityNodeKind; label: string; icon: string }[] 
   { kind: 'action',   label: 'Action',   icon: '▭' },
   { kind: 'decision', label: 'Decision', icon: '◆' },
   { kind: 'merge',    label: 'Merge',    icon: '◇' },
+  { kind: 'fork',     label: 'Fork',     icon: '━' },
+  { kind: 'join',     label: 'Join',     icon: '━' },
   { kind: 'note',     label: 'Note',     icon: '✏️' },
   { kind: 'stop',     label: 'Stop',     icon: '◉' },
 ];

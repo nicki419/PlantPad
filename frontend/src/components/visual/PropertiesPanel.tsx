@@ -1,7 +1,8 @@
 // packages/plantpad/frontend/src/components/visual/PropertiesPanel.tsx
 import { makeId } from '../../lib/visualModel';
 import type {
-  VisualDiagram, SequenceParticipant, SequenceMessage, ClassElement, ClassRelationship,
+  VisualDiagram, SequenceParticipant, SequenceMessage, SequenceNote, NoteSide,
+  ClassElement, ClassRelationship,
   ParticipantKind, ArrowStyle, Visibility,
   ComponentElement, ComponentLink, ComponentKind, ComponentLinkStyle,
   ActivityNode, ActivityEdge, ActivityNodeKind,
@@ -28,6 +29,62 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
   if (diagram.type === 'sequence') {
     const participant = diagram.participants.find(p => p.id === selectedId);
     const message = diagram.messages.find(m => m.id === selectedId);
+    const note = (diagram.notes ?? []).find(n => n.id === selectedId);
+
+    if (note) {
+      const updateNote = (patch: Partial<SequenceNote>) => {
+        onChange({
+          ...diagram,
+          notes: (diagram.notes ?? []).map(n => n.id === selectedId ? { ...n, ...patch } : n),
+        });
+      };
+      const NOTE_SIDES: NoteSide[] = ['left', 'right', 'over'];
+      return (
+        <div className="properties-panel">
+          <div className="prop-title">Note</div>
+          <label className="field-label">
+            Text
+            <textarea
+              value={note.text}
+              onChange={e => updateNote({ text: e.target.value })}
+              rows={3}
+              placeholder="Note text (multi-line ok)"
+            />
+          </label>
+          <label className="field-label">
+            Attached to
+            <select value={note.participantId} onChange={e => updateNote({ participantId: e.target.value })}>
+              {diagram.participants.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          <label className="field-label">
+            Side
+            <select value={note.side} onChange={e => updateNote({ side: e.target.value as NoteSide })}>
+              {NOTE_SIDES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          {note.side === 'over' && diagram.participants.length > 1 && (
+            <label className="field-label">
+              Spans across <small>(in addition to attached)</small>
+              <select
+                multiple
+                value={note.overParticipantIds ?? []}
+                onChange={e => {
+                  const values = Array.from(e.target.selectedOptions).map(o => o.value);
+                  updateNote({ overParticipantIds: values.length > 0 ? values : undefined });
+                }}
+                style={{ minHeight: 70 }}
+              >
+                {diagram.participants
+                  .filter(p => p.id !== note.participantId)
+                  .map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="field-label">Color<input type="color" value={note.color ?? '#FEF3C7'} onChange={e => updateNote({ color: e.target.value })} /></label>
+        </div>
+      );
+    }
 
     if (participant) {
       const update = (field: keyof SequenceParticipant, value: unknown) => {
@@ -82,6 +139,24 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {ARROW_STYLES.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
+          <div className="field-toggles">
+            <label className="field-toggle">
+              <input
+                type="checkbox"
+                checked={!!message.activate}
+                onChange={e => update('activate', e.target.checked || undefined)}
+              />
+              activate target
+            </label>
+            <label className="field-toggle">
+              <input
+                type="checkbox"
+                checked={!!message.deactivate}
+                onChange={e => update('deactivate', e.target.checked || undefined)}
+              />
+              deactivate target
+            </label>
+          </div>
         </div>
       );
     }
@@ -104,31 +179,54 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
           <label className="field-label">Name<input value={classEl.name} onChange={e => updateClass('name', e.target.value)} /></label>
           <label className="field-label">Stereotype<input value={classEl.stereotype ?? ''} onChange={e => updateClass('stereotype', e.target.value || undefined)} placeholder="e.g. Service" /></label>
           <label className="field-label">Color<input type="color" value={classEl.color ?? '#ffffff'} onChange={e => updateClass('color', e.target.value)} /></label>
-          <div className="prop-title" style={{ marginTop: 8 }}>Members</div>
-          {classEl.members.map((m, mi) => (
-            <div key={m.id} className="member-row">
-              <select value={m.visibility} style={{ width: 36 }} onChange={e => {
-                const next = classEl.members.map((x, i) => i === mi ? { ...x, visibility: e.target.value as Visibility } : x);
-                updateClass('members', next);
-              }}>
-                {VISIBILITIES.map(v => <option key={v} value={v}>{v}</option>)}
-              </select>
-              <input value={m.name} placeholder="name" onChange={e => {
-                const next = classEl.members.map((x, i) => i === mi ? { ...x, name: e.target.value } : x);
-                updateClass('members', next);
-              }} />
-              <input value={m.type ?? ''} placeholder="type" style={{ width: 70 }} onChange={e => {
-                const next = classEl.members.map((x, i) => i === mi ? { ...x, type: e.target.value || undefined } : x);
-                updateClass('members', next);
-              }} />
-              <label><input type="checkbox" checked={m.isMethod} onChange={e => {
-                const next = classEl.members.map((x, i) => i === mi ? { ...x, isMethod: e.target.checked } : x);
-                updateClass('members', next);
-              }} /> ()</label>
-              <button className="btn sm danger" onClick={() => updateClass('members', classEl.members.filter((_, i) => i !== mi))}>×</button>
-            </div>
-          ))}
-          <button className="btn sm" style={{ marginTop: 4 }} onClick={() => {
+          <label className="field-label">
+            Note <small>(shown next to class)</small>
+            <textarea
+              value={classEl.note ?? ''}
+              onChange={e => updateClass('note', e.target.value || undefined)}
+              placeholder="Optional note text"
+              rows={2}
+            />
+          </label>
+          <div className="field-section">Members</div>
+          {classEl.members.map((m, mi) => {
+            const patchMember = (patch: Partial<typeof m>) => {
+              const next = classEl.members.map((x, i) => i === mi ? { ...x, ...patch } : x);
+              updateClass('members', next);
+            };
+            return (
+              <div key={m.id} className="member-row">
+                <div className="member-row-top">
+                  <select
+                    value={m.visibility}
+                    style={{ width: 40 }}
+                    title="Visibility"
+                    onChange={e => patchMember({ visibility: e.target.value as Visibility })}
+                  >
+                    {VISIBILITIES.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                  <input value={m.name} placeholder="name" onChange={e => patchMember({ name: e.target.value })} />
+                  <input value={m.type ?? ''} placeholder="type" style={{ width: 80 }} onChange={e => patchMember({ type: e.target.value || undefined })} />
+                  <button className="btn sm danger" title="Remove member" onClick={() => updateClass('members', classEl.members.filter((_, i) => i !== mi))}>×</button>
+                </div>
+                <div className="member-row-flags">
+                  <label className="field-toggle">
+                    <input type="checkbox" checked={m.isMethod} onChange={e => patchMember({ isMethod: e.target.checked })} />
+                    method ()
+                  </label>
+                  <label className="field-toggle">
+                    <input type="checkbox" checked={!!m.isStatic} onChange={e => patchMember({ isStatic: e.target.checked || undefined })} />
+                    static
+                  </label>
+                  <label className="field-toggle">
+                    <input type="checkbox" checked={!!m.isAbstract} onChange={e => patchMember({ isAbstract: e.target.checked || undefined })} />
+                    abstract
+                  </label>
+                </div>
+              </div>
+            );
+          })}
+          <button className="btn sm" style={{ marginTop: 4, alignSelf: 'flex-start' }} onClick={() => {
             updateClass('members', [...classEl.members, { id: makeId(), visibility: '+' as Visibility, name: 'newField', isMethod: false }]);
           }}>+ Add member</button>
         </div>
@@ -304,10 +402,11 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
         onChange({ ...diagram, nodes: diagram.nodes.map(n => n.id === selectedId ? { ...n, [field]: value } : n) });
       };
       const kinds: StateNodeKind[] = ['start', 'stop', 'state', 'choice', 'fork', 'join'];
+      const isPlainState = node.kind === 'state';
       return (
         <div className="properties-panel">
           <div className="prop-title">{node.kind}</div>
-          {node.kind === 'state' && (
+          {isPlainState && (
             <label className="field-label">Label<input value={node.label} onChange={e => update('label', e.target.value)} /></label>
           )}
           <label className="field-label">Kind
@@ -315,6 +414,35 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
+          {isPlainState && (
+            <>
+              <label className="field-label">
+                Entry action <small>(on enter)</small>
+                <input
+                  value={node.entryAction ?? ''}
+                  onChange={e => update('entryAction', e.target.value || undefined)}
+                  placeholder='e.g. log("entered")'
+                />
+              </label>
+              <label className="field-label">
+                Exit action <small>(on leave)</small>
+                <input
+                  value={node.exitAction ?? ''}
+                  onChange={e => update('exitAction', e.target.value || undefined)}
+                  placeholder="e.g. cleanup()"
+                />
+              </label>
+              <label className="field-label">
+                Internal activities <small>(one per line)</small>
+                <textarea
+                  value={node.body ?? ''}
+                  onChange={e => update('body', e.target.value || undefined)}
+                  rows={3}
+                  placeholder={'e.g.\ndo / poll(server)\nevent / handleClick'}
+                />
+              </label>
+            </>
+          )}
         </div>
       );
     }
@@ -431,6 +559,31 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               onChange={e => update({ color: e.target.value })}
             />
           </label>
+          <div className="field-toggles">
+            <label className="field-toggle">
+              <input
+                type="checkbox"
+                checked={!!task.milestone}
+                onChange={e => update({ milestone: e.target.checked || undefined })}
+              />
+              milestone
+              <small style={{ marginLeft: 4, color: 'var(--text-3)' }}>(◆ single day)</small>
+            </label>
+          </div>
+          {!task.milestone && (
+            <label className="field-label">
+              Progress: {task.progress ?? 0}%
+              <input
+                type="range"
+                min={0} max={100} step={5}
+                value={task.progress ?? 0}
+                onChange={e => {
+                  const v = parseInt(e.target.value, 10);
+                  update({ progress: v === 0 ? undefined : v });
+                }}
+              />
+            </label>
+          )}
           {otherTasks.length > 0 && (
             <div className="field-label">
               <div style={{ marginBottom: 4 }}>Depends on <small style={{ color: 'var(--text-3)' }}>(starts after)</small></div>
@@ -452,6 +605,45 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
         </div>
       );
     }
+    // Nothing selected — show calendar settings instead of empty state.
+    const update = (patch: Partial<typeof diagram>) => onChange({ ...diagram, ...patch });
+    return (
+      <div className="properties-panel">
+        <div className="prop-title">Calendar</div>
+        <label className="field-label">Project start
+          <input
+            type="date"
+            value={diagram.projectStart ?? ''}
+            onChange={e => update({ projectStart: e.target.value || undefined })}
+          />
+        </label>
+        <div className="field-toggles">
+          <label className="field-toggle">
+            <input
+              type="checkbox"
+              checked={!!diagram.skipWeekends}
+              onChange={e => update({ skipWeekends: e.target.checked || undefined })}
+            />
+            Skip weekends
+          </label>
+        </div>
+        <label className="field-label">
+          Holidays <small>(YYYY-MM-DD, one per line)</small>
+          <textarea
+            value={(diagram.holidays ?? []).join('\n')}
+            onChange={e => {
+              const dates = e.target.value
+                .split('\n')
+                .map(s => s.trim())
+                .filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+              update({ holidays: dates.length > 0 ? dates : undefined });
+            }}
+            placeholder={'2026-12-25\n2026-12-26'}
+            rows={3}
+          />
+        </label>
+      </div>
+    );
   }
 
   // ── Mindmap ───────────────────────────────────────────────────────────

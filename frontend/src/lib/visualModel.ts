@@ -36,12 +36,27 @@ export interface SequenceGroup {
   messageIds: string[];
 }
 
+export type NoteSide = 'left' | 'right' | 'over';
+
+export interface SequenceNote {
+  id: string;
+  text: string;
+  /** Participant the note attaches to. For `over` notes that span multiple
+   *  participants, this is the leftmost participant. */
+  participantId: string;
+  side: NoteSide;
+  /** Additional participant ids the note spans across (only used when side='over'). */
+  overParticipantIds?: string[];
+  color?: string;
+}
+
 export interface SequenceDiagram {
   type: 'sequence';
   title?: string;
   participants: SequenceParticipant[];
   messages: SequenceMessage[];
   groups: SequenceGroup[];
+  notes?: SequenceNote[];
   /** Lines we couldn't parse — preserved verbatim so round-trip doesn't lose them. */
   preserved?: string[];
 }
@@ -68,6 +83,8 @@ export interface ClassElement {
   stereotype?: string;
   color?: string;
   members: ClassMember[];
+  /** Optional sticky-note text. Emitted as `note left of ClassName : text`. */
+  note?: string;
   x?: number;
   y?: number;
 }
@@ -145,7 +162,7 @@ export interface ComponentDiagram {
 
 // ─── Activity diagram model ──────────────────────────────────────────────
 
-export type ActivityNodeKind = 'start' | 'stop' | 'action' | 'decision' | 'merge' | 'note';
+export type ActivityNodeKind = 'start' | 'stop' | 'action' | 'decision' | 'merge' | 'fork' | 'join' | 'note';
 
 export interface ActivityNode {
   id: string;
@@ -184,6 +201,10 @@ export interface StateNode {
   label: string;
   /** Optional internal activities (lines inside the state). */
   body?: string;
+  /** Entry action — emitted as `State : entry / action`. */
+  entryAction?: string;
+  /** Exit action — emitted as `State : exit / action`. */
+  exitAction?: string;
   x?: number;
   y?: number;
   color?: string;
@@ -276,6 +297,11 @@ export interface GanttTask {
   /** ids of tasks this depends on (starts after). */
   after?: string[];
   color?: string;
+  /** When true, render as a single-day milestone (diamond) instead of a bar.
+   *  Emitted as `[label] happens at <date>`. */
+  milestone?: boolean;
+  /** Completion percent, 0-100. Emitted as `[label] is 50% complete`. */
+  progress?: number;
 }
 
 export interface GanttDiagram {
@@ -283,6 +309,11 @@ export interface GanttDiagram {
   title?: string;
   projectStart?: string; // YYYY-MM-DD
   tasks: GanttTask[];
+  /** YYYY-MM-DD dates that should be treated as closed (excluded from the
+   *  project timeline). Emitted as `<date> is closed`. */
+  holidays?: string[];
+  /** When true, weekends are skipped (Saturday + Sunday). */
+  skipWeekends?: boolean;
   preserved?: string[];
 }
 
