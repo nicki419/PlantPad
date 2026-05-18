@@ -439,8 +439,8 @@ demand.
   Result: No extra snapshotter needed — the existing `App.tsx` autosave loop (debounce 1500 ms after the last edit, PUT `/api/files`) already runs in every connected client. They all converge on identical text via the CRDT and all save the same bytes, so the on-disk file is always up to date and the existing version-history endpoint captures every settled state.
 - [x] **CP12.6 — UI: presence indicator + toast on join/leave**
   Result: `PresenceIndicator.tsx` shows up to 4 stacked avatar dots in the editor toolbar with `+N` overflow, each in the peer's color with their first initial. Hover shows the display name. The indicator only renders when `otherPeerCount > 0` so solo edits show no extra chrome. Toast on join/leave was dropped as redundant — the dot appearing/disappearing carries the same signal more quietly.
-- [ ] **CP12.7 — Deploy + push**
-  Result:
+- [x] **CP12.7 — Deploy + push**
+  Result: Built + deployed to plantuml.tokushiro.com — health green, WebSocket endpoint rejects unauthenticated handshakes (403). Y.js + y-websocket + y-codemirror.next bundled into the main vite chunk (~130 kB gzipped). Pushed to GitHub branch `server-snapshot-2026-05-16`.
 
 ---
 
