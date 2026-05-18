@@ -144,6 +144,35 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         )
     ''')
 
+    # Sprint 11 — Manual plan grants. Admin generates redemption codes the
+    # user redeems via /api/billing/redeem (or shares with friends). Each
+    # code carries a target plan + duration; redemption stamps that plan
+    # onto the redeeming user with a renews_at set duration_days in the
+    # future. `redemptions` is the join table so a single code can be
+    # restricted to N uses and so we can audit who used what.
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS redemption_codes (
+            code          TEXT PRIMARY KEY,
+            plan          TEXT NOT NULL CHECK(plan IN ('pro', 'team')),
+            duration_days INTEGER,
+            max_uses      INTEGER NOT NULL DEFAULT 1,
+            used_count    INTEGER NOT NULL DEFAULT 0,
+            expires_at    TEXT,
+            created_by    INTEGER NOT NULL REFERENCES users(id),
+            created_at    TEXT NOT NULL,
+            revoked       INTEGER NOT NULL DEFAULT 0,
+            note          TEXT
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS redemptions (
+            user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            code        TEXT NOT NULL REFERENCES redemption_codes(code) ON DELETE CASCADE,
+            redeemed_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, code)
+        )
+    ''')
+
     # Password reset tokens (5-min hashed tokens, single-use)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS password_resets (

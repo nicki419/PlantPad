@@ -31,7 +31,9 @@ function fmtRenewal(iso: string | null): string {
 export function BillingModal({ onClose }: Props) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'pro' | 'team' | 'portal' | null>(null);
+  const [busy, setBusy] = useState<'pro' | 'team' | 'portal' | 'redeem' | null>(null);
+  const [redeemCode, setRedeemCode] = useState('');
+  const [redeemMsg, setRedeemMsg] = useState<string | null>(null);
 
   useEffect(() => {
     billingApi.status()
@@ -47,6 +49,26 @@ export function BillingModal({ onClose }: Props) {
       window.location.assign(url);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Checkout failed');
+      setBusy(null);
+    }
+  }
+
+  async function handleRedeem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!redeemCode.trim()) return;
+    setBusy('redeem');
+    setErr(null);
+    setRedeemMsg(null);
+    try {
+      const r = await billingApi.redeem(redeemCode.trim());
+      setRedeemMsg(r.message);
+      setRedeemCode('');
+      // Reload status so the UI reflects the new plan immediately.
+      const next = await billingApi.status();
+      setStatus(next);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Redeem failed');
+    } finally {
       setBusy(null);
     }
   }
@@ -72,6 +94,7 @@ export function BillingModal({ onClose }: Props) {
         </div>
 
         {err && <div className="billing-error">⚠ {err}</div>}
+        {redeemMsg && <div className="billing-success">✓ {redeemMsg}</div>}
 
         {!status ? (
           <div className="billing-loading">Loading billing status…</div>
@@ -154,6 +177,28 @@ export function BillingModal({ onClose }: Props) {
             )}
           </>
         )}
+
+        {/* Redeem field — always available, even when billing is off, so
+            users can apply admin-issued gift codes without going through
+            Stripe at all. */}
+        <form className="billing-redeem" onSubmit={handleRedeem}>
+          <label className="field-label">
+            Have a redemption code?
+            <div className="billing-redeem-row">
+              <input
+                type="text"
+                value={redeemCode}
+                onChange={e => setRedeemCode(e.target.value)}
+                placeholder="paste your code"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button className="btn primary sm" disabled={!redeemCode.trim() || busy !== null}>
+                {busy === 'redeem' ? 'Applying…' : 'Apply'}
+              </button>
+            </div>
+          </label>
+        </form>
       </div>
     </div>
   );

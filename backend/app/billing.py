@@ -187,6 +187,16 @@ class CheckoutRequest(BaseModel):
     cancel_url: str | None = None
 
 
+class RedeemRequest(BaseModel):
+    code: str
+
+
+class RedeemResult(BaseModel):
+    plan: Plan
+    plan_renews_at: str | None = None
+    message: str
+
+
 @router.get('/status', response_model=BillingStatus)
 def get_status(user: dict = Depends(get_current_user)) -> BillingStatus:
     plan = effective_plan(user)
@@ -251,6 +261,63 @@ def create_checkout_session(payload: CheckoutRequest, user: dict = Depends(get_c
     except Exception as exc:  # stripe.error.*Error
         raise HTTPException(status_code=502, detail=f'Stripe checkout failed: {exc}')
     return {'url': session.url, 'session_id': session.id}
+
+
+@router.post('/redeem', response_model=RedeemResult)
+def redeem_code(payload: RedeemRequest, user: dict = Depends(get_current_user)) -> RedeemResult:
+    """User redeems an admin-issued code to upgrade their plan without
+    going through Stripe. Used for friends-and-family Pro grants and
+    promo codes. Works even when Stripe-mode billing is disabled — the
+    admin toggle gates the *paid* flows, not gift codes."""
+    from datetime import timedelta
+    code = (payload.code or '').strip()
+    if not code:
+        raise HTTPException(status_code=400, detail='Code required')
+    now = datetime.now(timezone.utc)
+    with get_db() as conn:
+        row = conn.execute('SELECT * FROM redemption_codes WHERE code = ?', (code,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail='Code not found')
+        if int(row['revoked']) == 1:
+            raise HTTPException(status_code=410, detail='Code has been revoked')
+        if row['expires_at']:
+            try:
+                if datetime.fromisoformat(row['expires_at']) < now:
+                    raise HTTPException(status_code=410, detail='Code has expired')
+            except ValueError:
+                pass
+        if int(row['used_count']) >= int(row['max_uses']):
+            raise HTTPException(status_code=410, detail='Code has reached its use limit')
+        already = conn.execute(
+            'SELECT 1 FROM redemptions WHERE user_id = ? AND code = ?',
+            (user['id'], code),
+        ).fetchone()
+        if already:
+            raise HTTPException(status_code=409, detail='You have already redeemed this code')
+
+        renews_at = None
+        if row['duration_days']:
+            renews_at = (now + timedelta(days=int(row['duration_days']))).isoformat()
+
+        conn.execute(
+            'UPDATE users SET plan = ?, subscription_status = ?, plan_renews_at = ? WHERE id = ?',
+            (row['plan'], 'active', renews_at, user['id']),
+        )
+        conn.execute(
+            'UPDATE redemption_codes SET used_count = used_count + 1 WHERE code = ?',
+            (code,),
+        )
+        conn.execute(
+            'INSERT INTO redemptions (user_id, code, redeemed_at) VALUES (?, ?, ?)',
+            (user['id'], code, now.isoformat()),
+        )
+
+    duration_txt = f' for {row["duration_days"]} days' if row['duration_days'] else ''
+    return RedeemResult(
+        plan=row['plan'],
+        plan_renews_at=renews_at,
+        message=f"You're on the {row['plan']} plan{duration_txt}. Enjoy!",
+    )
 
 
 @router.post('/portal')

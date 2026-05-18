@@ -325,7 +325,80 @@ export interface AuthUser {
   has_password?: boolean;
   has_google?: boolean;
   avatar_url?: string | null;
+  // Sprint 11: surfaced in admin user management.
+  plan?: 'free' | 'pro' | 'team';
+  subscription_status?: string | null;
+  plan_renews_at?: string | null;
+  last_login?: string | null;
+  created_at?: string | null;
 }
+
+// ── Admin: per-user plan/role + redemption codes ─────────────────────
+export async function setUserPlan(userId: number, plan: 'free' | 'pro' | 'team', durationDays?: number | null): Promise<AuthUser> {
+  const r = await fetch(`/api/admin/users/${userId}/plan`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ plan, duration_days: durationDays ?? null }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Set plan failed');
+  return r.json();
+}
+
+export async function setUserRole(userId: number, role: 'user' | 'admin'): Promise<AuthUser> {
+  const r = await fetch(`/api/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ role }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Set role failed');
+  return r.json();
+}
+
+export interface RedemptionCode {
+  code: string;
+  plan: 'pro' | 'team';
+  duration_days: number | null;
+  max_uses: number;
+  used_count: number;
+  expires_at: string | null;
+  revoked: boolean;
+  created_at: string;
+  note: string | null;
+}
+
+export const redemptionCodesApi = {
+  list: async (): Promise<RedemptionCode[]> => {
+    const r = await fetch('/api/admin/redemption-codes', { credentials: 'include' });
+    if (!r.ok) throw new Error('Failed to load codes');
+    return r.json();
+  },
+  create: async (payload: {
+    plan: 'pro' | 'team';
+    duration_days?: number | null;
+    max_uses?: number;
+    expires_at?: string | null;
+    note?: string | null;
+    custom_code?: string | null;
+  }): Promise<RedemptionCode> => {
+    const r = await fetch('/api/admin/redemption-codes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!r.ok) throw new Error((await r.json()).detail ?? 'Create failed');
+    return r.json();
+  },
+  revoke: async (code: string): Promise<void> => {
+    const r = await fetch(`/api/admin/redemption-codes/${encodeURIComponent(code)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!r.ok) throw new Error('Revoke failed');
+  },
+};
 
 export async function requestPasswordReset(email: string): Promise<void> {
   await fetch('/api/auth/password-reset/request', {
@@ -578,4 +651,9 @@ export const billingApi = {
       body: JSON.stringify({ plan }),
     }),
   openPortal: () => request<{ url: string }>('/api/billing/portal', { method: 'POST' }),
+  redeem: (code: string) =>
+    request<{ plan: PlanTier; plan_renews_at: string | null; message: string }>(
+      '/api/billing/redeem',
+      { method: 'POST', body: JSON.stringify({ code }) },
+    ),
 };

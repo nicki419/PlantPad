@@ -5,7 +5,8 @@ import {
   listAdminUsers, createInvite, setUserPlanty, adminDeleteUser,
   listAdminInvites, deleteInvite, resendInvite,
   fetchAdminSettings, setByokPlanty, setBillingEnabled,
-  type StorageOverview, type AuthUser, type InviteResult,
+  setUserPlan, setUserRole, redemptionCodesApi,
+  type StorageOverview, type AuthUser, type InviteResult, type RedemptionCode,
 } from '../api/client';
 import { Avatar } from './Avatar';
 
@@ -65,6 +66,8 @@ function UsersTab() {
   const [inviteMsg, setInviteMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyInvite, setBusyInvite] = useState<number | null>(null);
+  const [userFilter, setUserFilter] = useState('');
+  const [busyUser, setBusyUser] = useState<number | null>(null);
   const [byokEnabled, setByokEnabled] = useState<boolean>(false);
   const [billingEnabled, setBillingEnabledState] = useState<boolean>(false);
   const [billingStripeConfigured, setBillingStripeConfigured] = useState<boolean>(false);
@@ -98,6 +101,40 @@ function UsersTab() {
     setBillingEnabledState(next);
     try { await setBillingEnabled(next); } catch { setBillingEnabledState(!next); }
   }
+
+  async function handleSetPlan(u: AuthUser, plan: 'free' | 'pro' | 'team', durationDays: number | null) {
+    setBusyUser(u.id);
+    try {
+      const updated = await setUserPlan(u.id, plan, durationDays);
+      setUsers(prev => prev.map(x => x.id === u.id ? updated : x));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Set plan failed');
+    } finally {
+      setBusyUser(null);
+    }
+  }
+
+  async function handleSetRole(u: AuthUser, role: 'user' | 'admin') {
+    if (!window.confirm(`Set ${u.email}'s role to ${role}?`)) return;
+    setBusyUser(u.id);
+    try {
+      const updated = await setUserRole(u.id, role);
+      setUsers(prev => prev.map(x => x.id === u.id ? updated : x));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Set role failed');
+    } finally {
+      setBusyUser(null);
+    }
+  }
+
+  const filteredUsers = users.filter(u => {
+    if (!userFilter.trim()) return true;
+    const q = userFilter.toLowerCase();
+    return (u.email || '').toLowerCase().includes(q)
+      || (u.display_name || '').toLowerCase().includes(q)
+      || (u.plan || '').toLowerCase().includes(q)
+      || (u.role || '').toLowerCase().includes(q);
+  });
   useEffect(() => { load(); }, []);
 
   async function handleInvite(e: React.FormEvent) {
@@ -313,20 +350,31 @@ function UsersTab() {
           </table>
         )}
 
-      <h3 className="admin-section-h">Users</h3>
+      <div className="admin-users-header">
+        <h3 className="admin-section-h">Users ({filteredUsers.length}{userFilter ? ` of ${users.length}` : ''})</h3>
+        <input
+          className="admin-user-search"
+          type="search"
+          placeholder="Search by email, name, plan, role…"
+          value={userFilter}
+          onChange={e => setUserFilter(e.target.value)}
+        />
+      </div>
       {error && <div className="admin-storage-error">{error}</div>}
       <table className="admin-users-table">
         <thead>
           <tr>
-            <th>Email</th>
+            <th>User</th>
             <th>Role</th>
+            <th>Plan</th>
             <th>Planty AI</th>
+            <th>Last login</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {users.map(u => (
-            <tr key={u.id}>
+          {filteredUsers.map(u => (
+            <tr key={u.id} className={busyUser === u.id ? 'busy' : ''}>
               <td>
                 <div className="user-cell">
                   <Avatar email={u.email} nickname={u.display_name} gravatarUrl={u.avatar_url ?? undefined} size={28} inline className="user-avatar-img" />
@@ -336,7 +384,46 @@ function UsersTab() {
                   </div>
                 </div>
               </td>
-              <td>{u.role}</td>
+              <td>
+                <select
+                  className="admin-role-select"
+                  value={u.role}
+                  disabled={busyUser === u.id}
+                  onChange={e => handleSetRole(u, e.target.value as 'user' | 'admin')}
+                >
+                  <option value="user">user</option>
+                  <option value="admin">admin</option>
+                </select>
+              </td>
+              <td>
+                <div className="admin-plan-cell">
+                  <span className={`plan-pill ${u.plan ?? 'free'}`}>{(u.plan ?? 'free').toUpperCase()}</span>
+                  <select
+                    className="admin-plan-select"
+                    value={u.plan ?? 'free'}
+                    disabled={busyUser === u.id || u.role === 'admin'}
+                    title={u.role === 'admin' ? 'Admins are always on the pro plan' : 'Set plan manually (bypasses Stripe)'}
+                    onChange={e => {
+                      const next = e.target.value as 'free' | 'pro' | 'team';
+                      if (next === 'free') return handleSetPlan(u, 'free', null);
+                      const days = window.prompt(`Grant ${next.toUpperCase()} for how many days? Leave blank for indefinite.`, '30');
+                      if (days === null) return;
+                      const n = days.trim() === '' ? null : Number(days);
+                      if (n !== null && (!Number.isFinite(n) || n <= 0)) { alert('Invalid duration'); return; }
+                      handleSetPlan(u, next, n);
+                    }}
+                  >
+                    <option value="free">free</option>
+                    <option value="pro">pro</option>
+                    <option value="team">team</option>
+                  </select>
+                  {u.plan_renews_at && (
+                    <small className="admin-plan-renews" title={u.plan_renews_at}>
+                      until {new Date(u.plan_renews_at).toLocaleDateString()}
+                    </small>
+                  )}
+                </div>
+              </td>
               <td>
                 <label className="switch">
                   <input
@@ -349,20 +436,156 @@ function UsersTab() {
                 </label>
               </td>
               <td>
+                <small title={u.last_login ?? ''}>
+                  {u.last_login ? new Date(u.last_login).toLocaleDateString() : '—'}
+                </small>
+              </td>
+              <td>
                 {u.role !== 'admin' && (
                   <button className="btn sm danger" onClick={() => handleDelete(u)}>Delete</button>
                 )}
               </td>
             </tr>
           ))}
-          {users.length === 0 && (
-            <tr><td colSpan={4} style={{ textAlign: 'center' }}>No users.</td></tr>
+          {filteredUsers.length === 0 && (
+            <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-2)' }}>
+              {userFilter ? `No users match "${userFilter}".` : 'No users.'}
+            </td></tr>
           )}
         </tbody>
       </table>
+
+      <RedemptionCodesSection />
     </div>
   );
 }
+
+function RedemptionCodesSection() {
+  const [codes, setCodes] = useState<RedemptionCode[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [newPlan, setNewPlan] = useState<'pro' | 'team'>('pro');
+  const [newDuration, setNewDuration] = useState<string>('30');
+  const [newMaxUses, setNewMaxUses] = useState<string>('1');
+  const [newCustom, setNewCustom] = useState('');
+  const [newNote, setNewNote] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  async function load() {
+    try { setCodes(await redemptionCodesApi.list()); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Failed to load codes'); }
+  }
+  useEffect(() => { load(); }, []);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setCreating(true);
+    try {
+      await redemptionCodesApi.create({
+        plan: newPlan,
+        duration_days: newDuration.trim() === '' ? null : Number(newDuration),
+        max_uses: Math.max(1, Number(newMaxUses) || 1),
+        custom_code: newCustom.trim() || null,
+        note: newNote.trim() || null,
+      });
+      setNewCustom(''); setNewNote('');
+      await load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Create failed');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleRevoke(code: string) {
+    if (!window.confirm(`Revoke code "${code}"? Existing redemptions remain valid; new users won't be able to use it.`)) return;
+    try { await redemptionCodesApi.revoke(code); await load(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Revoke failed'); }
+  }
+
+  async function copyCode(code: string) {
+    try { await navigator.clipboard.writeText(code); } catch { /* silent */ }
+  }
+
+  return (
+    <>
+      <h3 className="admin-section-h">Redemption codes</h3>
+      <p className="admin-section-hint">
+        Generate a code, share it with a friend, they paste it under Plan &amp; billing
+        and skip Stripe. Useful for friends-and-family Pro grants and promo runs.
+      </p>
+      {err && <div className="admin-storage-error">{err}</div>}
+
+      <form className="admin-code-create" onSubmit={handleCreate}>
+        <label className="field-label">
+          Plan
+          <select value={newPlan} onChange={e => setNewPlan(e.target.value as 'pro' | 'team')}>
+            <option value="pro">pro</option>
+            <option value="team">team</option>
+          </select>
+        </label>
+        <label className="field-label">
+          Duration (days)
+          <input type="number" min={1} value={newDuration} onChange={e => setNewDuration(e.target.value)} placeholder="blank = lifetime" />
+        </label>
+        <label className="field-label">
+          Max uses
+          <input type="number" min={1} value={newMaxUses} onChange={e => setNewMaxUses(e.target.value)} />
+        </label>
+        <label className="field-label">
+          Custom code <small>(optional)</small>
+          <input type="text" value={newCustom} onChange={e => setNewCustom(e.target.value)} placeholder="leave blank to auto-generate" />
+        </label>
+        <label className="field-label admin-code-note">
+          Note <small>(for your own records)</small>
+          <input type="text" value={newNote} onChange={e => setNewNote(e.target.value)} placeholder="e.g. Birthday gift for Alex" />
+        </label>
+        <button className="btn primary" disabled={creating}>{creating ? 'Generating…' : 'Generate code'}</button>
+      </form>
+
+      {!codes ? (
+        <div className="admin-tree-empty">Loading…</div>
+      ) : codes.length === 0 ? (
+        <div className="admin-tree-empty">No codes yet.</div>
+      ) : (
+        <table className="admin-users-table admin-codes-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Plan</th>
+              <th>Uses</th>
+              <th>Duration</th>
+              <th>Note</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {codes.map(c => (
+              <tr key={c.code} className={c.revoked ? 'revoked' : ''}>
+                <td>
+                  <code className="code-token">{c.code}</code>
+                  <button className="btn sm icon" onClick={() => copyCode(c.code)} title="Copy code">📋</button>
+                </td>
+                <td><span className={`plan-pill ${c.plan}`}>{c.plan}</span></td>
+                <td>{c.used_count} / {c.max_uses}</td>
+                <td>{c.duration_days ? `${c.duration_days}d` : 'lifetime'}</td>
+                <td><small style={{ color: 'var(--text-2)' }}>{c.note || '—'}</small></td>
+                <td>
+                  {!c.revoked && c.used_count < c.max_uses ? (
+                    <button className="btn sm danger" onClick={() => handleRevoke(c.code)}>Revoke</button>
+                  ) : <small style={{ color: 'var(--text-2)' }}>
+                    {c.revoked ? 'revoked' : 'used up'}
+                  </small>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 
 function StorageTab() {
   const [overview, setOverview] = useState<StorageOverview | null>(null);

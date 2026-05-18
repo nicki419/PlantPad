@@ -152,7 +152,9 @@ def is_billing_admin_enabled() -> bool:
 def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
     with get_db() as conn:
         rows = conn.execute(
-            'SELECT id, email, display_name, role, planty_enabled, avatar_url FROM users ORDER BY id'
+            'SELECT id, email, display_name, role, planty_enabled, avatar_url, '
+            'plan, subscription_status, plan_renews_at, last_login, created_at '
+            'FROM users ORDER BY id'
         ).fetchall()
     return [
         UserResponse(
@@ -162,6 +164,11 @@ def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
             role=r['role'],
             planty_enabled=bool(r['planty_enabled'] or 0),
             avatar_url=r['avatar_url'],
+            plan=r['plan'] or 'free',
+            subscription_status=r['subscription_status'],
+            plan_renews_at=r['plan_renews_at'],
+            last_login=r['last_login'],
+            created_at=r['created_at'],
         )
         for r in rows
     ]
@@ -211,6 +218,160 @@ def invite_user(payload: InviteRequest, admin: dict = Depends(require_admin)) ->
         row = conn.execute('SELECT id FROM invites WHERE token = ?', (token,)).fetchone()
     send_welcome_google_only(email, accept_token=token)
     return InviteResponse(id=row['id'], email=email, role=payload.role, token=token, accepted=False)
+
+
+class SetPlanRequest(BaseModel):
+    plan: str  # 'free' | 'pro' | 'team'
+    duration_days: int | None = None  # None = lifetime / no renews_at change
+
+
+class SetRoleRequest(BaseModel):
+    role: str  # 'user' | 'admin'
+
+
+def _user_to_response(row) -> UserResponse:
+    """Shared row→response helper so per-user PATCH endpoints all return
+    the same shape `list_users` does."""
+    return UserResponse(
+        id=row['id'],
+        email=row['email'],
+        display_name=row['display_name'],
+        role=row['role'],
+        planty_enabled=bool(row['planty_enabled'] or 0),
+        avatar_url=row['avatar_url'] if 'avatar_url' in row.keys() else None,
+        plan=row['plan'] if 'plan' in row.keys() else 'free',
+        subscription_status=row['subscription_status'] if 'subscription_status' in row.keys() else None,
+        plan_renews_at=row['plan_renews_at'] if 'plan_renews_at' in row.keys() else None,
+        last_login=row['last_login'] if 'last_login' in row.keys() else None,
+        created_at=row['created_at'] if 'created_at' in row.keys() else None,
+    )
+
+
+@router.patch('/users/{user_id}/plan', response_model=UserResponse)
+def set_user_plan(user_id: int, payload: SetPlanRequest, admin: dict = Depends(require_admin)) -> UserResponse:
+    """Admin override: set a user's plan directly without going through
+    Stripe. Useful for friends-and-family Pro grants, comp accounts, or
+    fixing a stuck subscription state."""
+    if payload.plan not in ('free', 'pro', 'team'):
+        raise HTTPException(status_code=400, detail='Invalid plan')
+    renews_at: str | None = None
+    sub_status = 'active' if payload.plan != 'free' else 'canceled'
+    if payload.plan != 'free' and payload.duration_days and payload.duration_days > 0:
+        from datetime import timedelta
+        renews_at = (datetime.now(timezone.utc) + timedelta(days=payload.duration_days)).isoformat()
+    with get_db() as conn:
+        row = conn.execute('SELECT id FROM users WHERE id = ?', (user_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail='User not found')
+        conn.execute(
+            'UPDATE users SET plan = ?, subscription_status = ?, plan_renews_at = ? WHERE id = ?',
+            (payload.plan, sub_status, renews_at, user_id),
+        )
+        updated = conn.execute(
+            'SELECT id, email, display_name, role, planty_enabled, avatar_url, plan, '
+            'subscription_status, plan_renews_at, last_login, created_at '
+            'FROM users WHERE id = ?',
+            (user_id,),
+        ).fetchone()
+    return _user_to_response(updated)
+
+
+@router.patch('/users/{user_id}/role', response_model=UserResponse)
+def set_user_role(user_id: int, payload: SetRoleRequest, admin: dict = Depends(require_admin)) -> UserResponse:
+    """Promote / demote between user and admin. Guards against demoting
+    the last admin — there must always be at least one to manage settings."""
+    if payload.role not in ('user', 'admin'):
+        raise HTTPException(status_code=400, detail='Invalid role')
+    with get_db() as conn:
+        row = conn.execute('SELECT role FROM users WHERE id = ?', (user_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail='User not found')
+        if row['role'] == 'admin' and payload.role != 'admin':
+            n_admins = conn.execute(
+                "SELECT COUNT(*) AS n FROM users WHERE role = 'admin'",
+            ).fetchone()['n']
+            if n_admins <= 1:
+                raise HTTPException(status_code=400, detail="Can't demote the only remaining admin")
+        conn.execute('UPDATE users SET role = ? WHERE id = ?', (payload.role, user_id))
+        updated = conn.execute(
+            'SELECT id, email, display_name, role, planty_enabled, avatar_url, plan, '
+            'subscription_status, plan_renews_at, last_login, created_at '
+            'FROM users WHERE id = ?',
+            (user_id,),
+        ).fetchone()
+    return _user_to_response(updated)
+
+
+# ── Redemption codes — admin generates, users redeem via /api/billing/redeem.
+
+class RedemptionCodeRequest(BaseModel):
+    plan: str  # 'pro' | 'team'
+    duration_days: int | None = 30
+    max_uses: int = 1
+    expires_at: str | None = None  # ISO timestamp
+    note: str | None = None
+    custom_code: str | None = None  # Admin can pick a memorable code
+
+
+class RedemptionCodeOut(BaseModel):
+    code: str
+    plan: str
+    duration_days: int | None
+    max_uses: int
+    used_count: int
+    expires_at: str | None
+    revoked: bool
+    created_at: str
+    note: str | None
+
+
+@router.post('/redemption-codes', response_model=RedemptionCodeOut, status_code=201)
+def create_redemption_code(payload: RedemptionCodeRequest, admin: dict = Depends(require_admin)) -> RedemptionCodeOut:
+    if payload.plan not in ('pro', 'team'):
+        raise HTTPException(status_code=400, detail='Invalid plan')
+    code = (payload.custom_code or secrets.token_urlsafe(8)).strip()
+    if not code:
+        raise HTTPException(status_code=400, detail='Code may not be empty')
+    now = datetime.now(timezone.utc).isoformat()
+    with get_db() as conn:
+        existing = conn.execute('SELECT code FROM redemption_codes WHERE code = ?', (code,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail='Code already exists')
+        conn.execute(
+            'INSERT INTO redemption_codes (code, plan, duration_days, max_uses, expires_at, '
+            'created_by, created_at, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            (code, payload.plan, payload.duration_days, max(1, int(payload.max_uses)),
+             payload.expires_at, admin['id'], now, payload.note),
+        )
+        row = conn.execute('SELECT * FROM redemption_codes WHERE code = ?', (code,)).fetchone()
+    return _code_to_out(row)
+
+
+def _code_to_out(row) -> RedemptionCodeOut:
+    return RedemptionCodeOut(
+        code=row['code'], plan=row['plan'],
+        duration_days=row['duration_days'], max_uses=row['max_uses'],
+        used_count=row['used_count'], expires_at=row['expires_at'],
+        revoked=bool(row['revoked']), created_at=row['created_at'],
+        note=row['note'],
+    )
+
+
+@router.get('/redemption-codes', response_model=list[RedemptionCodeOut])
+def list_redemption_codes(admin: dict = Depends(require_admin)) -> list[RedemptionCodeOut]:
+    with get_db() as conn:
+        rows = conn.execute('SELECT * FROM redemption_codes ORDER BY created_at DESC').fetchall()
+    return [_code_to_out(r) for r in rows]
+
+
+@router.delete('/redemption-codes/{code}')
+def revoke_redemption_code(code: str, admin: dict = Depends(require_admin)) -> dict:
+    with get_db() as conn:
+        row = conn.execute('SELECT code FROM redemption_codes WHERE code = ?', (code,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail='Code not found')
+        conn.execute('UPDATE redemption_codes SET revoked = 1 WHERE code = ?', (code,))
+    return {'ok': True, 'code': code}
 
 
 @router.patch('/users/{user_id}/planty', response_model=UserResponse)

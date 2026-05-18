@@ -142,6 +142,12 @@ class UserResponse(BaseModel):
     has_password: bool = False
     has_google: bool = False
     avatar_url: str | None = None
+    # Sprint 11 — visible to admin in user-management for plan/usage UI.
+    plan: str = 'free'
+    subscription_status: str | None = None
+    plan_renews_at: str | None = None
+    last_login: str | None = None
+    created_at: str | None = None
 
 class InviteRequest(BaseModel):
     email: str
