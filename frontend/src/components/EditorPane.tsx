@@ -1,5 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
-import { EditorState, Compartment } from '@codemirror/state';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { EditorState, Compartment, type Extension } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
@@ -10,6 +10,9 @@ import { plantumlLanguage, plantumlHighlighting, plantumlFolding } from '../edit
 import { plantumlAutocomplete } from '../editor/plantumlCompletions';
 import { plantumlHover } from '../editor/plantumlHover';
 import { plantumlLinter, registerLintEditor } from '../editor/plantumlLint';
+import { createCollabSession, readPeers, type CollabSession, type PeerState } from '../lib/collab';
+import type { AuthUser } from '../api/client';
+import { PresenceIndicator } from './PresenceIndicator';
 
 interface EditorPaneProps {
   source: string;
@@ -19,6 +22,13 @@ interface EditorPaneProps {
   onSave: () => void;
   maximized: boolean;
   onMaximize: () => void;
+  /** When both projectId + user are present and `collabEnabled` is true,
+   *  the editor binds to a per-file Y.Doc via y-codemirror.next so two
+   *  signed-in members of the same project can co-edit live. Falls back
+   *  to plain CodeMirror history when any of these are missing. */
+  projectId?: number;
+  user?: AuthUser | null;
+  collabEnabled?: boolean;
 }
 
 const themeCompartment = new Compartment();
@@ -38,7 +48,7 @@ function plantPadTheme() {
 }
 
 export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void }, EditorPaneProps>(
-  ({ source, path, dirty, onChange, onSave, maximized, onMaximize }, ref) => {
+  ({ source, path, dirty, onChange, onSave, maximized, onMaximize, projectId, user, collabEnabled }, ref) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const onChangeRef = useRef(onChange);
@@ -58,104 +68,166 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
 
     const saveKeymap = useMemo(() => keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { onSaveRef.current(); return true; } }]), []);
 
-    // Per-file EditorState cache. CodeMirror's history is part of the state,
-    // so swapping the entire state on tab switch gives each tab its own
-    // independent undo/redo stack — Ctrl+Z in one file never reaches into
-    // another file's edits. Cleared when EditorPane unmounts.
+    // Per-file caches. EditorState cache gives us per-tab undo history;
+    // collab-session cache keeps the Y.Doc + WebSocket alive across tab
+    // switches so peer edits made while a tab was inactive still merge in
+    // when the user comes back.
     const stateCacheRef = useRef<Map<string, EditorState>>(new Map());
+    const sessionCacheRef = useRef<Map<string, CollabSession>>(new Map());
     const currentPathRef = useRef<string>('');
+    const [peers, setPeers] = useState<PeerState[]>([]);
 
-    // Build a fresh state for a given doc. Factored so we can call it both
-    // on initial mount and when opening a tab we haven't seen before. The
-    // extensions list is the single source of truth for what features are
-    // wired into the editor.
-    const buildState = useMemo(() => (doc: string) => EditorState.create({
-      doc,
-      extensions: [
-        lineNumbers(),
-        foldGutter(),
-        lintGutter(),
-        history(),
-        drawSelection(),
-        highlightActiveLine(),
-        highlightActiveLineGutter(),
-        highlightSelectionMatches(),
-        bracketMatching(),
-        closeBrackets(),
-        indentOnInput(),
-        plantumlLanguage,
-        plantumlHighlighting,
-        plantumlFolding,
-        plantumlAutocomplete,
-        plantumlHover,
-        plantumlLinter,
-        themeCompartment.of(plantPadTheme()),
-        keymap.of([
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...searchKeymap,
-          ...closeBracketsKeymap,
-          ...completionKeymap,
-          ...lintKeymap,
-          indentWithTab,
-        ]),
-        saveKeymap,
-        EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); }),
-      ],
-    }), [saveKeymap]);
+    const canCollab = !!(collabEnabled && projectId && user);
 
+    /** Build (or return existing) collab session for a path. Returns null
+     *  when collab is disabled — caller uses plain CM history in that case. */
+    function ensureSession(p: string, content: string): CollabSession | null {
+      if (!canCollab) return null;
+      const cached = sessionCacheRef.current.get(p);
+      if (cached) return cached;
+      const session = createCollabSession({
+        projectId: projectId!,
+        path: p,
+        initialContent: content,
+        user: { id: user!.id, email: user!.email, display_name: user!.display_name },
+      });
+      sessionCacheRef.current.set(p, session);
+      return session;
+    }
+
+    /** Common extension list. When a collab session is supplied, its
+     *  extension replaces plain history() — y-codemirror.next ships its
+     *  own undo manager scoped to local edits so peer edits aren't in our
+     *  undo stack. */
+    const buildExtensions = useMemo(() => (sessionExt: Extension | null) => ([
+      lineNumbers(),
+      foldGutter(),
+      lintGutter(),
+      sessionExt ?? history(),
+      drawSelection(),
+      highlightActiveLine(),
+      highlightActiveLineGutter(),
+      highlightSelectionMatches(),
+      bracketMatching(),
+      closeBrackets(),
+      indentOnInput(),
+      plantumlLanguage,
+      plantumlHighlighting,
+      plantumlFolding,
+      plantumlAutocomplete,
+      plantumlHover,
+      plantumlLinter,
+      themeCompartment.of(plantPadTheme()),
+      keymap.of([
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+        ...closeBracketsKeymap,
+        ...completionKeymap,
+        ...lintKeymap,
+        indentWithTab,
+      ]),
+      saveKeymap,
+      EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); }),
+    ]), [saveKeymap]);
+
+    function buildState(doc: string, session: CollabSession | null): EditorState {
+      // When a collab session is active, the Y.Text is authoritative — seed
+      // the EditorState with its current toString() so we don't double-insert.
+      const text = session ? session.ytext.toString() : doc;
+      return EditorState.create({
+        doc: text,
+        extensions: buildExtensions(session?.extension ?? null),
+      });
+    }
+
+    /** Mirror the active session's awareness into React state so the
+     *  PresenceIndicator re-renders on join/leave/cursor-move. */
+    function wirePresence(session: CollabSession | null) {
+      if (!session) { setPeers([]); return () => {}; }
+      const update = () => setPeers(readPeers(session.provider));
+      update();
+      session.provider.awareness.on('change', update);
+      const onStatus = () => setPeers(readPeers(session.provider));
+      session.provider.on('status', onStatus);
+      return () => {
+        session.provider.awareness.off('change', update);
+        session.provider.off('status', onStatus);
+      };
+    }
+
+    // Mount once: create the editor with the initial session if eligible.
     useEffect(() => {
       if (!hostRef.current) return;
-      const view = new EditorView({ parent: hostRef.current, state: buildState(source) });
+      const session = ensureSession(path, source);
+      const view = new EditorView({ parent: hostRef.current, state: buildState(source, session) });
       viewRef.current = view;
       currentPathRef.current = path;
       registerLintEditor(view);
+      const unsub = wirePresence(session);
       return () => {
+        unsub();
         if (viewRef.current === view) registerLintEditor(null);
         view.destroy();
         viewRef.current = null;
         stateCacheRef.current.clear();
+        // Destroy *all* sessions on unmount — closes WebSockets cleanly so
+        // peers see us drop out of awareness immediately rather than after
+        // a 30s heartbeat timeout.
+        sessionCacheRef.current.forEach(s => s.destroy());
+        sessionCacheRef.current.clear();
         currentPathRef.current = '';
       };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Path change → swap to that file's own state (preserving its history).
+    // Path change → swap to that file's own state. With collab on, we also
+    // swap the active session (the prior file's provider stays alive in
+    // the background so peer edits keep merging while we're away).
     useEffect(() => {
       const view = viewRef.current;
       if (!view) return;
       const prev = currentPathRef.current;
       if (prev === path) return;
-      // Stash the outgoing file's full state — doc + selection + history
-      // stack — so coming back to it later restores everything.
       if (prev) stateCacheRef.current.set(prev, view.state);
+      const session = ensureSession(path, source);
       const cached = stateCacheRef.current.get(path);
-      view.setState(cached ?? buildState(source));
+      view.setState(cached ?? buildState(source, session));
       currentPathRef.current = path;
-      // setState replaces the whole state including any lint diagnostics,
-      // so re-register so PreviewPane can dispatch into the new state.
       registerLintEditor(view);
+      // Rewire presence to the new session's awareness.
+      wirePresence(session);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [path]);
 
-    // Source change for the *same* file (eg. autosave roundtrip, history
-    // restore, programmatic edit from a sibling pane). Keep the existing
-    // dispatch so these *are* in the undo stack — undoing an externally-
-    // applied restore is desirable.
+    // Source change for the *same* file (eg. autosave roundtrip, version
+    // restore). When collab is on, route the change through the Y.Text
+    // instead of dispatch() so peers see it as a Y update.
     useEffect(() => {
       const view = viewRef.current;
       if (!view) return;
       if (currentPathRef.current !== path) return;
       const current = view.state.doc.toString();
       if (current === source) return;
-      view.dispatch({ changes: { from: 0, to: current.length, insert: source } });
-    }, [source, path]);
+      const session = canCollab ? sessionCacheRef.current.get(path) : null;
+      if (session) {
+        session.ydoc.transact(() => {
+          session.ytext.delete(0, session.ytext.length);
+          session.ytext.insert(0, source);
+        });
+      } else {
+        view.dispatch({ changes: { from: 0, to: current.length, insert: source } });
+      }
+    }, [source, path, canCollab]);
+
+    const otherPeerCount = peers.filter(p => !p.self).length;
 
     return (
       <section className={`editor-pane${maximized ? ' maximized' : ''}`}>
         <div className="pane-toolbar">
           <strong>{path.split('/').slice(0, -1).join(' / ') || 'workspace'}</strong> / {path.split('/').pop() || '—'}{dirty && <span className="accent"> ●</span>}
           <span style={{ flex: 1 }} />
+          {canCollab && otherPeerCount > 0 && <PresenceIndicator peers={peers} />}
           <button className="btn sm icon" title={maximized ? 'Restore split' : 'Maximize editor'} onClick={onMaximize}>⤢</button>
         </div>
         <div className="code-editor" ref={hostRef} />

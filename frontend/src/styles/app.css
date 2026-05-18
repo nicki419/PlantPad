@@ -1265,6 +1265,29 @@ body.dark .billing-plan-pill.team { background: #2a1a44; color: #c8a6ef; }
 /* Profile modal: link out to billing. */
 .profile-billing-link { align-self: flex-start; margin-top: 2px; }
 
+/* Live-collab presence indicator — stacked avatar dots in the editor toolbar
+   when at least one peer is in the same file. The dots use each peer's
+   deterministic Y.js colour so cursors and avatars match. */
+.presence-indicator { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; padding: 2px 8px 2px 4px; border-radius: 999px; background: rgba(46, 160, 67, 0.12); border: 1px solid rgba(46, 160, 67, 0.4); }
+.presence-dots { display: inline-flex; }
+.presence-dot {
+  width: 22px; height: 22px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  color: white; font-size: 11px; font-weight: 700;
+  border: 2px solid var(--panel);
+  margin-left: -7px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12);
+}
+.presence-dot:first-child { margin-left: 0; }
+.presence-overflow { background: var(--text-2); color: var(--panel); }
+.presence-label { font-size: 11px; font-weight: 700; color: #2da44e; letter-spacing: 0.4px; text-transform: uppercase; }
+body.dark .presence-indicator { background: rgba(46, 160, 67, 0.18); }
+
+/* Y.js remote cursor styling — y-codemirror.next sets data-name attribute. */
+.cm-ySelectionInfo { font-size: 11px; padding: 1px 6px; border-radius: 4px 4px 0 0; color: white; }
+.cm-ySelectionCaret { position: relative; }
+.cm-ySelectionCaret::before { content: ''; position: absolute; left: -1px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: inherit; }
+
 /* Privacy section — GDPR-aligned export + delete inside ProfileModal. */
 .privacy-section { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px; }
 .privacy-section > summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--text); list-style: none; padding: 4px 0; }

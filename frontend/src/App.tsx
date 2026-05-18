@@ -833,6 +833,9 @@ export function App() {
                 onSave={handleSave}
                 maximized={paneMode === 'editor'}
                 onMaximize={() => setPaneMode(m => m === 'editor' ? 'split' : 'editor')}
+                projectId={activeProject?.id}
+                user={user}
+                collabEnabled={!!user && !!activeProject}
               />
             )}
             <div className="split-handle" onMouseDown={handleSplitMouseDown} onDoubleClick={() => setSplitPercent(50)} />

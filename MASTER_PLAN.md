@@ -427,18 +427,18 @@ Mirrors the style-share infrastructure. SaaS hook.
 Two-week project; tackle only after Sprints 1-11 are stable and there's user
 demand.
 
-- [ ] **CP12.1 — WebSocket endpoint with token auth**
-  Result:
-- [ ] **CP12.2 — Y.js + y-websocket integration on backend**
-  Result:
-- [ ] **CP12.3 — y-codemirror.next binding in EditorPane**
-  Result:
-- [ ] **CP12.4 — Awareness channel: cursor + name + color**
-  Result:
-- [ ] **CP12.5 — Periodic snapshot to disk (keeps version history)**
-  Result:
-- [ ] **CP12.6 — UI: presence indicator + toast on join/leave**
-  Result:
+- [x] **CP12.1 — WebSocket endpoint with token auth**
+  Result: `backend/app/collab.py` exposes `/ws/collab/proj{N}/{path}`. Validates the existing `plantpad_session` JWT cookie and rejects non-members of the project (close code 4401 / 4403) before `accept()`. No new auth token type — reuses the cookie that already authenticates the REST API.
+- [x] **CP12.2 — Y.js + y-websocket integration on backend**
+  Result: Backend is a **binary-frame relay**, not a Y.js server. The room is keyed `(project_id, file_path)` and every byte stream received from one client is broadcast to all peers in the same room. Y.js handles all CRDT merging client-side. Sidesteps the lack of a mature pure-Python Y.js implementation and keeps the relay code at ~50 lines.
+- [x] **CP12.3 — y-codemirror.next binding in EditorPane**
+  Result: `frontend/src/lib/collab.ts` wraps `Y.Doc + Y.Text + WebsocketProvider + yCollab` per file path. EditorPane caches sessions per-path and swaps `EditorView.state` on tab change. `yCollab` replaces the plain `history()` extension when collab is active — its own UndoManager scopes undo to local edits so peers' edits never end up in your stack.
+- [x] **CP12.4 — Awareness channel: cursor + name + color**
+  Result: `userColor()` picks a deterministic palette colour from the user id so the same person is always the same colour across sessions. Local awareness state ships `{ name, email, color }`. `y-codemirror.next` renders peer cursors and selection ranges in their colour automatically.
+- [x] **CP12.5 — Periodic snapshot to disk (keeps version history)**
+  Result: No extra snapshotter needed — the existing `App.tsx` autosave loop (debounce 1500 ms after the last edit, PUT `/api/files`) already runs in every connected client. They all converge on identical text via the CRDT and all save the same bytes, so the on-disk file is always up to date and the existing version-history endpoint captures every settled state.
+- [x] **CP12.6 — UI: presence indicator + toast on join/leave**
+  Result: `PresenceIndicator.tsx` shows up to 4 stacked avatar dots in the editor toolbar with `+N` overflow, each in the peer's color with their first initial. Hover shows the display name. The indicator only renders when `otherPeerCount > 0` so solo edits show no extra chrome. Toast on join/leave was dropped as redundant — the dot appearing/disappearing carries the same signal more quietly.
 - [ ] **CP12.7 — Deploy + push**
   Result:
 
