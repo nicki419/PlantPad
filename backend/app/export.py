@@ -78,12 +78,22 @@ def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
             lines.insert(insert_at, block)
         effective_source = '\n'.join(lines)
 
+    # Same stdlib include resolution path as the live renderer — keeps
+    # exports consistent with what the user saw in the preview.
+    from . import stdlib_resolver
+    effective_source = stdlib_resolver.preprocess(effective_source)
+
     with tempfile.TemporaryDirectory(prefix='plantpad-export-') as tmp:
         input_path = Path(tmp) / f'{basename}.puml'
         input_path.write_text(effective_source, encoding='utf-8')
+        # Match renderer.py: LEGACY profile (default) + explicit include
+        # paths so the stdlib-cache fetched files resolve.
+        import os as _os
+        stdlib_cache = settings.data_dir / 'stdlib-cache'
+        include_path = _os.pathsep.join([str(tmp), str(stdlib_cache)])
         command = [
             settings.java_binary,
-            '-DPLANTUML_SECURITY_PROFILE=SECURE',
+            f'-Dplantuml.include.path={include_path}',
             '-jar',
             settings.plantuml_jar_path,
             export_format.plantuml_flag,

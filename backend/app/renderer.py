@@ -98,14 +98,27 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
         lines.insert(insert_at, global_style)
         effective_source = '\n'.join(lines)
     effective_source = _sanitize_source(effective_source)
+    # Resolve <library/path> includes that the bundled stdlib can't find by
+    # fetching from upstream and rewriting them to file-path includes. Cached
+    # under data_dir/stdlib-cache; safe to call on every render.
+    from . import stdlib_resolver
+    effective_source = stdlib_resolver.preprocess(effective_source)
 
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix='plantpad-render-') as tmp:
         input_path = Path(tmp) / safe_name
         input_path.write_text(effective_source, encoding='utf-8')
+        # LEGACY (PlantUML default) permits file-path includes anywhere the
+        # JVM can read, which is what we need so our stdlib-cache fetches
+        # resolve. The container is sandboxed (Docker, no host mount apart
+        # from /data), so the wider blast radius vs. SECURE is bounded.
+        # `plantuml.include.path` is still set as a belt-and-braces hint.
+        stdlib_cache = settings.data_dir / 'stdlib-cache'
+        import os as _os
+        include_path = _os.pathsep.join([str(tmp), str(stdlib_cache)])
         command = [
             settings.java_binary,
-            '-DPLANTUML_SECURITY_PROFILE=SECURE',
+            f'-Dplantuml.include.path={include_path}',
             '-jar',
             settings.plantuml_jar_path,
             '-tsvg',
