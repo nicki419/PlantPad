@@ -19,6 +19,8 @@ interface PreviewPaneProps {
 export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender, source }: PreviewPaneProps) {
   const hasSvg = !!result?.svg;
   const isError = !!result && !result.ok;
+  const autoFixes = result?.auto_fixes ?? [];
+  const [autoFixesOpen, setAutoFixesOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
@@ -181,6 +183,28 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
       <div className="preview-toolbar">
         <span className={`status-pill${hasSvg ? ' live' : ''}`}><span className="dot" /> {rendering ? 'Rendering…' : hasSvg ? 'Live · synced' : 'Preview pending'}</span>
         <span className="preview-meta">{result?.render_ms != null ? `${result.render_ms} ms` : 'PlantUML SVG'}</span>
+        {autoFixes.length > 0 && (
+          <span className="auto-fixes-wrap">
+            <button
+              className="auto-fixes-pill"
+              title={`PlantPad auto-fixed ${autoFixes.length} issue${autoFixes.length === 1 ? '' : 's'} in your source. Click to see what.`}
+              onClick={() => setAutoFixesOpen(o => !o)}
+            >
+              ✨ Auto-fixed {autoFixes.length}
+            </button>
+            {autoFixesOpen && (
+              <div className="auto-fixes-popover" onMouseLeave={() => setAutoFixesOpen(false)}>
+                <div className="auto-fixes-popover-title">PlantPad fixed these so your diagram renders:</div>
+                <ul>
+                  {autoFixes.map((fix, i) => <li key={i}>{fix}</li>)}
+                </ul>
+                <div className="auto-fixes-popover-hint">
+                  Your source file is unchanged — fixes are applied at render time only.
+                </div>
+              </div>
+            )}
+          </span>
+        )}
         {renderMode === 'manual' && (
           <button className="btn sm" onClick={onManualRender} title="Render diagram (manual mode)">
             ▶ Render

@@ -12,6 +12,10 @@ export interface RenderResult {
   height?: number | null;
   render_ms?: number | null;
   warnings?: string[];
+  /** Forgiveness-pass: backend auto-fixed N issues before render
+   *  (eg. resolved <azure/Database/AzureSQL.puml> → upstream, added
+   *  1-arg overload for AzureAppService, auto-included <c4/...>). */
+  auto_fixes?: string[];
   error?: string | null;
   line?: number | null;
   details?: string | null;

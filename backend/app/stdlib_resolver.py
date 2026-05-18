@@ -1,4 +1,4 @@
-"""Make `!include <library/path>` Just Work.
+"""Make `!include <library/path>` Just Work — plus several other AI-output forgiveness layers.
 
 PlantUML's bundled stdlib only carries certain file names — and they don't
 always match what AI assistants or humans guess. Example: the user writes
@@ -25,6 +25,7 @@ unchanged so PlantUML can produce its own error.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import threading
@@ -34,6 +35,27 @@ from pathlib import Path
 from typing import Optional
 
 from .config import settings
+
+# Per-request log of every fix we applied. The renderer drains this after
+# each call so users see exactly what we did for them — builds trust + helps
+# debug remaining issues. Stored in a contextvar so concurrent renders don't
+# stomp each other (live preview keystrokes can overlap).
+_applied_fixes: contextvars.ContextVar[list[str]] = contextvars.ContextVar(
+    'plantpad_applied_fixes', default=None,
+)
+
+
+def _note(fix: str) -> None:
+    log = _applied_fixes.get()
+    if log is not None and fix not in log:
+        log.append(fix)
+
+
+def consume_applied_fixes() -> list[str]:
+    """Drain the per-request fix log. Caller (renderer) takes ownership."""
+    log = _applied_fixes.get() or []
+    _applied_fixes.set([])
+    return log
 
 # Library → raw-content base URL. Trailing slash required.
 UPSTREAM_RAW: dict[str, str] = {
@@ -253,6 +275,8 @@ def _ensure_cached(library: str, path: str, depth: int) -> Optional[Path]:
             text = body.decode('utf-8', errors='replace')
         except Exception:
             continue
+        if candidate != path:
+            _note(f"Resolved <{library}/{path}> → upstream <{library}/{candidate}>")
         # Recursively resolve transitive includes BEFORE we cache so the
         # cached copy stays self-contained.
         text = _resolve(text, depth + 1)
@@ -304,6 +328,7 @@ def _synthesize_case_aliases(text: str, requested_stem: str, actual_stem: str) -
         additions.append(f'!define {requested_stem}({params}) {actual_stem}({params})')
     if not additions:
         return text
+    _note(f"Case alias: {requested_stem} → {actual_stem}")
     banner = f"' --- plantpad-stdlib-resolver: case alias {requested_stem} → {actual_stem} ---"
     return text + '\n\n' + banner + '\n' + '\n'.join(additions) + '\n'
 
@@ -346,6 +371,8 @@ def _synthesize_overloads(text: str) -> str:
 
     if not additions:
         return text
+    macro_names = sorted({a.split('(')[0].removeprefix('!define ').strip() for a in additions})
+    _note(f"Added shorthand 1-/2-arg overloads for: {', '.join(macro_names)}")
     banner = "' --- plantpad-stdlib-resolver: synthesised low-arity overloads ---"
     return text + '\n\n' + banner + '\n' + '\n'.join(additions) + '\n'
 
@@ -433,7 +460,7 @@ def _auto_inject_includes(source: str) -> str:
 
     if not needed:
         return source
-
+    _note(f"Auto-included missing stdlib for detected macros: {', '.join(needed)}")
     lines = source.split('\n')
     insert_at = next(
         (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
@@ -444,14 +471,101 @@ def _auto_inject_includes(source: str) -> str:
     return '\n'.join(lines[:insert_at] + inject + lines[insert_at:])
 
 
+# Smart quotes / fancy punctuation AI models often emit when generating
+# PlantUML code in chat (Markdown renderers replace `"x"` with `“x”`).
+# PlantUML doesn't recognise these and silently drops the labels.
+_SMART_QUOTE_MAP = {
+    '“': '"',  # left double quote
+    '”': '"',  # right double quote
+    '„': '"',  # double low-9
+    '‘': "'",  # left single quote
+    '’': "'",  # right single quote / apostrophe
+    '«': '"',  # left guillemet
+    '»': '"',  # right guillemet
+}
+
+# Unicode arrows some models prefer. PlantUML only knows ASCII. We
+# intentionally don't touch em-dash / en-dash here — replacing `—` with
+# `--` could collide with PlantUML's relation syntax in prose-heavy
+# diagrams, and the visual diff is small.
+_UNICODE_ARROW_MAP = {
+    '→': '->',   # rightwards arrow
+    '⇒': '==>',  # rightwards double arrow
+    '←': '<-',
+    '⇐': '<==',
+    '↑': '-up->',
+    '↓': '-down->',
+}
+
+
+def _normalize_unicode(source: str) -> str:
+    """Replace smart quotes, unicode arrows, em-dashes etc. with their ASCII
+    equivalents PlantUML actually understands."""
+    out = source
+    quote_hits = 0
+    for fancy, ascii_ in _SMART_QUOTE_MAP.items():
+        if fancy in out:
+            quote_hits += out.count(fancy)
+            out = out.replace(fancy, ascii_)
+    arrow_hits = 0
+    for fancy, ascii_ in _UNICODE_ARROW_MAP.items():
+        if fancy in out:
+            arrow_hits += out.count(fancy)
+            out = out.replace(fancy, ascii_)
+    if quote_hits:
+        _note(f"Normalised {quote_hits} smart-quote character(s) to ASCII")
+    if arrow_hits:
+        _note(f"Normalised {arrow_hits} unicode arrow/dash(es) to ASCII")
+    return out
+
+
+# Diagram-opener directives PlantUML recognises. Used to detect whether the
+# user remembered to wrap the source.
+_STARTERS = (
+    '@startuml', '@startmindmap', '@startgantt', '@startwbs', '@startjson',
+    '@startyaml', '@startsalt', '@startregex', '@startdot', '@startditaa',
+    '@startchen', '@startebnf', '@startbpm',
+)
+
+
+def _ensure_diagram_wrapping(source: str) -> str:
+    """AI tools often emit the diagram body without the `@startuml … @enduml`
+    wrapper. PlantUML then shows its 'Welcome to PlantUML!' default. Add the
+    wrapper if missing — but only if the source has something diagram-like
+    in it, so an empty editor stays empty."""
+    stripped = source.strip()
+    if not stripped:
+        return source
+    lower = stripped.lower()
+    if any(s in lower for s in _STARTERS):
+        return source
+    # Only wrap if the source has at least one line that looks like PlantUML
+    # syntax (an arrow, a stereotype, a state/class/note keyword, etc.). This
+    # avoids wrapping plain prose someone might be pasting.
+    looks_like_uml = bool(re.search(
+        r'(-->|->|<--|<-|::|<<|>>|^@|^\s*(class|interface|state|note|actor|participant|component|package|namespace|skinparam|title|node|database|rectangle|entity|usecase|object|enum|component|cloud|frame|folder|file|stack|storage|queue|boundary|control|collections|hexagon|abstract|annotation|circle|interface|left to|right to|top to|bottom to|hide|show|scale|skin|footer|header|caption|center|legend|newpage)\b)',
+        source, re.IGNORECASE | re.MULTILINE,
+    ))
+    if not looks_like_uml:
+        return source
+    _note("Wrapped source with @startuml / @enduml (was missing)")
+    return f'@startuml\n{stripped}\n@enduml\n'
+
+
 def preprocess(source: str) -> str:
     """Public entry point: resolve stdlib includes in the given source and
     return rewritten source ready for PlantUML. Idempotent — re-processing
     already-rewritten source is a no-op because file-path includes don't
     match INCLUDE_RE."""
-    # Step 1: auto-inject any missing well-known includes the user forgot.
+    # Reset the per-request fix log so we can report what we did.
+    _applied_fixes.set([])
+    # Step 0: cheap text normalisations (smart quotes, unicode arrows).
+    source = _normalize_unicode(source)
+    # Step 1: wrap @startuml/@enduml if missing.
+    source = _ensure_diagram_wrapping(source)
+    # Step 2: auto-inject any missing well-known includes the user forgot.
     # Done BEFORE resolution so the injected `!include <c4/...>` gets the
     # same fetch + cache + rewrite treatment as everything else.
     source = _auto_inject_includes(source)
-    # Step 2: resolve every `!include <library/path>` to a cached file.
+    # Step 3: resolve every `!include <library/path>` to a cached file.
     return _resolve(source, depth=0)

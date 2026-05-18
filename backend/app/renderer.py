@@ -103,6 +103,7 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
     # under data_dir/stdlib-cache; safe to call on every render.
     from . import stdlib_resolver
     effective_source = stdlib_resolver.preprocess(effective_source)
+    auto_fixes = stdlib_resolver.consume_applied_fixes()
 
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix='plantpad-render-') as tmp:
@@ -178,9 +179,10 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
                 line=_extract_error_line(details_text) or _extract_error_line(error_svg or ''),
                 details=display_details,
                 render_ms=elapsed_ms,
+                auto_fixes=auto_fixes,
             )
 
         svg = error_svg or ''
         width, height = _extract_svg_dimensions(svg)
         warnings = [details_text] if details_text else []
-        return RenderResponse(ok=True, svg=svg, width=width, height=height, render_ms=elapsed_ms, warnings=warnings)
+        return RenderResponse(ok=True, svg=svg, width=width, height=height, render_ms=elapsed_ms, warnings=warnings, auto_fixes=auto_fixes)

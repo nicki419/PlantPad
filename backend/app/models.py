@@ -92,6 +92,10 @@ class RenderResponse(BaseModel):
     height: int | None = None
     render_ms: int | None = None
     warnings: list[str] = []
+    # Forgiveness-pass: stdlib_resolver auto-fixed N issues before render.
+    # Frontend surfaces these as an "Auto-fixed N issues" hint so the user
+    # knows the system worked around their source.
+    auto_fixes: list[str] = []
     error: str | None = None
     line: int | None = None
     details: str | None = None
