@@ -4,7 +4,7 @@ import {
   fetchStorageOverview, fetchAdminUserFiles, adminDeleteFile, adminDeleteFolder,
   listAdminUsers, createInvite, setUserPlanty, adminDeleteUser,
   listAdminInvites, deleteInvite, resendInvite,
-  fetchAdminSettings, setByokPlanty,
+  fetchAdminSettings, setByokPlanty, setBillingEnabled,
   type StorageOverview, type AuthUser, type InviteResult,
 } from '../api/client';
 import { Avatar } from './Avatar';
@@ -66,13 +66,23 @@ function UsersTab() {
   const [submitting, setSubmitting] = useState(false);
   const [busyInvite, setBusyInvite] = useState<number | null>(null);
   const [byokEnabled, setByokEnabled] = useState<boolean>(false);
+  const [billingEnabled, setBillingEnabledState] = useState<boolean>(false);
+  const [billingStripeConfigured, setBillingStripeConfigured] = useState<boolean>(false);
 
   async function load() {
     try {
-      const [u, inv, s] = await Promise.all([listAdminUsers(), listAdminInvites(), fetchAdminSettings().catch(() => ({ byok_planty_enabled: false }))]);
+      const [u, inv, s] = await Promise.all([
+        listAdminUsers(),
+        listAdminInvites(),
+        fetchAdminSettings().catch(() => ({
+          byok_planty_enabled: false, billing_enabled: false, billing_stripe_configured: false,
+        })),
+      ]);
       setUsers(u);
       setInvites(inv);
       setByokEnabled(s.byok_planty_enabled);
+      setBillingEnabledState(s.billing_enabled);
+      setBillingStripeConfigured(s.billing_stripe_configured);
       setError('');
     } catch {
       setError('Could not load users. Are you signed in as admin?');
@@ -82,6 +92,11 @@ function UsersTab() {
   async function handleByokToggle(next: boolean) {
     setByokEnabled(next);
     try { await setByokPlanty(next); } catch { setByokEnabled(!next); }
+  }
+
+  async function handleBillingToggle(next: boolean) {
+    setBillingEnabledState(next);
+    try { await setBillingEnabled(next); } catch { setBillingEnabledState(!next); }
   }
   useEffect(() => { load(); }, []);
 
@@ -175,6 +190,30 @@ function UsersTab() {
           <span>
             <strong>Guest BYOK Planty</strong> — allow any signed-in user to use Planty with their own OpenAI API key.
             The key is stored in their browser only and never on this server.
+          </span>
+        </label>
+      </div>
+
+      <h3 className="admin-section-h">Billing &amp; paid plans</h3>
+      <div className="admin-planty-settings">
+        <label className={`switch${billingStripeConfigured ? '' : ' disabled'}`}>
+          <input
+            type="checkbox"
+            checked={billingEnabled}
+            disabled={!billingStripeConfigured}
+            onChange={e => handleBillingToggle(e.target.checked)}
+          />
+          <span>
+            <strong>Enable plan tiers (Stripe)</strong> — when ON, every user is held to
+            the limits of <code>users.plan</code> (free / pro / team) and the in-app
+            Upgrade flow becomes live. When OFF, all paid functionality is hidden
+            and limits never fire, regardless of whether the Stripe keys are set.
+            <br />
+            <small style={{ color: 'var(--text-2)' }}>
+              {billingStripeConfigured
+                ? '✓ Stripe keys detected in environment.'
+                : '⚠ Stripe keys not set. Configure PLANTPAD_STRIPE_SECRET_KEY + PLANTPAD_STRIPE_PRICE_ID_PRO before enabling.'}
+            </small>
           </span>
         </label>
       </div>

@@ -30,6 +30,22 @@ router = APIRouter(prefix='/api/billing', tags=['billing'])
 
 Plan = Literal['free', 'pro', 'team']
 
+
+def billing_active() -> bool:
+    """Single source of truth for "is billing on right now". Two-key arm:
+       1. Operator set the Stripe env vars (settings.billing_enabled), AND
+       2. Admin flipped the in-DB kill-switch on (`billing_enabled` in app_settings).
+
+    Both must be true. Default for fresh installs is FALSE because the
+    DB toggle defaults to '0' — so even an instance with Stripe keys set
+    behaves like self-hosted until the admin explicitly opts in.
+    """
+    if not settings.billing_enabled:
+        return False
+    # Import here to avoid a circular admin → billing import chain.
+    from .admin import is_billing_admin_enabled
+    return is_billing_admin_enabled()
+
 # Per-plan resource caps. `None` means unlimited. AI requests/day applies
 # only to authenticated calls into the Planty proxy.
 PLAN_LIMITS: dict[str, dict[str, Optional[int]]] = {
@@ -60,7 +76,7 @@ def effective_plan(user: dict) -> Plan:
        * billing disabled (no Stripe key) → everyone is pro
        * else → users.plan column, defaulting to 'free'
     """
-    if not settings.billing_enabled:
+    if not billing_active():
         return 'pro'
     if user.get('role') == 'admin':
         return 'pro'
@@ -186,7 +202,7 @@ def get_status(user: dict = Depends(get_current_user)) -> BillingStatus:
         ).fetchone()
     ai_today = int(ai_row['request_count']) if ai_row and ai_row['day'] == today else 0
     return BillingStatus(
-        enabled=settings.billing_enabled,
+        enabled=billing_active(),
         plan=plan,
         plan_renews_at=user.get('plan_renews_at'),
         subscription_status=user.get('subscription_status'),
@@ -198,9 +214,9 @@ def get_status(user: dict = Depends(get_current_user)) -> BillingStatus:
 @router.post('/checkout')
 def create_checkout_session(payload: CheckoutRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """Create a Stripe Checkout session and return the URL the frontend
-    redirects to. Requires billing to be configured on the instance."""
-    if not settings.billing_enabled:
-        raise HTTPException(status_code=503, detail='Billing not configured on this instance')
+    redirects to. Requires billing to be configured AND the admin toggle on."""
+    if not billing_active():
+        raise HTTPException(status_code=503, detail='Billing is disabled on this instance')
     try:
         import stripe  # type: ignore[import-not-found]
     except ImportError:
@@ -241,8 +257,8 @@ def create_checkout_session(payload: CheckoutRequest, user: dict = Depends(get_c
 def create_billing_portal(user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """Send the user to Stripe's hosted billing portal to manage their
     subscription / payment method / invoices."""
-    if not settings.billing_enabled:
-        raise HTTPException(status_code=503, detail='Billing not configured on this instance')
+    if not billing_active():
+        raise HTTPException(status_code=503, detail='Billing is disabled on this instance')
     if not user.get('stripe_customer_id'):
         raise HTTPException(status_code=404, detail='No Stripe customer on file for this user')
     try:
@@ -265,7 +281,7 @@ async def stripe_webhook(request: Request) -> dict[str, Any]:
     """Receive subscription lifecycle events. Verifies the Stripe signature
     using `stripe_webhook_secret`. Updates `users.plan` / `subscription_status`
     based on the event type."""
-    if not settings.billing_enabled or not settings.stripe_webhook_secret:
+    if not billing_active() or not settings.stripe_webhook_secret:
         raise HTTPException(status_code=503, detail='Webhook not configured')
     try:
         import stripe  # type: ignore[import-not-found]

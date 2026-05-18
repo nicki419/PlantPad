@@ -28,21 +28,37 @@ def _dir_stats(dirpath: Path) -> tuple[int, int]:
 
 @router.get('/storage', response_model=StorageOverview)
 def storage_overview(admin: dict = Depends(require_admin)) -> StorageOverview:
-    users_dir = settings.data_dir / 'users'
+    # Storage lives under data/projects/<project_id>/diagrams/ (not
+    # data/users/<uid>/diagrams as the original implementation assumed).
+    # A user's stats are aggregated across every project they OWN — we
+    # deliberately ignore project_members so each file counts toward exactly
+    # one user (the owner) and the totals add up.
     result: list[UserStorageStats] = []
-    if users_dir.exists():
-        for user_dir in sorted(users_dir.iterdir()):
-            if not user_dir.is_dir() or not user_dir.name.isdigit():
-                continue
-            uid = int(user_dir.name)
-            file_count, total_bytes = _dir_stats(user_dir / 'diagrams')
-            result.append(UserStorageStats(
-                user_id=uid,
-                email=None,
-                display_name=None,
-                file_count=file_count,
-                total_bytes=total_bytes,
-            ))
+    with get_db() as conn:
+        user_rows = conn.execute(
+            'SELECT id, email, display_name FROM users ORDER BY id'
+        ).fetchall()
+        project_rows = conn.execute(
+            'SELECT id, owner_id FROM projects'
+        ).fetchall()
+    projects_by_owner: dict[int, list[int]] = {}
+    for r in project_rows:
+        projects_by_owner.setdefault(int(r['owner_id']), []).append(int(r['id']))
+    for u in user_rows:
+        uid = int(u['id'])
+        files = 0
+        total_bytes = 0
+        for pid in projects_by_owner.get(uid, []):
+            f, b = _dir_stats(settings.projects_diagrams_dir(pid))
+            files += f
+            total_bytes += b
+        result.append(UserStorageStats(
+            user_id=uid,
+            email=u['email'],
+            display_name=u['display_name'],
+            file_count=files,
+            total_bytes=total_bytes,
+        ))
     total = sum(u.total_bytes for u in result)
     return StorageOverview(users=result, total_bytes=total)
 
@@ -63,8 +79,8 @@ def admin_delete_file(user_id: int, path: str, admin: dict = Depends(require_adm
 
 @router.delete('/folders')
 def admin_delete_folder(user_id: int, path: str, admin: dict = Depends(require_admin)) -> dict:
-    user_diagrams = settings.data_dir / 'users' / str(user_id) / 'diagrams'
-    target = resolve_workspace_file(user_diagrams, path, require_allowed_extension=False)
+    from .workspace import _resolve_admin_path
+    _, target = _resolve_admin_path(user_id, path)
     if not target.exists() or not target.is_dir():
         raise HTTPException(status_code=404, detail='Folder not found')
     shutil.rmtree(target)
@@ -96,8 +112,17 @@ def _set_setting(key: str, value: str) -> None:
 
 @router.get('/settings')
 def list_settings(admin: dict = Depends(require_admin)) -> dict:
+    from .config import settings as cfg
     return {
         'byok_planty_enabled': _get_setting('byok_planty_enabled', '0') == '1',
+        # Sprint 11 — billing kill-switch. Even when Stripe is configured
+        # via env vars, the admin must explicitly enable it before any
+        # plan limits fire or any Stripe call is made. Default off.
+        'billing_enabled': _get_setting('billing_enabled', '0') == '1',
+        # Reflect the env-level config so the admin UI can show whether
+        # the Stripe keys are present at all (otherwise the toggle is a
+        # no-op — enabling without keys still won't activate billing).
+        'billing_stripe_configured': bool(cfg.stripe_secret_key and cfg.stripe_price_id_pro),
     }
 
 
@@ -106,6 +131,21 @@ def set_byok_planty(payload: AppSettingRequest, admin: dict = Depends(require_ad
     enabled = payload.value in ('1', 'true', 'on')
     _set_setting('byok_planty_enabled', '1' if enabled else '0')
     return {'byok_planty_enabled': enabled}
+
+
+@router.put('/settings/billing_enabled')
+def set_billing_enabled(payload: AppSettingRequest, admin: dict = Depends(require_admin)) -> dict:
+    """Admin kill-switch for paid features. Independent of the
+    `PLANTPAD_STRIPE_*` env vars: both must be true for billing to fire."""
+    enabled = payload.value in ('1', 'true', 'on')
+    _set_setting('billing_enabled', '1' if enabled else '0')
+    return {'billing_enabled': enabled}
+
+
+def is_billing_admin_enabled() -> bool:
+    """Read the admin-set billing toggle. Other modules use this together
+    with the env-var presence check before touching Stripe."""
+    return _get_setting('billing_enabled', '0') == '1'
 
 
 @router.get('/users', response_model=list[UserResponse])

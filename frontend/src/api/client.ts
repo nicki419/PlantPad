@@ -457,7 +457,18 @@ export async function adminDeleteUser(userId: number): Promise<void> {
   await request<unknown>(`/api/admin/users/${userId}`, { method: 'DELETE' });
 }
 
-export async function fetchAdminSettings(): Promise<{ byok_planty_enabled: boolean }> {
+export async function setBillingEnabled(enabled: boolean): Promise<{ billing_enabled: boolean }> {
+  const r = await fetch('/api/admin/settings/billing_enabled', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ value: enabled ? '1' : '0' }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'Save failed');
+  return r.json();
+}
+
+export async function fetchAdminSettings(): Promise<{ byok_planty_enabled: boolean; billing_enabled: boolean; billing_stripe_configured: boolean }> {
   const r = await fetch('/api/admin/settings');
   if (!r.ok) throw new Error('Failed to load settings');
   return r.json();
