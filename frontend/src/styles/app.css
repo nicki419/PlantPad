@@ -1265,6 +1265,31 @@ body.dark .billing-plan-pill.team { background: #2a1a44; color: #c8a6ef; }
 /* Profile modal: link out to billing. */
 .profile-billing-link { align-self: flex-start; margin-top: 2px; }
 
+/* Read-only badge: shown in the editor toolbar when the project role is
+   'viewer'. Reinforces the lock without taking up much room. */
+.readonly-badge {
+  display: inline-block; margin-left: 6px;
+  padding: 1px 8px; border-radius: 999px;
+  background: #f0e8d8; color: #6b5a20;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+}
+body.dark .readonly-badge { background: #3d3415; color: #ffe18a; }
+.editor-pane.read-only .cm-content { background: rgba(0, 0, 0, 0.015); }
+body.dark .editor-pane.read-only .cm-content { background: rgba(255, 255, 255, 0.02); }
+.editor-pane.read-only .cm-cursor { display: none !important; }
+
+/* Share modal — accepted-members panel under each share row. */
+.share-row-members-toggle {
+  margin-left: auto; padding: 0; font-size: 12px;
+  color: var(--text-2); cursor: pointer;
+  background: none; border: 0;
+}
+.share-row-members-toggle:hover { color: var(--text); }
+.share-row-members { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.share-row-members ul { margin: 0; padding-left: 18px; }
+.share-row-members li { font-size: 12px; line-height: 1.5; color: var(--text); }
+.share-row-members li small { color: var(--text-2); margin-left: 4px; }
+
 /* Live-collab presence indicator — stacked avatar dots in the editor toolbar
    when at least one peer is in the same file. The dots use each peer's
    deterministic Y.js colour so cursors and avatars match. */

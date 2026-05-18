@@ -343,13 +343,61 @@ def list_project_shares(project_id: int, user: dict = Depends(get_current_user))
 
 @router.delete('/shares/{share_id}')
 def revoke_project_share(share_id: int, user: dict = Depends(get_current_user)) -> dict:
+    """Revoke a share link AND remove every member who joined through it.
+
+    Previously this only flipped `revoked=1` on the row, leaving everyone
+    who had already accepted the link as a permanent project_members
+    entry. That meant `revoke` did nothing to actively-using sharees,
+    which is the opposite of what the word implies.
+
+    Now: we set `revoked=1` so new accepts fail and *also* delete every
+    project_members row whose `joined_via_share_id` matches this share.
+    Direct members (added through MemberModal with `joined_via_share_id
+    IS NULL`) are left alone.
+    """
     with get_db() as conn:
         row = conn.execute('SELECT project_id FROM project_shares WHERE id = ?', (share_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail='Share not found')
         require_project_access(int(row['project_id']), user, 'editor')
         conn.execute('UPDATE project_shares SET revoked = 1 WHERE id = ?', (share_id,))
-    return {'ok': True}
+        kicked = conn.execute(
+            'DELETE FROM project_members WHERE project_id = ? AND joined_via_share_id = ? RETURNING user_id',
+            (int(row['project_id']), share_id),
+        ).fetchall()
+    from . import privacy
+    privacy.record_audit(user, 'project.share.revoke',
+                         target_type='project_share', target_id=share_id,
+                         details={'kicked_user_ids': [int(r['user_id']) for r in kicked]})
+    return {'ok': True, 'members_kicked': len(kicked)}
+
+
+class ShareMemberOut(BaseModel):
+    user_id: int
+    email: str
+    display_name: str | None
+    joined_at: str | None
+
+
+@router.get('/shares/{share_id}/members', response_model=list[ShareMemberOut])
+def list_share_members(share_id: int, user: dict = Depends(get_current_user)) -> list[ShareMemberOut]:
+    """Who has accepted this specific share link. Lets the owner see the
+    real impact before revoking."""
+    with get_db() as conn:
+        share = conn.execute('SELECT project_id FROM project_shares WHERE id = ?', (share_id,)).fetchone()
+        if not share:
+            raise HTTPException(status_code=404, detail='Share not found')
+        require_project_access(int(share['project_id']), user, 'editor')
+        rows = conn.execute(
+            'SELECT u.id, u.email, u.display_name, pm.joined_at '
+            'FROM project_members pm JOIN users u ON u.id = pm.user_id '
+            'WHERE pm.joined_via_share_id = ? ORDER BY pm.joined_at',
+            (share_id,),
+        ).fetchall()
+    return [
+        ShareMemberOut(user_id=r['id'], email=r['email'], display_name=r['display_name'], joined_at=r['joined_at'])
+        for r in rows
+    ]
 
 
 @router.get('/shared/{token}', response_model=SharedProjectPreview)
@@ -479,10 +527,29 @@ def accept_shared_project(
             raise HTTPException(status_code=404, detail='Project no longer exists')
         # Self-share is a no-op.
         if int(project['owner_id']) != int(user['id']):
-            conn.execute(
-                'INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)',
-                (project['id'], user['id'], share['access']),
-            )
+            now = datetime.now(timezone.utc).isoformat()
+            # If the user is already a member with a *higher* role (eg.
+            # editor) than what this share grants, don't downgrade them —
+            # they may have been added via a direct invite. But do update
+            # joined_via_share_id so a later revoke can still kick them
+            # if both happened to be true.
+            existing = conn.execute(
+                'SELECT role FROM project_members WHERE project_id = ? AND user_id = ?',
+                (project['id'], user['id']),
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    'INSERT INTO project_members (project_id, user_id, role, joined_via_share_id, joined_at) '
+                    'VALUES (?, ?, ?, ?, ?)',
+                    (project['id'], user['id'], share['access'], share['id'], now),
+                )
+            elif _role_rank(share['access']) > _role_rank(existing['role']):
+                # New share grants more than they had — upgrade.
+                conn.execute(
+                    'UPDATE project_members SET role = ?, joined_via_share_id = ?, joined_at = ? '
+                    'WHERE project_id = ? AND user_id = ?',
+                    (share['access'], share['id'], now, project['id'], user['id']),
+                )
     role = 'owner' if int(project['owner_id']) == int(user['id']) else share['access']
     return ProjectOut(id=project['id'], name=project['name'], owner_id=project['owner_id'], role=role)
 

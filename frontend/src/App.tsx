@@ -345,6 +345,10 @@ export function App() {
 
   const handleSave = async () => {
     if (!activeTab || !activeProject) return;
+    if (activeProject.role === 'viewer') {
+      setStatusMessage('read-only · viewer access does not allow saving');
+      return;
+    }
     try {
       await saveFile(activeTab.path, source, activeProject.id);
       setSavedDocuments(s => ({ ...s, [activeTab.path]: source }));
@@ -378,6 +382,10 @@ export function App() {
   // Autosave: debounce 1.5s after the latest edit, persist per-user via the project.
   useEffect(() => {
     if (!activeTab || !activeProject) return;
+    // Viewers can't save — skip the autosave so we don't spam the backend
+    // with 403s. The editor is also locked read-only at the CodeMirror
+    // layer, so this is just belt-and-braces for any programmatic edit.
+    if (activeProject.role === 'viewer') return;
     const path = activeTab.path;
     const current = documents[path];
     if (current === undefined) return;
@@ -836,6 +844,7 @@ export function App() {
                 projectId={activeProject?.id}
                 user={user}
                 collabEnabled={!!user && !!activeProject}
+                readOnly={activeProject?.role === 'viewer'}
               />
             )}
             <div className="split-handle" onMouseDown={handleSplitMouseDown} onDoubleClick={() => setSplitPercent(50)} />

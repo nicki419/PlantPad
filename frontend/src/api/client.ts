@@ -70,8 +70,12 @@ export const projectsApi = {
       body: JSON.stringify(payload),
     }),
   listShares: (id: number) => request<ProjectShare[]>(`/api/projects/${id}/shares`),
+  listShareMembers: (shareId: number) =>
+    request<ShareMember[]>(`/api/projects/shares/${shareId}/members`),
   revokeShare: (shareId: number) =>
-    request<void>(`/api/projects/shares/${shareId}`, { method: 'DELETE' }),
+    request<{ ok: boolean; members_kicked: number }>(`/api/projects/shares/${shareId}`, {
+      method: 'DELETE',
+    }),
   // Public — no auth required.
   previewShare: (token: string) =>
     request<SharedProjectPreview>(`/api/projects/shared/${token}`),
@@ -248,6 +252,12 @@ export interface ProjectShare {
   has_password: boolean;
   created_at: string;
   revoked: boolean;
+}
+export interface ShareMember {
+  user_id: number;
+  email: string;
+  display_name: string | null;
+  joined_at: string | null;
 }
 export interface SharedProjectPreview {
   project_name: string;

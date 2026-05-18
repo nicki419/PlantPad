@@ -212,6 +212,17 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
     if 'created_at' not in session_cols:
         conn.execute('ALTER TABLE sessions ADD COLUMN created_at TEXT')
 
+    # Track which share link each member joined through so revoking the
+    # share can kick everyone who came in via it. NULL means the member
+    # was added directly (via MemberModal) and isn't affected by share
+    # revokes. ON DELETE SET NULL keeps the member row alive if the share
+    # row itself is later deleted by the cleanup job.
+    member_cols = {row['name'] for row in conn.execute('PRAGMA table_info(project_members)').fetchall()}
+    if 'joined_via_share_id' not in member_cols:
+        conn.execute('ALTER TABLE project_members ADD COLUMN joined_via_share_id INTEGER')
+    if 'joined_at' not in member_cols:
+        conn.execute('ALTER TABLE project_members ADD COLUMN joined_at TEXT')
+
 
 def _migrate_default_user_project(conn: sqlite3.Connection) -> None:
     """Ensure existing single-user data has a project container without deleting anything."""

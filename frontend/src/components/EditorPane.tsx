@@ -29,9 +29,15 @@ interface EditorPaneProps {
   projectId?: number;
   user?: AuthUser | null;
   collabEnabled?: boolean;
+  /** True when the current viewer should not be able to edit (eg. their
+   *  project role is 'viewer'). Locks CodeMirror, disables save shortcut,
+   *  and shows a banner. The backend already 403s their writes — this is
+   *  a UX layer so they don't waste keystrokes. */
+  readOnly?: boolean;
 }
 
 const themeCompartment = new Compartment();
+const readOnlyCompartment = new Compartment();
 
 function plantPadTheme() {
   return EditorView.theme({
@@ -48,7 +54,7 @@ function plantPadTheme() {
 }
 
 export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void }, EditorPaneProps>(
-  ({ source, path, dirty, onChange, onSave, maximized, onMaximize, projectId, user, collabEnabled }, ref) => {
+  ({ source, path, dirty, onChange, onSave, maximized, onMaximize, projectId, user, collabEnabled, readOnly }, ref) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const onChangeRef = useRef(onChange);
@@ -66,7 +72,11 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
       },
     }), []);
 
-    const saveKeymap = useMemo(() => keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { onSaveRef.current(); return true; } }]), []);
+    const saveKeymap = useMemo(() => keymap.of([
+      { key: 'Mod-s', preventDefault: true, run: () => { if (!readOnlyRef.current) onSaveRef.current(); return true; } },
+    ]), []);
+    const readOnlyRef = useRef(!!readOnly);
+    readOnlyRef.current = !!readOnly;
 
     // Per-file caches. EditorState cache gives us per-tab undo history;
     // collab-session cache keeps the Y.Doc + WebSocket alive across tab
@@ -118,6 +128,7 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
       plantumlHover,
       plantumlLinter,
       themeCompartment.of(plantPadTheme()),
+      readOnlyCompartment.of(EditorState.readOnly.of(!!readOnly)),
       keymap.of([
         ...defaultKeymap,
         ...historyKeymap,
@@ -200,6 +211,16 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [path]);
 
+    // Toggle CodeMirror's read-only mode when the prop flips. We use a
+    // compartment so we can swap config without rebuilding the editor.
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({
+        effects: readOnlyCompartment.reconfigure(EditorState.readOnly.of(!!readOnly)),
+      });
+    }, [readOnly]);
+
     // Source change for the *same* file (eg. autosave roundtrip, version
     // restore). When collab is on, route the change through the Y.Text
     // instead of dispatch() so peers see it as a Y update.
@@ -223,9 +244,10 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
     const otherPeerCount = peers.filter(p => !p.self).length;
 
     return (
-      <section className={`editor-pane${maximized ? ' maximized' : ''}`}>
+      <section className={`editor-pane${maximized ? ' maximized' : ''}${readOnly ? ' read-only' : ''}`}>
         <div className="pane-toolbar">
           <strong>{path.split('/').slice(0, -1).join(' / ') || 'workspace'}</strong> / {path.split('/').pop() || '—'}{dirty && <span className="accent"> ●</span>}
+          {readOnly && <span className="readonly-badge" title="You have viewer access — edits are disabled">read-only</span>}
           <span style={{ flex: 1 }} />
           {canCollab && otherPeerCount > 0 && <PresenceIndicator peers={peers} />}
           <button className="btn sm icon" title={maximized ? 'Restore split' : 'Maximize editor'} onClick={onMaximize}>⤢</button>

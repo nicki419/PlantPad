@@ -31,7 +31,7 @@ from jose import JWTError, jwt
 
 from .config import settings
 from .database import get_db
-from .projects import _project_role
+from .projects import _project_role, _role_rank
 
 router = APIRouter()
 
@@ -73,6 +73,13 @@ async def collab_endpoint(ws: WebSocket, project_id: int, path: str) -> None:
     if not role:
         await ws.close(code=4403, reason='No project access')
         return
+    # Viewers connect read-only — they can receive Y.js updates from
+    # editors so they see live changes in their own pane, but their
+    # awareness state never broadcasts and any Y update they try to send
+    # is silently dropped. Without this gate, a viewer could co-edit via
+    # Y.js because the relay forwarded their frames and the owner's
+    # autosave persisted the merged text.
+    can_write = _role_rank(role) >= _role_rank('editor')
 
     await ws.accept()
     room_key = f'{project_id}:{path}'
@@ -82,6 +89,12 @@ async def collab_endpoint(ws: WebSocket, project_id: int, path: str) -> None:
     try:
         while True:
             msg = await ws.receive_bytes()
+            if not can_write:
+                # Drop the frame on the floor. We don't disconnect because
+                # the y-websocket protocol sends awareness pings the
+                # viewer's library generates automatically; killing the
+                # socket would break their preview sync.
+                continue
             # Snapshot the peer set so we don't hold the lock during sends.
             async with _rooms_lock:
                 peers = [c for c in _rooms[room_key] if c is not ws]
