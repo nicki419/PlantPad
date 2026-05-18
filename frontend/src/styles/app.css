@@ -1265,6 +1265,31 @@ body.dark .billing-plan-pill.team { background: #2a1a44; color: #c8a6ef; }
 /* Profile modal: link out to billing. */
 .profile-billing-link { align-self: flex-start; margin-top: 2px; }
 
+/* Render diagnostics — cards under the error banner / above the SVG with
+   actionable hints. Severity drives the colour: red for hard failures,
+   amber for warnings, blue/green for educational hints. */
+.render-diagnostics { display: grid; gap: 8px; padding: 10px 14px; }
+.diagnostic {
+  display: grid; gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.diagnostic-head { display: flex; align-items: baseline; gap: 8px; }
+.diagnostic-icon { font-size: 14px; line-height: 1; }
+.diagnostic-line { margin-left: auto; font-size: 11px; color: var(--text-2); }
+.diagnostic-body { color: var(--text); line-height: 1.5; white-space: pre-wrap; font-size: 12px; }
+.diagnostic-fix { justify-self: start; margin-top: 4px; }
+
+.diagnostic-error   { border-color: #d6a0a0; background: #fdf5f5; }
+.diagnostic-warning { border-color: #e0c476; background: #fff8e6; }
+.diagnostic-hint    { border-color: rgba(46, 160, 67, 0.4); background: rgba(46, 160, 67, 0.05); }
+body.dark .diagnostic-error   { border-color: #6a3030; background: #2a1818; }
+body.dark .diagnostic-warning { border-color: #6b5a20; background: #3d3415; }
+body.dark .diagnostic-hint    { border-color: rgba(46, 160, 67, 0.45); background: rgba(46, 160, 67, 0.1); }
+
 /* Floating cheatsheet panel — drag the header to move, drag the bottom-
    right corner to resize. Both gestures persist via localStorage. */
 .cheatsheet-panel {

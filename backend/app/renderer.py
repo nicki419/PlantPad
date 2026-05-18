@@ -170,19 +170,32 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
             width, height = (None, None)
             if error_svg:
                 width, height = _extract_svg_dimensions(error_svg)
+            from . import diagnostics
+            err_line = _extract_error_line(details_text) or _extract_error_line(error_svg or '')
+            diag = diagnostics.diagnose(
+                ok=False, error=display_error, details=display_details,
+                line=err_line, source=source,
+            )
             return RenderResponse(
                 ok=False,
                 svg=error_svg,
                 width=width,
                 height=height,
                 error=display_error,
-                line=_extract_error_line(details_text) or _extract_error_line(error_svg or ''),
+                line=err_line,
                 details=display_details,
                 render_ms=elapsed_ms,
                 auto_fixes=auto_fixes,
+                diagnostics=diag,
             )
 
         svg = error_svg or ''
         width, height = _extract_svg_dimensions(svg)
         warnings = [details_text] if details_text else []
-        return RenderResponse(ok=True, svg=svg, width=width, height=height, render_ms=elapsed_ms, warnings=warnings, auto_fixes=auto_fixes)
+        from . import diagnostics as _diags
+        diag = _diags.diagnose(ok=True, error=None, details=None, line=None, source=source)
+        return RenderResponse(
+            ok=True, svg=svg, width=width, height=height,
+            render_ms=elapsed_ms, warnings=warnings,
+            auto_fixes=auto_fixes, diagnostics=diag,
+        )

@@ -16,9 +16,30 @@ export interface RenderResult {
    *  (eg. resolved <azure/Database/AzureSQL.puml> → upstream, added
    *  1-arg overload for AzureAppService, auto-included <c4/...>). */
   auto_fixes?: string[];
+  /** Actionable diagnostics: hints for things the backend auto-fixed
+   *  so the user learns the right syntax, and explicit "here's what's
+   *  wrong + how to fix it" cards when render failed. */
+  diagnostics?: RenderDiagnostic[];
   error?: string | null;
   line?: number | null;
   details?: string | null;
+}
+
+export interface RenderDiagnostic {
+  title: string;
+  body: string;
+  severity: 'hint' | 'warning' | 'error';
+  line?: number;
+  ref?: string;
+  fix?: {
+    description?: string;
+    /** If present, the frontend offers a one-click button that prepends
+     *  this directive right after the `@startuml` line. */
+    inject_after_startuml?: string;
+    /** Or: a literal find/replace pair. */
+    original?: string;
+    replacement?: string;
+  };
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

@@ -19,8 +19,9 @@ export type DiagramKind =
   | 'sequence' | 'component' | 'class' | 'state' | 'activity'
   | 'usecase' | 'gantt' | 'mindmap' | 'erd' | 'wbs'
   | 'json' | 'yaml' | 'mermaid' | 'c4'
-  | 'azure' | 'aws' | 'k8s'
-  | 'meta' | 'any';
+  | 'azure' | 'aws' | 'gcp' | 'k8s'
+  | 'deployment' | 'timing' | 'salt' | 'network'
+  | 'meta' | 'theme' | 'any';
 
 export interface Snippet {
   id: string;
@@ -38,22 +39,28 @@ export interface SnippetGroup {
 }
 
 export const SNIPPET_GROUPS: SnippetGroup[] = [
-  { key: 'sequence',  label: 'Sequence',        hint: 'Messages between actors over time' },
-  { key: 'component', label: 'Component',       hint: 'Boxes, packages, ports, hidden layout arrows' },
-  { key: 'class',     label: 'Class',           hint: 'Classes, fields/methods, inheritance, composition' },
-  { key: 'state',     label: 'State',           hint: 'States, transitions, fork/join, history' },
-  { key: 'activity',  label: 'Activity',        hint: 'New-style activity (start/stop, if/then/else)' },
-  { key: 'usecase',   label: 'Use case',        hint: 'Actors, use cases, include/extend' },
-  { key: 'gantt',     label: 'Gantt',           hint: 'Tasks with start/duration, deps, milestones' },
-  { key: 'mindmap',   label: 'Mindmap / WBS',   hint: 'Hierarchical bullet trees' },
-  { key: 'erd',       label: 'ER (entity)',     hint: 'Entities + cardinality relations' },
-  { key: 'json',      label: 'JSON / YAML',     hint: 'Render a JSON or YAML object as a tree' },
-  { key: 'c4',        label: 'C4 model',        hint: '<c4/C4_Container> macros for Person / System / Rel' },
-  { key: 'azure',     label: 'Azure (stdlib)',  hint: '<azure/…> entity icons' },
-  { key: 'aws',       label: 'AWS (stdlib)',    hint: '<awslib/…> entity icons' },
-  { key: 'k8s',       label: 'Kubernetes',      hint: '<kubernetes/…> sprites' },
-  { key: 'mermaid',   label: 'Mermaid',         hint: 'Native Mermaid v11 diagrams (no @startuml)' },
-  { key: 'meta',      label: 'Meta',            hint: 'Title, header/footer, theme, hidden arrows' },
+  { key: 'sequence',   label: 'Sequence',         hint: 'Messages between actors over time' },
+  { key: 'component',  label: 'Component',        hint: 'Boxes, packages, ports, hidden layout arrows' },
+  { key: 'class',      label: 'Class',            hint: 'Classes, fields/methods, inheritance, composition' },
+  { key: 'state',      label: 'State',            hint: 'States, transitions, fork/join, history' },
+  { key: 'activity',   label: 'Activity',         hint: 'New-style activity (start/stop, if/then/else)' },
+  { key: 'usecase',    label: 'Use case',         hint: 'Actors, use cases, include/extend' },
+  { key: 'deployment', label: 'Deployment',       hint: 'Node + artifact + execution environment' },
+  { key: 'timing',     label: 'Timing',           hint: 'Robust/concise/binary timing signals' },
+  { key: 'gantt',      label: 'Gantt',            hint: 'Tasks with start/duration, deps, milestones' },
+  { key: 'mindmap',    label: 'Mindmap / WBS',    hint: 'Hierarchical bullet trees' },
+  { key: 'erd',        label: 'ER (entity)',      hint: 'Entities + cardinality relations' },
+  { key: 'salt',       label: 'Salt (UI mock)',   hint: 'Lo-fi UI wireframes with widgets' },
+  { key: 'network',    label: 'Network (nwdiag)', hint: 'Network segments + nodes' },
+  { key: 'json',       label: 'JSON / YAML',      hint: 'Render a JSON or YAML object as a tree' },
+  { key: 'c4',         label: 'C4 model',         hint: '<c4/C4_Container> macros for Person / System / Rel' },
+  { key: 'azure',      label: 'Azure (stdlib)',   hint: '<azure/…> entity icons' },
+  { key: 'aws',        label: 'AWS (stdlib)',     hint: '<awslib/…> entity icons' },
+  { key: 'gcp',        label: 'GCP (stdlib)',     hint: '<gcp/…> Google Cloud icons' },
+  { key: 'k8s',        label: 'Kubernetes',       hint: '<kubernetes/…> sprites' },
+  { key: 'mermaid',    label: 'Mermaid',          hint: 'Native Mermaid v11 diagrams (no @startuml)' },
+  { key: 'theme',      label: 'Themes & style',   hint: 'Built-in themes + modern <style> blocks' },
+  { key: 'meta',       label: 'Meta',             hint: 'Title, header/footer, hidden arrows, sprites' },
 ];
 
 const seq: Snippet[] = [
@@ -1018,12 +1025,721 @@ end note
   },
 ];
 
+// ── Extra entries appended in the cheatsheet v2 expansion ──────────────
+
+const seqExtra: Snippet[] = [
+  {
+    id: 'seq-hide-footbox', title: 'Hide footbox',
+    description: 'Remove the participant boxes at the bottom of the diagram.',
+    diagramType: 'sequence', kind: 'construct',
+    code: `hide footbox
+`,
+  },
+  {
+    id: 'seq-create-destroy', title: 'create / destroy lifeline',
+    description: 'Show a participant being created and destroyed mid-sequence.',
+    diagramType: 'sequence', kind: 'construct',
+    code: `create participant Worker
+Boss -> Worker: spawn
+Worker -> Worker: do task
+Worker --> Boss: done
+destroy Worker
+`,
+  },
+  {
+    id: 'seq-mainframe', title: 'Mainframe header',
+    description: 'Big titled banner that surrounds the whole sequence.',
+    diagramType: 'sequence', kind: 'construct',
+    code: `mainframe Order processing flow
+Customer -> Cart: add item
+Cart -> Stock: reserve
+`,
+  },
+  {
+    id: 'seq-ref-detail', title: 'ref over (sub-diagram pointer)',
+    diagramType: 'sequence', kind: 'construct',
+    code: `ref over A, B
+  See "Auth handshake" diagram
+end ref
+`,
+  },
+];
+
+const componentExtra: Snippet[] = [
+  {
+    id: 'cmp-port', title: 'port / portin / portout',
+    description: 'Typed connection points on a component boundary.',
+    diagramType: 'component', kind: 'construct',
+    code: `component Engine {
+  portin  in1
+  portout out1
+}
+`,
+  },
+  {
+    id: 'cmp-frame', title: 'frame group',
+    diagramType: 'component', kind: 'construct',
+    code: `frame "Subsystem A" {
+  component Foo
+  component Bar
+  Foo --> Bar
+}
+`,
+  },
+  {
+    id: 'cmp-cloud', title: 'cloud + node',
+    diagramType: 'component', kind: 'construct',
+    code: `cloud Internet
+node "Web Server" {
+  component nginx
+  component app
+}
+Internet --> nginx
+`,
+  },
+];
+
+const classExtra: Snippet[] = [
+  {
+    id: 'class-abstract', title: 'abstract class',
+    diagramType: 'class', kind: 'construct',
+    code: `abstract class Shape {
+  +{abstract} area(): double
+  +describe(): string
+}
+class Circle extends Shape {
+  +radius: double
+  +area(): double
+}
+`,
+  },
+  {
+    id: 'class-generic', title: 'Generics',
+    diagramType: 'class', kind: 'construct',
+    code: `class Repository<T> {
+  +find(id: int): T
+  +save(entity: T): void
+}
+`,
+  },
+  {
+    id: 'class-static', title: 'static / abstract members',
+    description: 'Use `{static}` and `{abstract}` keyword modifiers.',
+    diagramType: 'class', kind: 'construct',
+    code: `class Logger {
+  -{static} instance: Logger
+  +{static} getInstance(): Logger
+  +{abstract} write(msg: string): void
+}
+`,
+  },
+];
+
+const stateExtra: Snippet[] = [
+  {
+    id: 'state-entry-exit', title: 'entry / exit actions',
+    description: 'Actions that fire on entering / leaving a state.',
+    diagramType: 'state', kind: 'construct',
+    code: `state Running {
+  Running : entry / startTimer()
+  Running : exit  / stopTimer()
+  Running : do    / pollSensors()
+}
+`,
+  },
+  {
+    id: 'state-conditional', title: 'Conditional transition',
+    diagramType: 'state', kind: 'construct',
+    code: `A --> B : event [guard?] / action
+`,
+  },
+];
+
+const activityExtra: Snippet[] = [
+  {
+    id: 'act-partition', title: 'partition (group)',
+    diagramType: 'activity', kind: 'construct',
+    code: `partition "Backend" {
+  :Validate;
+  :Save;
+}
+partition "Frontend" {
+  :Confirm to user;
+}
+`,
+  },
+  {
+    id: 'act-detach', title: 'detach (fire-and-forget)',
+    description: 'Branch that ends without joining back.',
+    diagramType: 'activity', kind: 'construct',
+    code: `:Send email;
+detach
+`,
+  },
+  {
+    id: 'act-color', title: 'Coloured action',
+    diagramType: 'activity', kind: 'construct',
+    code: `#palegreen:OK path;
+#lightcoral:Error path;
+`,
+  },
+  {
+    id: 'act-arrows', title: 'Backward / labelled arrow',
+    diagramType: 'activity', kind: 'construct',
+    code: `:Step 1;
+->yes;
+:Step 2;
+->retry;
+:Step 1;
+`,
+  },
+];
+
+const usecaseExtra: Snippet[] = [
+  {
+    id: 'uc-inherit', title: 'Actor inheritance',
+    diagramType: 'usecase', kind: 'construct',
+    code: `actor Customer
+actor "Premium customer" as Premium
+Premium --|> Customer
+`,
+  },
+  {
+    id: 'uc-package', title: 'package boundary',
+    diagramType: 'usecase', kind: 'construct',
+    code: `package "Auth" {
+  usecase Login
+  usecase Logout
+  usecase "Reset password" as Reset
+}
+`,
+  },
+];
+
+const ganttExtra: Snippet[] = [
+  {
+    id: 'gantt-pause', title: 'Pause / holidays',
+    diagramType: 'gantt', kind: 'construct',
+    code: `2026-02-09 to 2026-02-13 is closed
+saturday is closed
+sunday is closed
+`,
+  },
+  {
+    id: 'gantt-language', title: 'Language / date format',
+    diagramType: 'gantt', kind: 'construct',
+    code: `language en
+printscale weekly zoom 1.5
+`,
+  },
+];
+
+const deployment: Snippet[] = [
+  {
+    id: 'deploy-skeleton', title: 'Deployment skeleton',
+    description: 'Nodes, artifacts, and execution environments.',
+    diagramType: 'deployment', kind: 'skeleton',
+    code: `@startuml
+node "Web tier" {
+  artifact "frontend.tar.gz"
+}
+node "App tier" {
+  artifact "api.jar"
+}
+database "Primary" as DB
+"Web tier" --> "App tier"
+"App tier" --> DB
+@enduml
+`,
+  },
+  {
+    id: 'deploy-stereo', title: 'Node with stereotype',
+    diagramType: 'deployment', kind: 'construct',
+    code: `node "Server" <<EC2>> {
+  artifact app.jar
+}
+`,
+  },
+];
+
+const timing: Snippet[] = [
+  {
+    id: 'timing-skeleton', title: 'Timing skeleton',
+    description: 'Robust / concise / binary participants with @time markers.',
+    diagramType: 'timing', kind: 'skeleton',
+    code: `@startuml
+robust  "Web client" as W
+concise "Server"     as S
+binary  "Heartbeat"  as H
+
+@0
+W is idle
+S is listening
+H is low
+
+@100
+W -> S : request
+W is busy
+H is high
+
+@200
+S -> W : response
+W is idle
+H is low
+@enduml
+`,
+  },
+];
+
+const salt: Snippet[] = [
+  {
+    id: 'salt-form', title: 'Login form mock',
+    description: 'Salt UI mockup syntax (lo-fi wireframes).',
+    diagramType: 'salt', kind: 'skeleton',
+    code: `@startsalt
+{
+  Sign in
+  --
+  Email     | "your@email.com"
+  Password  | "********"
+  [Cancel]  | [  Sign in  ]
+  --
+  <i>Forgot your password?</i>
+}
+@endsalt
+`,
+  },
+  {
+    id: 'salt-tree', title: 'Tree picker',
+    diagramType: 'salt', kind: 'construct',
+    code: `@startsalt
+{T
++ Project
+++ src
++++ App.tsx
++++ main.tsx
+++ public
+}
+@endsalt
+`,
+  },
+];
+
+const network: Snippet[] = [
+  {
+    id: 'net-skeleton', title: 'nwdiag skeleton',
+    description: 'Network segments and nodes (PlantUML uses nwdiag syntax).',
+    diagramType: 'network', kind: 'skeleton',
+    code: `@startuml
+nwdiag {
+  network dmz {
+    address = "10.0.1.0/24"
+    web01 [address = "10.0.1.10"]
+    web02 [address = "10.0.1.11"]
+  }
+  network internal {
+    address = "10.0.2.0/24"
+    app01 [address = "10.0.2.10"]
+    db01  [address = "10.0.2.20"]
+  }
+}
+@enduml
+`,
+  },
+];
+
+const c4Extra: Snippet[] = [
+  {
+    id: 'c4-system-context', title: 'System context (top-level)',
+    diagramType: 'c4', kind: 'stdlib',
+    code: `@startuml
+!include <c4/C4_Context.puml>
+Person(user, "User")
+System(app, "Our system")
+System_Ext(ext, "Payment gateway")
+Rel(user, app, "Uses")
+Rel(app, ext, "Charges via")
+@enduml
+`,
+  },
+  {
+    id: 'c4-deployment', title: 'C4 Deployment',
+    diagramType: 'c4', kind: 'stdlib',
+    code: `@startuml
+!include <c4/C4_Deployment.puml>
+Deployment_Node(prod, "Production VPC", "AWS") {
+  Deployment_Node(ecs, "ECS cluster") {
+    Container(api, "API", "FastAPI")
+  }
+  ContainerDb(db, "DB", "RDS Postgres")
+}
+Rel(api, db, "reads / writes")
+@enduml
+`,
+  },
+  {
+    id: 'c4-boundary', title: 'Boundary group',
+    diagramType: 'c4', kind: 'construct',
+    code: `System_Boundary(b1, "Shopping subsystem") {
+  Container(web, "Web App")
+  Container(api, "API")
+}
+`,
+  },
+  {
+    id: 'c4-legend', title: 'SHOW_LEGEND',
+    description: 'Render a legend with C4 colour key.',
+    diagramType: 'c4', kind: 'construct',
+    code: `SHOW_LEGEND()
+`,
+  },
+  {
+    id: 'c4-tag', title: 'AddElementTag + tag a container',
+    description: 'Custom tag with its own colour, applied to a container.',
+    diagramType: 'c4', kind: 'construct',
+    code: `AddElementTag("critical", $bgColor="#c8102e", $fontColor="white")
+Container(payment, "Payment Service", "Go", "Handles billing", $tags="critical")
+`,
+  },
+  {
+    id: 'c4-layout', title: 'Force layout direction',
+    diagramType: 'c4', kind: 'construct',
+    code: `LAYOUT_LEFT_RIGHT()
+'LAYOUT_TOP_DOWN()
+'LAYOUT_WITH_LEGEND()
+'LAYOUT_AS_SKETCH()
+`,
+  },
+];
+
+const azureExtra: Snippet[] = [
+  {
+    id: 'azure-cosmos', title: 'Cosmos DB',
+    diagramType: 'azure', kind: 'stdlib',
+    code: `!include <azure/Databases/AzureCosmosDb.puml>
+AzureCosmosDb(cosmos, "Global DB", "Cosmos DB")
+`,
+  },
+  {
+    id: 'azure-aks', title: 'AKS (Kubernetes Service)',
+    diagramType: 'azure', kind: 'stdlib',
+    code: `!include <azure/Containers/AzureKubernetesService.puml>
+AzureKubernetesService(aks, "Cluster", "AKS")
+`,
+  },
+  {
+    id: 'azure-servicebus', title: 'Service Bus',
+    diagramType: 'azure', kind: 'stdlib',
+    code: `!include <azure/Integration/AzureServiceBus.puml>
+AzureServiceBus(bus, "Event bus", "Service Bus")
+`,
+  },
+  {
+    id: 'azure-keyvault', title: 'Key Vault',
+    diagramType: 'azure', kind: 'stdlib',
+    code: `!include <azure/Security/AzureKeyVault.puml>
+AzureKeyVault(kv, "Secrets", "Key Vault")
+`,
+  },
+];
+
+const awsExtra: Snippet[] = [
+  {
+    id: 'aws-s3', title: 'S3 bucket',
+    diagramType: 'aws', kind: 'stdlib',
+    code: `!include <awslib/Storage/SimpleStorageServiceS3.puml>
+SimpleStorageServiceS3(bucket, "Static assets", "S3")
+`,
+  },
+  {
+    id: 'aws-dynamodb', title: 'DynamoDB',
+    diagramType: 'aws', kind: 'stdlib',
+    code: `!include <awslib/Database/DynamoDB.puml>
+DynamoDB(table, "Sessions", "DynamoDB")
+`,
+  },
+  {
+    id: 'aws-apigw', title: 'API Gateway',
+    diagramType: 'aws', kind: 'stdlib',
+    code: `!include <awslib/ApplicationIntegration/APIGateway.puml>
+APIGateway(api, "Public API", "REST")
+`,
+  },
+  {
+    id: 'aws-sqs', title: 'SQS queue',
+    diagramType: 'aws', kind: 'stdlib',
+    code: `!include <awslib/ApplicationIntegration/SimpleQueueService.puml>
+SimpleQueueService(q, "Work queue", "SQS")
+`,
+  },
+  {
+    id: 'aws-sns', title: 'SNS topic',
+    diagramType: 'aws', kind: 'stdlib',
+    code: `!include <awslib/ApplicationIntegration/SimpleNotificationService.puml>
+SimpleNotificationService(topic, "Alerts", "SNS")
+`,
+  },
+];
+
+const gcp: Snippet[] = [
+  {
+    id: 'gcp-skeleton', title: 'GCP cloud skeleton',
+    diagramType: 'gcp', kind: 'stdlib',
+    code: `@startuml
+!define GCPPuml https://raw.githubusercontent.com/davidholsgrove/gcp-icons-for-plantuml/main/dist
+!include <gcp/GCPCommon.puml>
+!include <gcp/Compute/CloudRun.puml>
+!include <gcp/Databases/CloudSQL.puml>
+!include <gcp/Storage/CloudStorage.puml>
+
+CloudRun(svc, "API", "Cloud Run")
+CloudSQL(db, "Primary", "Cloud SQL")
+CloudStorage(bucket, "Assets", "Cloud Storage")
+
+svc --> db
+svc --> bucket
+@enduml
+`,
+  },
+  {
+    id: 'gcp-gke', title: 'GKE cluster',
+    diagramType: 'gcp', kind: 'stdlib',
+    code: `!include <gcp/Compute/GKEonGCP.puml>
+GKEonGCP(cluster, "Workloads", "GKE")
+`,
+  },
+  {
+    id: 'gcp-pubsub', title: 'Pub/Sub',
+    diagramType: 'gcp', kind: 'stdlib',
+    code: `!include <gcp/DataAnalytics/PubSub.puml>
+PubSub(topic, "Events", "Pub/Sub")
+`,
+  },
+];
+
+const k8sExtra: Snippet[] = [
+  {
+    id: 'k8s-deployment', title: 'Deployment + Pods',
+    diagramType: 'k8s', kind: 'stdlib',
+    code: `@startuml
+!include <kubernetes/k8s-sprites-unlabeled-25pct.iuml>
+skinparam linetype ortho
+
+rectangle "<$deploy>\\nfrontend-deploy" as deploy
+rectangle "<$rs>\\nrs-1" as rs
+rectangle "<$pod>\\npod-1" as p1
+rectangle "<$pod>\\npod-2" as p2
+
+deploy --> rs
+rs --> p1
+rs --> p2
+@enduml
+`,
+  },
+];
+
+const mermaidExtra: Snippet[] = [
+  {
+    id: 'mer-state', title: 'State diagram',
+    diagramType: 'mermaid', kind: 'skeleton',
+    code: `stateDiagram-v2
+  [*] --> Idle
+  Idle --> Running : start
+  Running --> Done : finish
+  Done --> [*]
+`,
+  },
+  {
+    id: 'mer-er', title: 'ER diagram',
+    diagramType: 'mermaid', kind: 'skeleton',
+    code: `erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE-ITEM : contains
+  CUSTOMER }|..|{ DELIVERY-ADDRESS : uses
+`,
+  },
+  {
+    id: 'mer-journey', title: 'User journey',
+    diagramType: 'mermaid', kind: 'skeleton',
+    code: `journey
+  title Sign up flow
+  section Discover
+    Land on page: 5: User
+  section Convert
+    Fill form: 4: User
+    Submit: 3: User
+  section Activate
+    Verify email: 2: User
+    First task: 5: User
+`,
+  },
+  {
+    id: 'mer-quadrant', title: 'Quadrant chart',
+    diagramType: 'mermaid', kind: 'skeleton',
+    code: `quadrantChart
+  title Reach vs Difficulty
+  x-axis Low Reach --> High Reach
+  y-axis Low Difficulty --> High Difficulty
+  quadrant-1 Ship now
+  quadrant-2 Schedule
+  quadrant-3 Skip
+  quadrant-4 Pet project
+  Feature A: [0.8, 0.2]
+  Feature B: [0.4, 0.7]
+`,
+  },
+  {
+    id: 'mer-timeline', title: 'Timeline',
+    diagramType: 'mermaid', kind: 'skeleton',
+    code: `timeline
+  title Product history
+  2024 : v0.1 — internal
+       : v0.2 — closed beta
+  2025 : v1.0 — public launch
+       : v1.5 — collab + billing
+  2026 : v2.0 — real-time edits
+`,
+  },
+  {
+    id: 'mer-mindmap', title: 'Mindmap',
+    diagramType: 'mermaid', kind: 'skeleton',
+    code: `mindmap
+  root((PlantPad))
+    Edit
+      CodeMirror
+      Visual mode
+    Render
+      PlantUML
+      Mermaid
+    Collab
+      Y.js
+      WebSocket
+`,
+  },
+];
+
+const themes: Snippet[] = [
+  {
+    id: 'theme-cerulean', title: '!theme cerulean',
+    description: 'Built-in PlantUML theme (cool blue).',
+    diagramType: 'theme', kind: 'construct',
+    code: `!theme cerulean
+`,
+  },
+  {
+    id: 'theme-bluegray', title: '!theme bluegray',
+    diagramType: 'theme', kind: 'construct',
+    code: `!theme bluegray
+`,
+  },
+  {
+    id: 'theme-vibrant', title: '!theme vibrant',
+    diagramType: 'theme', kind: 'construct',
+    code: `!theme vibrant
+`,
+  },
+  {
+    id: 'theme-sketchy', title: '!theme sketchy-outline',
+    description: 'Hand-drawn looking outlines.',
+    diagramType: 'theme', kind: 'construct',
+    code: `!theme sketchy-outline
+`,
+  },
+  {
+    id: 'theme-style-full', title: 'Full <style> block',
+    description: 'Modern per-element styling — preferred over skinparam.',
+    diagramType: 'theme', kind: 'construct',
+    code: `<style>
+root {
+  BackgroundColor #F8F4EA
+  FontName Inter, system-ui, sans-serif
+  FontSize 13
+  FontColor #1f1f1f
+}
+arrow, separator, note { LineColor #4a4a4a }
+node, rectangle, component, database, queue, cloud, frame, folder {
+  BackgroundColor #ffffff
+  LineColor #888
+  LineThickness 1.2
+  RoundCorner 6
+}
+title { FontSize 16; FontStyle bold }
+</style>
+`,
+  },
+  {
+    id: 'theme-monochrome', title: 'skinparam monochrome',
+    description: 'Black & white render — print-friendly.',
+    diagramType: 'theme', kind: 'construct',
+    code: `skinparam monochrome true
+`,
+  },
+];
+
+const metaExtra: Snippet[] = [
+  {
+    id: 'meta-legend', title: 'Legend block',
+    diagramType: 'meta', kind: 'construct',
+    code: `legend right
+  | Symbol | Meaning |
+  | <$ok>  | success |
+  | <$x>   | error   |
+endlegend
+`,
+  },
+  {
+    id: 'meta-scale', title: 'scale (zoom)',
+    diagramType: 'meta', kind: 'construct',
+    code: `scale 1.5
+'scale 800 width
+'scale 600 height
+'scale max 1024 width
+`,
+  },
+  {
+    id: 'meta-pagebreak', title: 'page break',
+    description: 'Split into multiple pages on PDF / printed export.',
+    diagramType: 'meta', kind: 'construct',
+    code: `page 2x2
+'newpage to start a new page block
+`,
+  },
+  {
+    id: 'meta-link', title: 'Clickable link',
+    diagramType: 'meta', kind: 'construct',
+    code: `class User [[https://example.com/docs/User]]
+`,
+  },
+  {
+    id: 'meta-define', title: '!define alias',
+    description: 'Reusable expansion for long names.',
+    diagramType: 'meta', kind: 'construct',
+    code: `!define RED  #c8102e
+!define BLUE #1a73e8
+component Web #BLUE
+component DB  #RED
+`,
+  },
+];
+
 export const SNIPPETS: Snippet[] = [
-  ...seq, ...component, ...cls, ...state, ...activity, ...usecase,
-  ...gantt, ...mindmap, ...erd, ...json,
-  ...c4, ...azure, ...aws, ...k8s,
-  ...mermaid,
-  ...meta,
+  ...seq, ...seqExtra,
+  ...component, ...componentExtra,
+  ...cls, ...classExtra,
+  ...state, ...stateExtra,
+  ...activity, ...activityExtra,
+  ...usecase, ...usecaseExtra,
+  ...deployment, ...timing, ...salt, ...network,
+  ...gantt, ...ganttExtra,
+  ...mindmap, ...erd, ...json,
+  ...c4, ...c4Extra,
+  ...azure, ...azureExtra,
+  ...aws, ...awsExtra,
+  ...gcp,
+  ...k8s, ...k8sExtra,
+  ...mermaid, ...mermaidExtra,
+  ...themes,
+  ...meta, ...metaExtra,
 ];
 
 /** Detect the diagram type of the current source so the panel can

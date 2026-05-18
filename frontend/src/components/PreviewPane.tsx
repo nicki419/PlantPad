@@ -1,6 +1,6 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { Icon } from './Icon';
-import type { RenderResult } from '../api/client';
+import type { RenderResult, RenderDiagnostic } from '../api/client';
 import type { RenderMode } from '../types';
 import { setRenderError, clearRenderError } from '../editor/plantumlLint';
 
@@ -14,9 +14,12 @@ interface PreviewPaneProps {
   onManualRender: () => void;
   /** Current editor source — used by "Copy as code". */
   source: string;
+  /** Apply a backend-recommended fix to the current source. Receives the
+   *  diagnostic's `fix` payload; the caller does the actual mutation. */
+  onApplyFix?: (fix: NonNullable<RenderDiagnostic['fix']>) => void;
 }
 
-export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender, source }: PreviewPaneProps) {
+export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender, source, onApplyFix }: PreviewPaneProps) {
   const hasSvg = !!result?.svg;
   const isError = !!result && !result.ok;
   const autoFixes = result?.auto_fixes ?? [];
@@ -281,6 +284,7 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
                 <small>{result?.details}</small>
               </div>
             )}
+            <DiagnosticsList diagnostics={result?.diagnostics ?? []} onApplyFix={onApplyFix} />
             <div
               ref={svgWrapRef}
               className={`rendered-svg-stage${isError ? ' is-error' : ''}`}
@@ -302,11 +306,51 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
             <strong>{result?.error ?? 'Render failed'}</strong>
             {result?.line != null && <span>Line {result.line}</span>}
             <pre>{result?.details}</pre>
+            <DiagnosticsList diagnostics={result?.diagnostics ?? []} onApplyFix={onApplyFix} />
           </div>
         ) : (
           <div className="render-empty">Open a .puml file to see the preview.</div>
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Actionable diagnostic cards shown beneath the error banner (or above the
+ * SVG when render succeeded with educational hints). Each card is colour-
+ * coded by severity and may offer a one-click fix button.
+ */
+function DiagnosticsList({ diagnostics, onApplyFix }: {
+  diagnostics: RenderDiagnostic[];
+  onApplyFix?: (fix: NonNullable<RenderDiagnostic['fix']>) => void;
+}) {
+  if (!diagnostics.length) return null;
+  // Show the most actionable cards first: errors → warnings → hints.
+  const order: Record<RenderDiagnostic['severity'], number> = { error: 0, warning: 1, hint: 2 };
+  const sorted = [...diagnostics].sort((a, b) => order[a.severity] - order[b.severity]);
+  return (
+    <div className="render-diagnostics">
+      {sorted.map((d, i) => (
+        <div key={i} className={`diagnostic diagnostic-${d.severity}`}>
+          <div className="diagnostic-head">
+            <span className="diagnostic-icon" aria-hidden>
+              {d.severity === 'error' ? '⚠' : d.severity === 'warning' ? '⚠' : '💡'}
+            </span>
+            <strong>{d.title}</strong>
+            {d.line != null && <span className="diagnostic-line">line {d.line}</span>}
+          </div>
+          <div className="diagnostic-body">{d.body}</div>
+          {d.fix && onApplyFix && (d.fix.inject_after_startuml || d.fix.replacement) && (
+            <button
+              className="btn sm primary diagnostic-fix"
+              onClick={() => onApplyFix(d.fix!)}
+            >
+              {d.fix.description ?? 'Apply suggested fix'}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }

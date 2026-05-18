@@ -867,6 +867,25 @@ export function App() {
               renderMode={renderMode}
               onManualRender={handleManualRender}
               source={source}
+              onApplyFix={fix => {
+                if (!activeTab) return;
+                let next = source;
+                if (fix.inject_after_startuml) {
+                  // Slot the directive in right after the @startuml line so
+                  // it shows up before any of the user's body.
+                  const lines = next.split('\n');
+                  const idx = lines.findIndex(l => l.trim().toLowerCase().startsWith('@startuml'));
+                  if (idx >= 0) {
+                    lines.splice(idx + 1, 0, fix.inject_after_startuml);
+                    next = lines.join('\n');
+                  } else {
+                    next = `@startuml\n${fix.inject_after_startuml}\n${next}`;
+                  }
+                } else if (fix.original && fix.replacement != null) {
+                  next = next.replace(fix.original, fix.replacement);
+                }
+                if (next !== source) handleChange(next);
+              }}
             />
           </div>
         </main>

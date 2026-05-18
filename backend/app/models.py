@@ -96,6 +96,10 @@ class RenderResponse(BaseModel):
     # Frontend surfaces these as an "Auto-fixed N issues" hint so the user
     # knows the system worked around their source.
     auto_fixes: list[str] = []
+    # Actionable diagnoses for render failures (and educational hints for
+    # things we auto-fixed but want the user to learn). Each entry has
+    # title / body / severity, plus optional line and fix.
+    diagnostics: list[dict] = []
     error: str | None = None
     line: int | None = None
     details: str | None = None
