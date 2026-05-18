@@ -417,8 +417,8 @@ Mirrors the style-share infrastructure. SaaS hook.
   Plan card + "Manage subscription" → Stripe customer portal.
   Result: New `BillingModal.tsx` linked from `ProfileModal`. On self-hosted instances shows a friendly "✓ Self-hosted, unlimited" card with the env-var hint for operators. On billed instances shows plan pill, current usage (projects N/M, AI today X/Y), and either upgrade cards (Free → Pro/Team) or a "Manage subscription" button that opens the Stripe customer portal. `?billing=success` / `?billing=cancel` redirect from Stripe pops the modal automatically.
 
-- [ ] **CP11.6 — Deploy + push**
-  Result:
+- [x] **CP11.6 — Deploy + push**
+  Result: Deployed to plantuml.tokushiro.com — health check green, billing endpoints return 401 (auth required) as expected, schema migration verified (`plan`, `stripe_customer_id`, `subscription_status`, `plan_renews_at` columns present in `users`; `ai_usage` table created). Self-hosted single-tenant mode confirmed: `billing.enabled = False`, `effective_plan()` returns `pro` for all users so no gates fire.
 
 ---
 
