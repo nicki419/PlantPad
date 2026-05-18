@@ -30,6 +30,20 @@ class Settings(BaseSettings):
     groq_api_key: str | None = None
     ollama_base: str = 'http://192.168.1.172:11434'
     auth_enabled: bool = False
+    # ── Sprint 11 — Stripe + plan tiers ───────────────────────────────────
+    # Billing is OFF by default. Setting PLANTPAD_STRIPE_SECRET_KEY flips it
+    # on: the /api/billing endpoints accept traffic, the webhook verifies
+    # signatures, and plan-limit middleware starts enforcing billing.PLAN_LIMITS.
+    # Self-hosters who never set the key see no billing UI and no limits.
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_price_id_pro: str | None = None
+    stripe_price_id_team: str | None = None
+
+    @property
+    def billing_enabled(self) -> bool:
+        # Requires a Pro price ID — without one, Checkout has nothing to bill.
+        return bool(self.stripe_secret_key and self.stripe_price_id_pro)
 
     @property
     def diagrams_dir(self) -> Path:

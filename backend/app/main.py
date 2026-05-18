@@ -8,6 +8,7 @@ from . import export as exporter, renderer, workspace
 from .auth import get_current_user
 from .admin import router as admin_router
 from .auth import router as auth_router
+from .billing import router as billing_router
 from .config import settings
 from .database import ensure_default_project, init_db
 from .planty import router as planty_router
@@ -22,6 +23,7 @@ app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(styles_router)
 app.include_router(stdlib_router)
+app.include_router(billing_router)
 app.include_router(planty_router)
 
 @app.on_event('startup')
@@ -71,7 +73,22 @@ def save_file(path: str, payload: FileContent, project_id: int = Depends(_editor
 
 
 @app.post('/api/files', response_model=FileResponse, status_code=201)
-def create_file(payload: CreateFileRequest, project_id: int = Depends(_editor)) -> FileResponse:
+def create_file(
+    payload: CreateFileRequest,
+    current_user: Annotated[dict, Depends(get_current_user)],
+    project_id: int = Depends(_editor),
+) -> FileResponse:
+    # Plan-limit gate. Counts `*.puml` / `*.iuml` / `*.plantuml` only —
+    # other artefacts don't count toward the file cap. No-op on self-hosted.
+    from . import billing
+    limits = billing.get_limits(current_user)
+    cap = limits.get('max_files_per_project')
+    if cap is not None:
+        from .config import settings as _settings
+        diagrams_dir = _settings.projects_diagrams_dir(project_id)
+        if diagrams_dir.exists():
+            n = sum(1 for p in diagrams_dir.rglob('*.puml') if p.is_file())
+            billing.enforce_file_limit(current_user, project_id, n)
     saved_path = workspace.write_file(payload.path, payload.content, project_id, overwrite=False)
     return FileResponse(path=saved_path)
 

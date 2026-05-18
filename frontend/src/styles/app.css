@@ -1225,6 +1225,46 @@ body.dark .share-badge.pw     { background: #3d3415; color: #ffe18a; }
 .share-preview-label { color: var(--text-2); font-weight: 700; }
 .share-preview-value { color: var(--text); }
 
+/* Billing modal — per-user plan + Stripe Checkout / portal links. */
+.billing-modal { width: 540px; max-width: 96vw; padding-bottom: 16px; }
+.billing-error { margin: 8px 14px 0; padding: 8px 10px; background: #fdecec; border: 1px solid #f3b6b6; color: #8a1f1f; border-radius: 8px; font-size: 13px; }
+body.dark .billing-error { background: #3a1f1f; border-color: #6a3030; color: #f6c0c0; }
+.billing-loading { padding: 18px; color: var(--text-2); font-size: 13px; text-align: center; }
+.billing-selfhosted { padding: 14px 18px; }
+.billing-selfhosted-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #e8f5e6; color: #245d1f; font-size: 12px; font-weight: 700; margin-bottom: 10px; }
+body.dark .billing-selfhosted-badge { background: #1d3119; color: #b6e0ad; }
+.billing-selfhosted p { margin: 8px 0; font-size: 13px; color: var(--text); line-height: 1.5; }
+.billing-hint { font-size: 11px; color: var(--text-2); }
+.billing-hint code { font-family: var(--font-mono); background: var(--panel); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); }
+
+.billing-current { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.billing-plan-pill { padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 12px; letter-spacing: 0.6px; }
+.billing-plan-pill.free { background: #f0e8d8; color: #6b5a20; }
+.billing-plan-pill.pro  { background: #e6f0fa; color: #1a4d80; }
+.billing-plan-pill.team { background: #f3e6fa; color: #4d1a80; }
+body.dark .billing-plan-pill.free { background: #3d3415; color: #ffe18a; }
+body.dark .billing-plan-pill.pro  { background: #1a2d44; color: #a6c8ef; }
+body.dark .billing-plan-pill.team { background: #2a1a44; color: #c8a6ef; }
+.billing-plan-meta { display: flex; gap: 10px; font-size: 12px; color: var(--text-2); }
+.billing-sub-status { text-transform: capitalize; }
+.billing-renews { color: var(--text-2); }
+
+.billing-usage { padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.billing-usage-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
+.billing-usage-label { color: var(--text-2); }
+.billing-usage-value { color: var(--text); font-weight: 600; }
+
+.billing-upgrade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 18px 0; }
+.billing-upgrade-card { padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.billing-upgrade-card h4 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
+.billing-upgrade-card p { margin: 0 0 12px; font-size: 12px; color: var(--text-2); line-height: 1.45; }
+
+.billing-manage { padding: 14px 18px; }
+.billing-manage .btn { margin-bottom: 8px; }
+
+/* Profile modal: link out to billing. */
+.profile-billing-link { align-self: flex-start; margin-top: 2px; }
+
 /* Slow-render hint — shown next to the status pill when a render is
    taking longer than usual (typically because the stdlib resolver is
    fetching upstream files on a cold cache). Subtle by design so it

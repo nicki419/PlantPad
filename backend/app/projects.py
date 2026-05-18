@@ -125,6 +125,11 @@ def list_projects(user: dict = Depends(get_current_user)) -> list[ProjectOut]:
 
 @router.post('', response_model=ProjectOut, status_code=201)
 def create_project(payload: ProjectRequest, user: dict = Depends(get_current_user)) -> ProjectOut:
+    # Sprint 11 plan-limit gate. No-op on self-hosted instances without
+    # billing configured; on billed instances free-tier users hit 402.
+    from . import billing
+    billing.enforce_project_limit(user)
+
     now = datetime.now(timezone.utc).isoformat()
     name = _normalize_name(payload.name)
     with get_db() as conn:

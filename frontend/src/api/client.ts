@@ -536,3 +536,35 @@ export async function shareStyleWithUser(styleId: string, userId: number): Promi
     body: JSON.stringify({ user_id: userId }),
   });
 }
+
+// ── Sprint 11 — Billing ────────────────────────────────────────────────
+export type PlanTier = 'free' | 'pro' | 'team';
+
+export interface BillingStatus {
+  /** True when the instance has Stripe configured. Frontend hides upgrade
+   *  controls when false so self-hosters don't see dangling buttons. */
+  enabled: boolean;
+  plan: PlanTier;
+  plan_renews_at: string | null;
+  subscription_status: string | null;
+  limits: {
+    max_projects: number | null;
+    max_files_per_project: number | null;
+    ai_requests_per_day: number | null;
+    max_members_per_project: number | null;
+  };
+  usage: {
+    projects: number;
+    ai_requests_today: number;
+  };
+}
+
+export const billingApi = {
+  status: () => request<BillingStatus>('/api/billing/status'),
+  startCheckout: (plan: 'pro' | 'team') =>
+    request<{ url: string; session_id: string }>('/api/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+    }),
+  openPortal: () => request<{ url: string }>('/api/billing/portal', { method: 'POST' }),
+};

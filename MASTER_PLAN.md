@@ -393,29 +393,29 @@ Mirrors the style-share infrastructure. SaaS hook.
 
 # Sprint 11 — Stripe + plan tiers
 
-- [ ] **CP11.1 — Schema**
+- [x] **CP11.1 — Schema**
   Add `users.plan TEXT DEFAULT 'free'`, `users.stripe_customer_id TEXT`,
   `users.subscription_status TEXT`.
-  Result:
+  Result: Auto-migration in `_ensure_columns()` adds `plan`, `stripe_customer_id`, `subscription_status`, `plan_renews_at` to `users` (defaults `'free'` and NULL where appropriate). New `ai_usage(user_id, day, request_count)` table tracks the per-day AI counter for free-tier rate limiting.
 
-- [ ] **CP11.2 — Stripe Checkout endpoint**
+- [x] **CP11.2 — Stripe Checkout endpoint**
   `POST /api/billing/checkout` returns Stripe session URL.
   Files: `backend/app/billing.py` (new), wire in `main.py`.
-  Result:
+  Result: New `backend/app/billing.py` with `POST /api/billing/checkout`, `POST /api/billing/portal`, `GET /api/billing/status`. Checkout reuses an existing Stripe customer when present, otherwise lets Stripe create one keyed on the user's email. Returns 503 cleanly when `PLANTPAD_STRIPE_SECRET_KEY` isn't set so self-hosted instances don't 500.
 
-- [ ] **CP11.3 — Stripe webhook**
+- [x] **CP11.3 — Stripe webhook**
   `POST /api/billing/webhook` handles `checkout.session.completed`,
   `customer.subscription.updated`, `customer.subscription.deleted`.
-  Result:
+  Result: Signature verified against `PLANTPAD_STRIPE_WEBHOOK_SECRET`. `_handle_stripe_event` maps the three event types onto `_update_user_plan()` which writes `plan`, `subscription_status`, `plan_renews_at`, `stripe_customer_id` back to `users`. User id is recovered from `client_reference_id` → `metadata.user_id` → existing `stripe_customer_id` (in priority order).
 
-- [ ] **CP11.4 — Plan limit enforcement**
+- [x] **CP11.4 — Plan limit enforcement**
   Middleware on `createFile`, `createProject`, Planty proxy. Free: 3 projects,
   20 diagrams, 100 AI requests/day. Pro: unlimited. Team: + members.
-  Result:
+  Result: `billing.enforce_project_limit()` wired into `POST /api/projects`; `billing.enforce_file_limit()` wired into `POST /api/files` (counts `*.puml`). `register_ai_usage()` + `enforce_ai_limit()` exposed for the Planty proxy to wire next sprint. All gates 402 (Payment Required) with a structured `detail` body the frontend can render. Admin role always = pro plan. Self-hosted (no Stripe key) treats everyone as pro so the gates are no-ops.
 
-- [ ] **CP11.5 — Billing settings tab**
+- [x] **CP11.5 — Billing settings tab**
   Plan card + "Manage subscription" → Stripe customer portal.
-  Result:
+  Result: New `BillingModal.tsx` linked from `ProfileModal`. On self-hosted instances shows a friendly "✓ Self-hosted, unlimited" card with the env-var hint for operators. On billed instances shows plan pill, current usage (projects N/M, AI today X/Y), and either upgrade cards (Free → Pro/Team) or a "Manage subscription" button that opens the Stripe customer portal. `?billing=success` / `?billing=cancel` redirect from Stripe pops the modal automatically.
 
 - [ ] **CP11.6 — Deploy + push**
   Result:

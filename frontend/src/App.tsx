@@ -24,6 +24,7 @@ import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
+import { BillingModal } from './components/BillingModal';
 import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
 import { VersionHistoryModal } from './components/VersionHistoryModal';
@@ -127,6 +128,19 @@ export function App() {
 
   // Profile modal
   const [showProfile, setShowProfile] = useState(false);
+  const [showBilling, setShowBilling] = useState(false);
+
+  // ?billing=success / ?billing=cancel — pop the billing modal so the user
+  // sees their new plan reflected (or the error) right after Stripe redirects.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const billingFlag = p.get('billing');
+    if (billingFlag) {
+      setShowBilling(true);
+      p.delete('billing');
+      window.history.replaceState({}, '', window.location.pathname + (p.toString() ? `?${p}` : ''));
+    }
+  }, []);
 
   // Visual editor
   const [visualMode, setVisualMode] = useState(false);
@@ -892,7 +906,8 @@ export function App() {
         </div>
       )}
       {dialog && <Dialog {...dialog} />}
-      {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
+      {showProfile && <ProfileModal onClose={() => setShowProfile(false)} onOpenBilling={() => { setShowProfile(false); setShowBilling(true); }} />}
+      {showBilling && <BillingModal onClose={() => setShowBilling(false)} />}
       {historyForPath && activeProject && (
         <VersionHistoryModal
           path={historyForPath}

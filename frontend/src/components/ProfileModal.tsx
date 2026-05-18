@@ -5,7 +5,12 @@ import { Avatar } from './Avatar';
 
 type PwMode = 'none' | 'create' | 'change';
 
-export function ProfileModal({ onClose }: { onClose: () => void }) {
+interface ProfileProps {
+  onClose: () => void;
+  onOpenBilling?: () => void;
+}
+
+export function ProfileModal({ onClose, onOpenBilling }: ProfileProps) {
   const { user, refresh, logout } = useAuth();
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url ?? '');
@@ -89,6 +94,16 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
               {hasPassword ? '✓' : '○'} Password
             </span>
           </div>
+
+          {onOpenBilling && (
+            <button
+              type="button"
+              className="btn sm profile-billing-link"
+              onClick={onOpenBilling}
+            >
+              Plan &amp; billing →
+            </button>
+          )}
 
           <label className="field-label">
             Display name

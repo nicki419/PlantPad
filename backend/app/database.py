@@ -121,6 +121,28 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         conn.execute('ALTER TABLE users ADD COLUMN planty_enabled INTEGER NOT NULL DEFAULT 0')
     if 'avatar_url' not in user_cols:
         conn.execute('ALTER TABLE users ADD COLUMN avatar_url TEXT')
+    # Sprint 11 — Stripe + plan tiers. Self-hosted instances without
+    # STRIPE_SECRET_KEY env never read these columns; only multi-tenant
+    # deploys with billing enabled actually enforce them. Default plan is
+    # 'free' so new users on a billed instance hit the free tier.
+    if 'plan' not in user_cols:
+        conn.execute("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'")
+    if 'stripe_customer_id' not in user_cols:
+        conn.execute('ALTER TABLE users ADD COLUMN stripe_customer_id TEXT')
+    if 'subscription_status' not in user_cols:
+        conn.execute('ALTER TABLE users ADD COLUMN subscription_status TEXT')
+    if 'plan_renews_at' not in user_cols:
+        conn.execute('ALTER TABLE users ADD COLUMN plan_renews_at TEXT')
+
+    # Daily AI-request counter for free-tier rate limiting. The `day` column
+    # is YYYY-MM-DD; we reset the count whenever it'\''s older than today.
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS ai_usage (
+            user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            day           TEXT NOT NULL,
+            request_count INTEGER NOT NULL DEFAULT 0
+        )
+    ''')
 
     # Password reset tokens (5-min hashed tokens, single-use)
     conn.execute('''
