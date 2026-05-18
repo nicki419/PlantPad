@@ -1225,6 +1225,22 @@ body.dark .share-badge.pw     { background: #3d3415; color: #ffe18a; }
 .share-preview-label { color: var(--text-2); font-weight: 700; }
 .share-preview-value { color: var(--text); }
 
+/* Slow-render hint — shown next to the status pill when a render is
+   taking longer than usual (typically because the stdlib resolver is
+   fetching upstream files on a cold cache). Subtle by design so it
+   doesn't compete with the actual diagram. */
+.status-pill.slow { background: #fff8e6; border-color: #d6b46c; color: #6b4d00; }
+body.dark .status-pill.slow { background: #3d3415; border-color: #6b5a20; color: #ffe18a; }
+.slow-render-hint {
+  display: inline-flex; align-items: center;
+  font-size: 11px; color: var(--text-2);
+  font-style: italic;
+  margin-left: 2px;
+  cursor: help;
+  animation: slow-render-fade-in 200ms ease-out;
+}
+@keyframes slow-render-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
 /* Auto-fixes popover — shown in the preview toolbar when the backend's
    forgiveness pass rewrote the user's source on the way to PlantUML. */
 .auto-fixes-wrap { position: relative; display: inline-flex; align-items: center; }

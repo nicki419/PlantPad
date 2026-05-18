@@ -21,6 +21,21 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
   const isError = !!result && !result.ok;
   const autoFixes = result?.auto_fixes ?? [];
   const [autoFixesOpen, setAutoFixesOpen] = useState(false);
+
+  // When a render takes longer than ~700ms it's almost always because the
+  // stdlib resolver is fetching upstream libraries on a cold cache. Swap
+  // the status pill text so the user understands the delay isn't a hang.
+  // The threshold is below typical first-fetch time (1–2s) but above the
+  // 100–300ms a hot-cache render takes, so cheap renders never flash this.
+  const [slowRender, setSlowRender] = useState(false);
+  // Detect whether the current source actually references the stdlib, so we
+  // only escalate to "Auto-resolving…" when that's the plausible explanation.
+  const hasStdlibIncludes = /^[ \t]*!include(?:_many|sub)?[ \t]+<[^>\n]+>/m.test(source);
+  useEffect(() => {
+    if (!rendering) { setSlowRender(false); return; }
+    const t = window.setTimeout(() => setSlowRender(true), 700);
+    return () => clearTimeout(t);
+  }, [rendering]);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
@@ -181,7 +196,24 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
   return (
     <section className={`preview-pane${maximized ? ' maximized' : ''}`}>
       <div className="preview-toolbar">
-        <span className={`status-pill${hasSvg ? ' live' : ''}`}><span className="dot" /> {rendering ? 'Rendering…' : hasSvg ? 'Live · synced' : 'Preview pending'}</span>
+        <span className={`status-pill${hasSvg ? ' live' : ''}${rendering && slowRender ? ' slow' : ''}`}>
+          <span className="dot" />
+          {rendering
+            ? (slowRender && hasStdlibIncludes
+                ? 'Auto-resolving libraries…'
+                : slowRender
+                  ? 'Rendering — taking longer than usual…'
+                  : 'Rendering…')
+            : hasSvg ? 'Live · synced' : 'Preview pending'}
+        </span>
+        {rendering && slowRender && hasStdlibIncludes && (
+          <span
+            className="slow-render-hint"
+            title="PlantPad is fetching stdlib files from upstream on cache miss. First render is the slow one; subsequent renders are fast."
+          >
+            fetching from upstream — only the first render is slow
+          </span>
+        )}
         <span className="preview-meta">{result?.render_ms != null ? `${result.render_ms} ms` : 'PlantUML SVG'}</span>
         {autoFixes.length > 0 && (
           <span className="auto-fixes-wrap">
