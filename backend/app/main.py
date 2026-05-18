@@ -12,6 +12,7 @@ from .config import settings
 from .database import ensure_default_project, init_db
 from .planty import router as planty_router
 from .projects import require_project_access, router as projects_router
+from .stdlib import router as stdlib_router, warm_cache as warm_stdlib_cache
 from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
 
@@ -20,6 +21,7 @@ app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(styles_router)
+app.include_router(stdlib_router)
 app.include_router(planty_router)
 
 @app.on_event('startup')
@@ -28,6 +30,9 @@ def on_startup():
     from .auth import create_admin_user_if_needed
     create_admin_user_if_needed()
     ensure_default_project()
+    # Off the request path — first /api/stdlib hit otherwise pays ~1s for
+    # the java cold start.
+    warm_stdlib_cache()
 
 
 @app.get('/api/health')
@@ -97,6 +102,14 @@ def delete_file(path: str, project_id: int = Depends(_editor)) -> FileResponse:
 @app.get('/api/files/versions', response_model=FileVersionsResponse)
 def list_file_versions(path: str, project_id: int = Depends(_viewer)) -> FileVersionsResponse:
     return FileVersionsResponse(path=path, versions=workspace.list_versions(path, project_id))
+
+
+@app.get('/api/files/version-content', response_model=FileResponse)
+def read_file_version(path: str, version_id: str, project_id: int = Depends(_viewer)) -> FileResponse:
+    """Non-destructive read of a single saved version. Used by the diff UI
+    to compare against the live file without overwriting it."""
+    content = workspace.read_version(path, version_id, project_id)
+    return FileResponse(path=path, content=content)
 
 
 @app.post('/api/files/restore', response_model=FileResponse)

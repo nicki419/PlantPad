@@ -29,6 +29,8 @@ import { VisualEditor } from './components/VisualEditor';
 import { VersionHistoryModal } from './components/VersionHistoryModal';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
+import { detectFormat } from './lib/diagramFormat';
+import { renderMermaid } from './lib/mermaidRender';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -386,11 +388,15 @@ export function App() {
     const filename = path.split('/').pop() ?? 'diagram.puml';
     setRendering(true);
     const globalStyle = settings.globalStyleSource ?? '';
-    renderSvg(source, filename, globalStyle || undefined, activeProject.id)
+    const fmt = detectFormat(source);
+    const renderPromise = fmt === 'mermaid'
+      ? renderMermaid(source)
+      : renderSvg(source, filename, globalStyle || undefined, activeProject.id);
+    renderPromise
       .then(result => {
         setRenderResult(result);
         renderCacheRef.current[path] = { source, globalStyle, result };
-        setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
+        setStatusMessage(result.ok ? `rendered (${fmt})` : (result.error ?? 'render failed'));
       })
       .catch(() => setRenderResult({ ok: false, error: 'Preview unavailable', details: '' }))
       .finally(() => setRendering(false));
@@ -578,12 +584,16 @@ export function App() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
-      renderSvg(source, filename, globalStyle || undefined, activeProject.id)
+      const fmt = detectFormat(source);
+      const renderPromise = fmt === 'mermaid'
+        ? renderMermaid(source)
+        : renderSvg(source, filename, globalStyle || undefined, activeProject.id);
+      renderPromise
         .then(result => {
           if (!cancelled) {
             setRenderResult(result);
             renderCacheRef.current[path] = { source, globalStyle, result };
-            setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
+            setStatusMessage(result.ok ? `rendered (${fmt})` : (result.error ?? 'render failed'));
           }
         })
         .catch(() => {

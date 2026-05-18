@@ -1,4 +1,4 @@
-import { StreamLanguage, syntaxHighlighting, HighlightStyle } from '@codemirror/language';
+import { StreamLanguage, syntaxHighlighting, HighlightStyle, foldService } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 
 const KEYWORDS = new Set([
@@ -15,6 +15,13 @@ const KEYWORDS = new Set([
   'left','right','top','bottom','over','of','on','link','then','if','endif',
   'repeat','while','endwhile','fork','again','kill','detach','start','stop',
   'state','transition','concurrency','skinparam','scale',
+  // Mermaid v11 graph types + common keywords. Sharing one highlighter
+  // means a single .puml file can carry either dialect without us needing
+  // to switch language extensions at runtime.
+  'flowchart','graph','sequencediagram','classdiagram','classdiagram-v2',
+  'statediagram','statediagram-v2','erdiagram','journey','gantt','pie',
+  'requirementdiagram','mindmap','timeline','quadrantchart','xychart-beta',
+  'sankey-beta','block-beta','subgraph','direction',
 ]);
 
 const DIRECTIVES = new Set([
@@ -72,6 +79,22 @@ export const plantumlLanguage = StreamLanguage.define({
     stream.next();
     return null;
   },
+});
+
+// Fold ranges: any line starting with `@startX` collapses through the matching
+// `@endX` line. Supports nested blocks (each level matched independently).
+export const plantumlFolding = foldService.of((state, lineStart, lineEnd) => {
+  const line = state.doc.sliceString(lineStart, lineEnd);
+  const start = line.match(/^\s*@start(\w+)\b/i);
+  if (!start) return null;
+  const tag = start[1].toLowerCase();
+  const closer = new RegExp(`^\\s*@end${tag}\\b`, 'i');
+  // Scan forward for matching @endX.
+  for (let n = state.doc.lineAt(lineStart).number + 1; n <= state.doc.lines; n++) {
+    const ln = state.doc.line(n);
+    if (closer.test(ln.text)) return { from: lineEnd, to: ln.from - 1 };
+  }
+  return null;
 });
 
 export const plantumlHighlighting = syntaxHighlighting(HighlightStyle.define([

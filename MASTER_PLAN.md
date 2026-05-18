@@ -356,24 +356,38 @@ Mirrors the style-share infrastructure. SaaS hook.
 
 # Sprint 10 — Mermaid native rendering
 
-- [ ] **CP10.1 — Install mermaid npm package**
+- [x] **CP10.1 — Install mermaid npm package**
   Files: `frontend/package.json`.
-  Result:
+  Result: Added `mermaid@^11.4.1` to deps; pulled in via the Vite frontend-build stage so it ships inside the same Docker image.
 
-- [ ] **CP10.2 — Source format detector**
+- [x] **CP10.2 — Source format detector**
   In `App.tsx`, before render: detect `^graph (TB|LR|BT|RL)|^sequenceDiagram|^classDiagram|^flowchart` → set source format flag.
-  Result:
+  Result: `frontend/src/lib/diagramFormat.ts` sniffs the first meaningful line. `@startxxx` wins for PlantUML; otherwise we check a regex table covering every Mermaid v11 graph type (flowchart, graph, sequenceDiagram, classDiagram(-v2), stateDiagram(-v2), erDiagram, journey, gantt, pie, requirementDiagram, mindmap, timeline, quadrantChart, xychart-beta, sankey-beta, block-beta). Fallback is PlantUML so existing diagrams render unchanged.
 
-- [ ] **CP10.3 — PreviewPane dispatches by format**
+- [x] **CP10.3 — PreviewPane dispatches by format**
   If Mermaid, call mermaid.render() client-side. If PlantUML, existing backend.
-  Result:
+  Result: Dispatch lives in App.tsx's render effect (both live + manual paths). `frontend/src/lib/mermaidRender.ts` lazy-imports mermaid on first use, returns the same `RenderResult` shape PreviewPane already consumes — no PreviewPane changes needed. Status bar shows `rendered (mermaid)` vs `rendered (plantuml)`.
 
-- [ ] **CP10.4 — Editor: add Mermaid keywords to StreamLanguage**
+- [x] **CP10.4 — Editor: add Mermaid keywords to StreamLanguage**
   Files: `editor/plantumlLanguage.ts` (rename or extend).
-  Result:
+  Result: Extended the existing `KEYWORDS` set with the 15 Mermaid graph types + `subgraph`/`direction`. One highlighter handles both dialects so the user doesn't need to switch language packs.
 
 - [ ] **CP10.5 — Deploy + push**
   Result:
+
+## Bonus — Stdlib UX
+
+- [x] Editor lint maps `!include` errors back to the user's source line.
+  PlantUML reports the expanded line number (e.g. line 186 inside a stdlib
+  expansion) which used to land off-screen. New `resolveErrorLine()` in
+  `plantumlLint.ts` parses `cannot include <X>` out of the message and finds
+  the matching `!include` directive in the user's actual source.
+
+- [x] New `GET /api/stdlib` endpoint exposes the bundled PlantUML stdlib
+  catalog (name + version + upstream GitHub URL). Cached at startup. Gives
+  users a discoverable starting point so they don't guess at paths like
+  `<azure/Database/AzureSQL.puml>` (doesn't exist — it's
+  `<azure/Databases/AzureSQLDatabase.puml>` in stdlib v2.2.0).
 
 ---
 
