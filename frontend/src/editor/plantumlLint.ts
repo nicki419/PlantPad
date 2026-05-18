@@ -80,18 +80,49 @@ const plantumlLintSource = linter(view => {
     source: 'plantuml',
   };
   return [diagnostic];
-}, { delay: 100 });
+}, {
+  delay: 100,
+  // Without this, the linter only re-runs on doc changes. Our render
+  // result arrives via a StateEffect that doesn't change the doc, so the
+  // linter would otherwise sit on a stale diagnostic until the user typed.
+  needsRefresh: update => update.transactions.some(tr =>
+    tr.effects.some(e => e.is(setRenderErrorEffect))
+  ),
+});
 
 export const plantumlLinter = [renderErrorField, plantumlLintSource];
 
 // Imperative setter. Stored on the most-recently-mounted EditorView via a
-// weak ref so PreviewPane can call this without prop-drilling.
+// weak ref so PreviewPane can call this without prop-drilling. We also stash
+// the latest pending state so a setRenderError call that lands BEFORE the
+// editor mounts (or during a remount, e.g. visual-mode toggle) isn't lost.
 let activeView: EditorView | null = null;
+let pendingError: RenderError = { line: null, message: null };
+
+function dispatchError(error: RenderError) {
+  if (activeView) {
+    activeView.dispatch({ effects: setRenderErrorEffect.of(error) });
+  }
+}
+
 export function registerLintEditor(view: EditorView | null) {
   activeView = view;
+  // Replay the latest error state onto the freshly-mounted view so a stale
+  // diagnostic from a prior view (or no diagnostic, in the common case)
+  // shows up immediately rather than waiting for the next render to fire.
+  if (view) dispatchError(pendingError);
 }
 
 export function setRenderError(line: number | null, message: string | null) {
-  if (!activeView) return;
-  activeView.dispatch({ effects: setRenderErrorEffect.of({ line, message }) });
+  pendingError = { line, message };
+  dispatchError(pendingError);
+}
+
+/**
+ * Clear any active lint diagnostic. Call this on source changes (file switch
+ * or edit) so a prior file's render error doesn't bleed onto the new one
+ * during the render-in-flight window.
+ */
+export function clearRenderError() {
+  setRenderError(null, null);
 }
