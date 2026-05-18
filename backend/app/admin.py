@@ -252,6 +252,9 @@ def set_user_plan(user_id: int, payload: SetPlanRequest, admin: dict = Depends(r
     """Admin override: set a user's plan directly without going through
     Stripe. Useful for friends-and-family Pro grants, comp accounts, or
     fixing a stuck subscription state."""
+    from .privacy import record_audit
+    record_audit(admin, 'admin.user.set_plan', target_type='user', target_id=user_id,
+                 details={'plan': payload.plan, 'duration_days': payload.duration_days})
     if payload.plan not in ('free', 'pro', 'team'):
         raise HTTPException(status_code=400, detail='Invalid plan')
     renews_at: str | None = None
@@ -329,6 +332,9 @@ class RedemptionCodeOut(BaseModel):
 def create_redemption_code(payload: RedemptionCodeRequest, admin: dict = Depends(require_admin)) -> RedemptionCodeOut:
     if payload.plan not in ('pro', 'team'):
         raise HTTPException(status_code=400, detail='Invalid plan')
+    from .privacy import record_audit
+    record_audit(admin, 'admin.code.create', target_type='redemption_code',
+                 details={'plan': payload.plan, 'duration_days': payload.duration_days, 'max_uses': payload.max_uses})
     code = (payload.custom_code or secrets.token_urlsafe(8)).strip()
     if not code:
         raise HTTPException(status_code=400, detail='Code may not be empty')
@@ -445,6 +451,9 @@ def delete_user(user_id: int, admin: dict = Depends(require_admin)) -> dict:
     user_dir = settings.data_dir / 'users' / str(user_id)
     if user_dir.exists():
         shutil.rmtree(user_dir)
+    from .privacy import record_audit
+    record_audit(admin, 'admin.user.delete', target_type='user', target_id=user_id,
+                 details={'email': row['email']})
     return {'ok': True}
 
 

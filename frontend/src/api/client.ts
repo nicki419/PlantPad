@@ -643,6 +643,45 @@ export interface BillingStatus {
   };
 }
 
+// ── Privacy & data ────────────────────────────────────────────────────
+export const privacyApi = {
+  /** Self-service hard delete. The session cookie is cleared by the
+   *  backend response; caller should redirect to /login afterwards. */
+  deleteAccount: async (): Promise<{ ok: boolean; projects_deleted: number; stripe_warning?: string }> => {
+    const r = await fetch('/api/privacy/account', { method: 'DELETE', credentials: 'include' });
+    if (!r.ok) throw new Error((await r.json()).detail ?? 'Delete failed');
+    return r.json();
+  },
+  /** Trigger a browser download of the user's full data zip. */
+  exportData: async (): Promise<void> => {
+    const r = await fetch('/api/privacy/export.zip', { credentials: 'include' });
+    if (!r.ok) throw new Error(`Export failed: ${r.statusText}`);
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `plantpad-export-${new Date().toISOString().slice(0,10)}.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
+  listAudit: async (limit: number = 200): Promise<AuditEntry[]> => {
+    const r = await fetch(`/api/privacy/audit-log?limit=${limit}`, { credentials: 'include' });
+    if (!r.ok) throw new Error('Failed to load audit log');
+    return r.json();
+  },
+};
+
+export interface AuditEntry {
+  id: number;
+  actor_id: number | null;
+  actor_email: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  details: string | null;
+  ip: string | null;
+  created_at: string;
+}
+
 export const billingApi = {
   status: () => request<BillingStatus>('/api/billing/status'),
   startCheckout: (plan: 'pro' | 'team') =>

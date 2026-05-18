@@ -173,6 +173,29 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         )
     ''')
 
+    # GDPR audit trail. Tracks privileged actions (admin endpoints, account
+    # deletions, plan grants, code creations) so an operator can answer "who
+    # did what" if a user files a data request. SET NULL on actor delete so
+    # the row outlives a deleted admin — we still need to know the action
+    # happened, just not who exactly. Trimmed periodically by ops; no TTL
+    # baked in here.
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            actor_email TEXT,
+            action     TEXT NOT NULL,
+            target_type TEXT,
+            target_id  TEXT,
+            details    TEXT,
+            ip         TEXT,
+            created_at TEXT NOT NULL
+        )
+    ''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_actor   ON audit_log(actor_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_action  ON audit_log(action)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)')
+
     # Password reset tokens (5-min hashed tokens, single-use)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS password_resets (

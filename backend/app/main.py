@@ -12,6 +12,7 @@ from .billing import router as billing_router
 from .config import settings
 from .database import ensure_default_project, init_db
 from .planty import router as planty_router
+from .privacy import router as privacy_router
 from .projects import require_project_access, router as projects_router
 from .stdlib import router as stdlib_router, warm_cache as warm_stdlib_cache
 from .styles import router as styles_router
@@ -24,6 +25,7 @@ app.include_router(projects_router)
 app.include_router(styles_router)
 app.include_router(stdlib_router)
 app.include_router(billing_router)
+app.include_router(privacy_router)
 app.include_router(planty_router)
 
 @app.on_event('startup')

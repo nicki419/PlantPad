@@ -463,17 +463,17 @@ demand.
 
 # Bonus — GDPR + audit log (~5h)
 
-- [ ] **CP-GDPR.1 — Account delete endpoint**
+- [x] **CP-GDPR.1 — Account delete endpoint**
   Soft-delete + cascade + Stripe customer cleanup.
-  Result:
-- [ ] **CP-GDPR.2 — Data export endpoint**
+  Result: `DELETE /api/privacy/account` self-service. SQLite FK cascade clears projects / styles / memberships / sessions / redemptions; on-disk `shutil.rmtree` on every project dir the user owned; Stripe `Subscription.delete` on every active sub (best-effort, never blocks the row delete). Audit row emitted with `projects_deleted` count.
+- [x] **CP-GDPR.2 — Data export endpoint**
   Returns zip of all user's files + style/project DB rows.
-  Result:
-- [ ] **CP-GDPR.3 — audit_log table + FastAPI dependency**
+  Result: `GET /api/privacy/export.zip` streams a single zip with every `.puml` from every project they own (`projects/<id>-<name>/…`), plus `styles.json`, `memberships.json`, `redemptions.json`, `profile.json` (sans password_hash), and a top-level `metadata.json` manifest with counts + notes. No session or password material is shipped.
+- [x] **CP-GDPR.3 — audit_log table + FastAPI dependency**
   Row per admin action.
-  Result:
-- [ ] **CP-GDPR.4 — Privacy settings tab UI**
-  Result:
+  Result: New `audit_log(id, actor_id, actor_email, action, target_type, target_id, details, ip, created_at)` table with indexes on actor / action / created_at. `record_audit()` helper is best-effort. Wired into the three high-value admin endpoints (user delete, plan grants, code creation) plus the two self-service privacy endpoints. `audit_request(action)` dependency factory available for endpoints that just want their invocation logged.
+- [x] **CP-GDPR.4 — Privacy settings tab UI**
+  Result: `ProfileModal` gains a collapsible "Privacy & your data" section with two cards — "Export everything" (one-click download) and "Delete account" (type-`DELETE` confirm guard, red treatment, top-level nav after success clears the session). `AdminStoragePanel` gains a collapsible "Audit log" section (load-on-demand table of latest 200, refresh button).
 
 ---
 

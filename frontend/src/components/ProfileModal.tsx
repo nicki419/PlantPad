@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { updateProfile, requestPasswordReset } from '../api/client';
+import { updateProfile, requestPasswordReset, privacyApi } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Avatar } from './Avatar';
 
@@ -203,7 +203,97 @@ export function ProfileModal({ onClose, onOpenBilling }: ProfileProps) {
             <button type="button" className="btn sm danger" onClick={handleLogout}>Sign out</button>
           </div>
         </form>
+
+        <PrivacySection />
       </div>
     </div>
+  );
+}
+
+/**
+ * GDPR-aligned privacy controls — data export + account delete. Lives at
+ * the bottom of the Profile modal because both actions need authentication
+ * and naturally cluster with "your account" concerns.
+ */
+function PrivacySection() {
+  const [busy, setBusy] = useState<'export' | 'delete' | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<string>('');
+
+  async function handleExport() {
+    setBusy('export');
+    setErr(null);
+    try {
+      await privacyApi.exportData();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Export failed');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (deleteConfirm.trim().toUpperCase() !== 'DELETE') {
+      setErr('Type DELETE to confirm');
+      return;
+    }
+    setBusy('delete');
+    setErr(null);
+    try {
+      const r = await privacyApi.deleteAccount();
+      // Hard reload to drop the session cookie & state, then user lands on login.
+      alert(`Account deleted. ${r.projects_deleted} project(s) removed.${r.stripe_warning ? '\n' + r.stripe_warning : ''}`);
+      window.location.assign('/');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Delete failed');
+      setBusy(null);
+    }
+  }
+
+  return (
+    <details className="privacy-section">
+      <summary>Privacy &amp; your data</summary>
+      <div className="privacy-body">
+        {err && <div className="privacy-error">⚠ {err}</div>}
+
+        <div className="privacy-action">
+          <div>
+            <strong>Export everything</strong>
+            <p>Download a single .zip with every diagram you own, your styles, and a JSON snapshot of your account row. No passwords or sessions are included.</p>
+          </div>
+          <button className="btn sm" disabled={busy !== null} onClick={handleExport}>
+            {busy === 'export' ? 'Building zip…' : 'Download export'}
+          </button>
+        </div>
+
+        <div className="privacy-action danger">
+          <div>
+            <strong>Delete account</strong>
+            <p>
+              Permanent. Removes your account row, every project you own, all
+              your saved styles, and cancels any active subscription. Projects
+              shared with you stay with their other members.
+            </p>
+            <label className="field-label">
+              Type <code>DELETE</code> to confirm
+              <input
+                type="text"
+                value={deleteConfirm}
+                onChange={e => setDeleteConfirm(e.target.value)}
+                placeholder="DELETE"
+                autoComplete="off"
+              />
+            </label>
+          </div>
+          <button
+            className="btn sm danger"
+            disabled={busy !== null || deleteConfirm.trim().toUpperCase() !== 'DELETE'}
+            onClick={handleDelete}
+          >
+            {busy === 'delete' ? 'Deleting…' : 'Delete my account'}
+          </button>
+        </div>
+      </div>
+    </details>
   );
 }

@@ -6,7 +6,8 @@ import {
   listAdminInvites, deleteInvite, resendInvite,
   fetchAdminSettings, setByokPlanty, setBillingEnabled,
   setUserPlan, setUserRole, redemptionCodesApi,
-  type StorageOverview, type AuthUser, type InviteResult, type RedemptionCode,
+  privacyApi,
+  type StorageOverview, type AuthUser, type InviteResult, type RedemptionCode, type AuditEntry,
 } from '../api/client';
 import { Avatar } from './Avatar';
 
@@ -456,7 +457,74 @@ function UsersTab() {
       </table>
 
       <RedemptionCodesSection />
+      <AuditLogSection />
     </div>
+  );
+}
+
+function AuditLogSection() {
+  const [rows, setRows] = useState<AuditEntry[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+
+  async function load() {
+    setErr(null);
+    try { setRows(await privacyApi.listAudit(200)); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Failed to load audit log'); }
+  }
+
+  function fmtDetails(d: string | null): string {
+    if (!d) return '';
+    try {
+      const parsed = JSON.parse(d);
+      return Object.entries(parsed).map(([k, v]) => `${k}=${v}`).join(', ');
+    } catch { return d; }
+  }
+
+  return (
+    <>
+      <h3 className="admin-section-h">Audit log</h3>
+      <p className="admin-section-hint">
+        Tracks privileged actions (user deletes, plan grants, code creation, account self-deletes,
+        data exports). Useful for answering data-access requests.
+      </p>
+      {!open ? (
+        <button className="btn sm" onClick={() => { setOpen(true); load(); }}>Load latest 200 entries</button>
+      ) : (
+        <>
+          {err && <div className="admin-storage-error">{err}</div>}
+          {!rows ? <div className="admin-tree-empty">Loading…</div>
+          : rows.length === 0 ? <div className="admin-tree-empty">No audit entries yet.</div>
+          : (
+            <table className="admin-users-table audit-log-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Target</th>
+                  <th>Details</th>
+                  <th>IP</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(e => (
+                  <tr key={e.id}>
+                    <td><small title={e.created_at}>{new Date(e.created_at).toLocaleString()}</small></td>
+                    <td><small>{e.actor_email ?? '—'}</small></td>
+                    <td><code className="code-token">{e.action}</code></td>
+                    <td><small>{e.target_type ? `${e.target_type}:${e.target_id ?? ''}` : '—'}</small></td>
+                    <td><small>{fmtDetails(e.details)}</small></td>
+                    <td><small>{e.ip ?? '—'}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <button className="btn sm" onClick={load} style={{ marginTop: 8 }}>Refresh</button>
+        </>
+      )}
+    </>
   );
 }
 
