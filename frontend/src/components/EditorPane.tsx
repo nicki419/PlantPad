@@ -66,8 +66,16 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
       insertAtCursor: (text: string) => {
         const view = viewRef.current;
         if (!view) return;
+        if (readOnlyRef.current) return;
         const { from } = view.state.selection.main;
-        view.dispatch({ changes: { from, insert: text } });
+        // When collab is on, write through Y.Text so peers see the change.
+        // Otherwise a direct dispatch is fine.
+        const session = canCollabRef.current ? sessionCacheRef.current.get(currentPathRef.current) : null;
+        if (session) {
+          session.ydoc.transact(() => { session.ytext.insert(from, text); });
+        } else {
+          view.dispatch({ changes: { from, insert: text } });
+        }
         view.focus();
       },
     }), []);
@@ -88,6 +96,11 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
     const [peers, setPeers] = useState<PeerState[]>([]);
 
     const canCollab = !!(collabEnabled && projectId && user);
+    // The useImperativeHandle / drop handlers close over the *initial*
+    // values of these flags, so stash them in refs the handlers read
+    // fresh on every call.
+    const canCollabRef = useRef(canCollab);
+    canCollabRef.current = canCollab;
 
     /** Build (or return existing) collab session for a path. Returns null
      *  when collab is disabled — caller uses plain CM history in that case. */
@@ -243,6 +256,32 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
 
     const otherPeerCount = peers.filter(p => !p.self).length;
 
+    /** Accept a snippet dropped from the cheatsheet panel. Resolves the
+     *  doc position from the drop coordinates and inserts the text there.
+     *  Routes through Y.Text when collab is on so peers see the insert. */
+    function handleEditorDrop(e: React.DragEvent<HTMLDivElement>) {
+      const view = viewRef.current;
+      if (!view || readOnlyRef.current) return;
+      const text = e.dataTransfer.getData('text/plain');
+      const isOurs = !!e.dataTransfer.getData('application/x-plantpad-snippet');
+      // CodeMirror has its own handler for plain-text drops; only override
+      // when it's specifically a snippet from our panel, so file-URL drops
+      // and selection drag-moves still work as before.
+      if (!text || !isOurs) return;
+      e.preventDefault();
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length;
+      const session = canCollabRef.current ? sessionCacheRef.current.get(currentPathRef.current) : null;
+      if (session) {
+        session.ydoc.transact(() => { session.ytext.insert(pos, text); });
+      } else {
+        view.dispatch({
+          changes: { from: pos, insert: text },
+          selection: { anchor: pos + text.length },
+        });
+      }
+      view.focus();
+    }
+
     return (
       <section className={`editor-pane${maximized ? ' maximized' : ''}${readOnly ? ' read-only' : ''}`}>
         <div className="pane-toolbar">
@@ -252,7 +291,21 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
           {canCollab && otherPeerCount > 0 && <PresenceIndicator peers={peers} />}
           <button className="btn sm icon" title={maximized ? 'Restore split' : 'Maximize editor'} onClick={onMaximize}>⤢</button>
         </div>
-        <div className="code-editor" ref={hostRef} />
+        <div
+          className="code-editor"
+          ref={hostRef}
+          onDragOver={e => {
+            // Allow drops only when we have something to write into and
+            // the source is one of our snippets. Setting dropEffect is
+            // what unlocks the drop cursor in most browsers.
+            if (readOnlyRef.current) return;
+            if (e.dataTransfer.types.includes('application/x-plantpad-snippet')) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }
+          }}
+          onDrop={handleEditorDrop}
+        />
       </section>
     );
   }

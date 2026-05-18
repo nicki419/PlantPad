@@ -1265,6 +1265,108 @@ body.dark .billing-plan-pill.team { background: #2a1a44; color: #c8a6ef; }
 /* Profile modal: link out to billing. */
 .profile-billing-link { align-self: flex-start; margin-top: 2px; }
 
+/* Floating cheatsheet panel — drag the header to move, drag the bottom-
+   right corner to resize. Both gestures persist via localStorage. */
+.cheatsheet-panel {
+  position: fixed;
+  z-index: 900;
+  min-width: 280px;
+  min-height: 140px;
+  max-width: 96vw;
+  max-height: 90vh;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
+  display: flex; flex-direction: column;
+  resize: both; overflow: hidden;
+  user-select: none;
+}
+.cheatsheet-panel.collapsed { resize: none; }
+
+.cheatsheet-header {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px 6px 12px;
+  background: var(--bg-2, #f5f1e8);
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  cursor: grab;
+  font-size: 12px; font-weight: 700;
+}
+body.dark .cheatsheet-header { background: #2a261f; }
+.cheatsheet-header:active { cursor: grabbing; }
+.cheatsheet-title { color: var(--text); letter-spacing: 0.3px; }
+.cheatsheet-spacer { flex: 1; }
+.cheatsheet-iconbtn {
+  background: none; border: 1px solid transparent;
+  width: 24px; height: 24px; border-radius: 6px;
+  color: var(--text-2); cursor: pointer; font-size: 13px;
+  display: grid; place-items: center;
+}
+.cheatsheet-iconbtn:hover { background: rgba(0, 0, 0, 0.06); color: var(--text); }
+body.dark .cheatsheet-iconbtn:hover { background: rgba(255, 255, 255, 0.06); }
+
+.cheatsheet-search { padding: 8px 10px 4px; }
+.cheatsheet-search input {
+  width: 100%; padding: 6px 9px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--panel); color: var(--text);
+  font: inherit; font-size: 12px;
+}
+.cheatsheet-hint { padding: 0 12px 6px; font-size: 11px; color: var(--text-2); }
+
+.cheatsheet-body {
+  flex: 1; overflow-y: auto;
+  padding: 4px 6px 10px;
+  user-select: text;
+}
+
+.cheatsheet-group { margin: 4px 0; }
+.cheatsheet-group.detected { background: rgba(46, 160, 67, 0.06); border-radius: 8px; }
+.cheatsheet-group-header {
+  width: 100%; display: flex; align-items: center; gap: 6px;
+  background: none; border: 0;
+  padding: 6px 8px; text-align: left;
+  font-weight: 700; font-size: 12px; color: var(--text);
+  cursor: pointer; border-radius: 8px;
+}
+.cheatsheet-group-header:hover { background: rgba(0, 0, 0, 0.04); }
+body.dark .cheatsheet-group-header:hover { background: rgba(255, 255, 255, 0.04); }
+.cheatsheet-group-caret { width: 12px; color: var(--text-2); }
+.cheatsheet-group-label { flex: 1; }
+.cheatsheet-group-count { font-weight: 400; color: var(--text-2); font-size: 11px; }
+.cheatsheet-group-badge {
+  font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: rgba(46, 160, 67, 0.15); color: #2da44e;
+  text-transform: uppercase; letter-spacing: 0.4px;
+}
+body.dark .cheatsheet-group-badge { background: rgba(46, 160, 67, 0.25); }
+.cheatsheet-group-hint { padding: 2px 12px 6px 26px; font-size: 11px; color: var(--text-2); font-style: italic; }
+
+.cheatsheet-snippets { list-style: none; margin: 0; padding: 0 0 6px 18px; }
+.cheatsheet-snippet {
+  padding: 6px 10px; margin: 3px 4px;
+  border: 1px solid transparent; border-radius: 8px;
+  cursor: grab; transition: background-color .12s, border-color .12s;
+}
+.cheatsheet-snippet:hover { background: rgba(194, 65, 12, 0.06); border-color: rgba(194, 65, 12, 0.18); }
+.cheatsheet-snippet:active { cursor: grabbing; }
+body.dark .cheatsheet-snippet:hover { background: rgba(194, 65, 12, 0.1); }
+.cheatsheet-snippet-row { display: flex; align-items: center; gap: 8px; }
+.cheatsheet-snippet-title { flex: 1; font-size: 12px; font-weight: 600; color: var(--text); }
+.cheatsheet-snippet-desc { display: block; margin-top: 2px; font-size: 11px; color: var(--text-2); line-height: 1.4; }
+
+.cheatsheet-kind-pill {
+  font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px;
+  text-transform: uppercase; letter-spacing: 0.4px;
+}
+.cheatsheet-kind-pill.skeleton  { background: #e6f0fa; color: #1a4d80; }
+.cheatsheet-kind-pill.construct { background: #f0e8d8; color: #6b5a20; }
+.cheatsheet-kind-pill.stdlib    { background: #f3e6fa; color: #4d1a80; }
+body.dark .cheatsheet-kind-pill.skeleton  { background: #1a2d44; color: #a6c8ef; }
+body.dark .cheatsheet-kind-pill.construct { background: #3d3415; color: #ffe18a; }
+body.dark .cheatsheet-kind-pill.stdlib    { background: #2a1a44; color: #c8a6ef; }
+
 /* Read-only badge: shown in the editor toolbar when the project role is
    'viewer'. Reinforces the lock without taking up much room. */
 .readonly-badge {

@@ -25,6 +25,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { BillingModal } from './components/BillingModal';
+import { CheatsheetPanel } from './components/CheatsheetPanel';
 import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
 import { VersionHistoryModal } from './components/VersionHistoryModal';
@@ -129,6 +130,13 @@ export function App() {
   // Profile modal
   const [showProfile, setShowProfile] = useState(false);
   const [showBilling, setShowBilling] = useState(false);
+  const [showCheatsheet, setShowCheatsheet] = useState<boolean>(() => {
+    // Remember the last toggle state across reloads.
+    try { return localStorage.getItem('plantpad.cheatsheet.open') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('plantpad.cheatsheet.open', showCheatsheet ? '1' : '0'); } catch { /* ignore */ }
+  }, [showCheatsheet]);
 
   // ?billing=success / ?billing=cancel — pop the billing modal so the user
   // sees their new plan reflected (or the error) right after Stripe redirects.
@@ -787,6 +795,8 @@ export function App() {
         onQuickAction={() => setShowCommandPalette(true)}
         onOpenProfile={() => setShowProfile(true)}
         currentUser={user}
+        cheatsheetOpen={showCheatsheet}
+        onToggleCheatsheet={() => setShowCheatsheet(v => !v)}
       />
       <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}${showPlanty && settings.plantyMode === 'sidebar' ? ' planty-open' : ''}`}>
         <Sidebar
@@ -920,6 +930,13 @@ export function App() {
       {dialog && <Dialog {...dialog} />}
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} onOpenBilling={() => { setShowProfile(false); setShowBilling(true); }} />}
       {showBilling && <BillingModal onClose={() => setShowBilling(false)} />}
+      {showCheatsheet && activeProject?.role !== 'viewer' && (
+        <CheatsheetPanel
+          currentSource={source}
+          onInsert={text => editorRef.current?.insertAtCursor(text)}
+          onClose={() => setShowCheatsheet(false)}
+        />
+      )}
       {historyForPath && activeProject && (
         <VersionHistoryModal
           path={historyForPath}

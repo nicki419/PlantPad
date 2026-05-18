@@ -45,6 +45,8 @@ interface HeaderProps {
   onNewFolder: () => void;
   onSave: () => void;
   onFormat?: () => void;
+  recentFiles?: string[];
+  onOpenRecent?: (path: string) => void;
   hasActiveFile: boolean;
   visualMode: boolean;
   onToggleVisual: () => void;
@@ -53,13 +55,15 @@ interface HeaderProps {
   onQuickAction: () => void;
   onOpenProfile?: () => void;
   currentUser?: { display_name: string | null; email: string; avatar_url?: string | null } | null;
+  cheatsheetOpen?: boolean;
+  onToggleCheatsheet?: () => void;
 }
 
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar, plantyOpen, onTogglePlanty,
-  onNewFile, onNewFolder, onSave, onFormat, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
-  onOpenProfile, currentUser,
+  onNewFile, onNewFolder, onSave, onFormat, recentFiles, onOpenRecent, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
+  onOpenProfile, currentUser, cheatsheetOpen, onToggleCheatsheet,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
@@ -78,9 +82,20 @@ export function Header({
     setOpenMenu(m => m === name ? null : name);
   }
 
+  const recents = recentFiles ?? [];
   const fileItems: MenuItemDef[] = [
     { label: 'New File', kbd: '⌘N', onClick: onNewFile },
     { label: 'New Folder', onClick: onNewFolder },
+    ...(recents.length > 0 ? [
+      { sep: true } as MenuItemDef,
+      // Header-only "Recent" row; we use disabled+label as a section marker
+      // since MenuItemDef doesn't have a dedicated heading shape.
+      { label: 'Recent files', disabled: true } as MenuItemDef,
+      ...recents.slice(0, 10).map((path): MenuItemDef => ({
+        label: path.length > 36 ? '…' + path.slice(-35) : path,
+        onClick: () => onOpenRecent?.(path),
+      })),
+    ] : []),
     { sep: true },
     { label: 'Save', kbd: '⌘S', onClick: onSave, disabled: !hasActiveFile },
     ...(onFormat ? [
@@ -116,6 +131,11 @@ export function Header({
         </div>
         <button onClick={onOpenTemplates}>Templates</button>
         <button onClick={onOpenStyle}>Style</button>
+        <button
+          className={cheatsheetOpen ? 'active' : ''}
+          onClick={onToggleCheatsheet}
+          title="Toggle the floating cheatsheet — drag snippets onto the editor"
+        >Cheatsheet</button>
         <div className="menu-wrap">
           <button className={openMenu === 'help' ? 'active' : ''} onClick={() => toggle('help')}>Help</button>
           {openMenu === 'help' && <MenuDropdown items={helpItems} onClose={() => setOpenMenu(null)} />}
