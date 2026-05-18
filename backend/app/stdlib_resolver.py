@@ -552,6 +552,97 @@ def _ensure_diagram_wrapping(source: str) -> str:
     return f'@startuml\n{stripped}\n@enduml\n'
 
 
+# Entity-declaration keywords that AI assistants commonly stick a stray
+# `left of X` / `above of X` etc. onto, copying state-diagram syntax into
+# a component diagram. We strip the trailing positional modifier so
+# PlantUML at least parses the line.
+_ENTITY_KEYWORDS = (
+    'component', 'node', 'database', 'rectangle', 'frame', 'cloud',
+    'folder', 'file', 'storage', 'agent', 'hexagon', 'card', 'stack',
+    'queue', 'usecase', 'interface', 'class', 'object', 'enum', 'entity',
+    'actor', 'boundary', 'control', 'collections', 'participant',
+    'artifact', 'package', 'namespace',
+)
+
+# Trailing `(left|right|above|below) of <name>` after an otherwise-valid
+# entity declaration.
+_POSITION_SUFFIX_RE = re.compile(
+    r'^(?P<head>\s*(?:' + '|'.join(_ENTITY_KEYWORDS) + r')\s+[^\n]*?)'
+    r'\s+(?P<dir>left|right|above|below)\s+of\s+[A-Za-z_]\w*'
+    r'(?P<trail>\s*(?::[^\n]*)?)$',
+    re.IGNORECASE | re.MULTILINE,
+)
+
+# `A --> "Label" as Alias` (with optional trailing `: edge label`). The AI
+# wants to declare a new node inline along with the arrow — PlantUML
+# rejects this in component diagrams. We split it into a separate
+# declaration plus a clean arrow.
+_ARROW_INLINE_AS_RE = re.compile(
+    r'^(?P<indent>\s*)'
+    r'(?P<src>(?:"[^"]+"|[A-Za-z_]\w*))\s+'
+    r'(?P<arrow>[-.<>*o#|+=\[\]]+)\s+'
+    r'"(?P<label>[^"]+)"\s+as\s+(?P<alias>[A-Za-z_]\w*)'
+    r'(?P<edge>\s*:\s*[^\n]*)?$',
+    re.MULTILINE,
+)
+
+
+def _strip_entity_position(source: str) -> str:
+    """Drop `(left|right|above|below) of <name>` suffixes from entity
+    declarations. PlantUML treats those as state-diagram syntax and
+    doesn't accept them on component/class declarations — the layout
+    hint is lost, but the diagram renders."""
+    hits = [0]
+    def _repl(m: re.Match[str]) -> str:
+        hits[0] += 1
+        return (m.group('head') or '') + (m.group('trail') or '')
+    out = _POSITION_SUFFIX_RE.sub(_repl, source)
+    if hits[0]:
+        _note(f"Stripped {hits[0]} positional modifier(s) PlantUML doesn't accept on component-style declarations")
+    return out
+
+
+def _pick_entity_keyword(source: str) -> str:
+    """When we need to inject a node declaration for `A --> X as Y`, pick
+    a keyword that matches the diagram style the user is using."""
+    if re.search(r'^\s*component\b', source, re.IGNORECASE | re.MULTILINE):
+        return 'component'
+    if re.search(r'^\s*class\b', source, re.IGNORECASE | re.MULTILINE):
+        return 'class'
+    if re.search(r'^\s*node\b', source, re.IGNORECASE | re.MULTILINE):
+        return 'node'
+    if re.search(r'^\s*usecase\b', source, re.IGNORECASE | re.MULTILINE):
+        return 'usecase'
+    # Rectangle works in nearly every PlantUML diagram type and falls
+    # back to a labelled box, so it's a safe default.
+    return 'rectangle'
+
+
+def _split_arrow_inline_as(source: str) -> str:
+    """Rewrite `<src> <arrow> "label" as Alias [: edge label]` into a
+    separate declaration plus a clean arrow."""
+    if not _ARROW_INLINE_AS_RE.search(source):
+        return source
+    keyword = _pick_entity_keyword(source)
+    hits = [0]
+    def _repl(m: re.Match[str]) -> str:
+        hits[0] += 1
+        indent = m.group('indent') or ''
+        src = m.group('src')
+        arrow = m.group('arrow')
+        label = m.group('label')
+        alias = m.group('alias')
+        edge = m.group('edge') or ''
+        return (
+            f'{indent}{keyword} "{label}" as {alias}\n'
+            f'{indent}{src} {arrow} {alias}{edge}'
+        )
+    out = _ARROW_INLINE_AS_RE.sub(_repl, source)
+    if hits[0]:
+        _note(f"Split {hits[0]} arrow-with-inline-`as` into separate {keyword} declaration(s)")
+    return out
+
+
 def preprocess(source: str) -> str:
     """Public entry point: resolve stdlib includes in the given source and
     return rewritten source ready for PlantUML. Idempotent — re-processing
@@ -563,9 +654,16 @@ def preprocess(source: str) -> str:
     source = _normalize_unicode(source)
     # Step 1: wrap @startuml/@enduml if missing.
     source = _ensure_diagram_wrapping(source)
-    # Step 2: auto-inject any missing well-known includes the user forgot.
+    # Step 2: drop AI-hallucinated state-diagram positional modifiers on
+    # component/class declarations. Cheap regex, no false positives on
+    # valid PlantUML (positional modifiers there mean something else).
+    source = _strip_entity_position(source)
+    # Step 3: split `A --> "X" as Y` into a separate node declaration +
+    # clean arrow. PlantUML rejects the inline form in component diagrams.
+    source = _split_arrow_inline_as(source)
+    # Step 4: auto-inject any missing well-known includes the user forgot.
     # Done BEFORE resolution so the injected `!include <c4/...>` gets the
     # same fetch + cache + rewrite treatment as everything else.
     source = _auto_inject_includes(source)
-    # Step 3: resolve every `!include <library/path>` to a cached file.
+    # Step 5: resolve every `!include <library/path>` to a cached file.
     return _resolve(source, depth=0)
