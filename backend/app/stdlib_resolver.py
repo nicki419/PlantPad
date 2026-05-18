@@ -70,10 +70,10 @@ UPSTREAM_RAW: dict[str, str] = {
     'cloudogu':      'https://raw.githubusercontent.com/cloudogu/plantuml-cloudogu-sprites/master/',
     'eip':           'https://raw.githubusercontent.com/plantuml-stdlib/EIP-PlantUML/main/dist/',
     'elastic':       'https://raw.githubusercontent.com/Crashedmind/PlantUML-icons-Elastic/master/',
-    'gcp':           'https://raw.githubusercontent.com/davidholsgrove/gcp-icons-for-plantuml/main/dist/',
+    'gcp':           'https://raw.githubusercontent.com/davidholsgrove/gcp-icons-for-plantuml/master/dist/',
     'ibm':           'https://raw.githubusercontent.com/IBM/ibm-cloud-architecture-icons-for-plantuml/main/',
     'k8s':           'https://raw.githubusercontent.com/dcasati/kubernetes-PlantUML/master/dist/',
-    'kubernetes':    'https://raw.githubusercontent.com/michiel/plantuml-kubernetes-sprites/master/',
+    'kubernetes':    'https://raw.githubusercontent.com/dcasati/kubernetes-PlantUML/master/dist/',
     'logos':         'https://raw.githubusercontent.com/dofuuz/plantuml-logos/master/',
     'material':      'https://raw.githubusercontent.com/Crashedmind/PlantUML-Material/master/',
     'office':        'https://raw.githubusercontent.com/Roemer/plantuml-office/master/office/',
@@ -91,9 +91,9 @@ UPSTREAM_API: dict[str, str] = {
     'awslib20':      'https://api.github.com/repos/awslabs/aws-icons-for-plantuml/contents/dist?ref=v20.0',
     'azure':         'https://api.github.com/repos/plantuml-stdlib/Azure-PlantUML/contents/dist/',
     'c4':            'https://api.github.com/repos/plantuml-stdlib/C4-PlantUML/contents/',
-    'gcp':           'https://api.github.com/repos/davidholsgrove/gcp-icons-for-plantuml/contents/dist/',
+    'gcp':           'https://api.github.com/repos/davidholsgrove/gcp-icons-for-plantuml/contents/dist?ref=master',
     'k8s':           'https://api.github.com/repos/dcasati/kubernetes-PlantUML/contents/dist/',
-    'kubernetes':    'https://api.github.com/repos/michiel/plantuml-kubernetes-sprites/contents/',
+    'kubernetes':    'https://api.github.com/repos/dcasati/kubernetes-PlantUML/contents/dist/',
     'office':        'https://api.github.com/repos/Roemer/plantuml-office/contents/office/',
     'tupadr3':       'https://api.github.com/repos/tupadr3/plantuml-icon-font-sprites/contents/',
 }
@@ -109,6 +109,41 @@ DIR_ALIASES: dict[str, dict[str, str]] = {
     },
     'aws': {},
     'awslib': {},
+}
+
+# Filename aliases per library. AI assistants often append product
+# qualifiers that aren't in the real filename (eg. SimpleStorageServiceS3
+# instead of SimpleStorageService). The squeeze-fuzzy matcher only
+# tolerates case + separator drift, so we hard-code the common drift here.
+FILE_ALIASES: dict[str, dict[str, str]] = {
+    'awslib': {
+        # The v18+ catalogue dropped the trailing "S3" — files are now just
+        # SimpleStorageService.puml etc.
+        'Storage/SimpleStorageServiceS3.puml':       'Storage/SimpleStorageService.puml',
+        'Storage/S3.puml':                           'Storage/SimpleStorageService.puml',
+        'Storage/SimpleStorageS3.puml':              'Storage/SimpleStorageService.puml',
+    },
+    'azure': {
+        'Database/AzureSQL.puml':                    'Databases/AzureSql.puml',
+        'Database/AzureSqlDatabase.puml':            'Databases/AzureSqlDatabase.puml',
+        'Database/AzureCosmosDB.puml':               'Databases/AzureCosmosDb.puml',
+        'Database/AzureCosmosDb.puml':               'Databases/AzureCosmosDb.puml',
+    },
+    'gcp': {},
+}
+
+# Implicit prerequisites — when the source includes ANY file under one
+# of these library prefixes, we also auto-include the library's common
+# file (which defines the colour / coloring macros the entity files rely
+# on). Without this an isolated `!include <azure/Compute/AzureAppService>`
+# parses but render fails because AZURE_SYMBOL_COLOR / AzureEntityColoring
+# are undefined.
+IMPLICIT_PREREQS: dict[str, list[str]] = {
+    'azure':       ['<azure/AzureCommon.puml>'],
+    'awslib':      ['<awslib/AWSCommon.puml>'],
+    'gcp':         ['<gcp/GCPCommon.puml>'],
+    'kubernetes':  ['<kubernetes/kubernetes_Common.puml>'],
+    'c4':          [],  # the user always names the specific C4 file
 }
 
 # Matches `!include <library/path>` and `!include_many <library/path>` etc.
@@ -205,6 +240,12 @@ def _candidates(library: str, path: str) -> list[str]:
     """Generate candidate relative paths (most-likely first) to try when the
     user's literal path fails. Always includes the original."""
     out: list[str] = [path]
+
+    # 0. Explicit filename alias (the highest-confidence override).
+    aliased = FILE_ALIASES.get(library, {}).get(path)
+    if aliased and aliased not in out:
+        out.append(aliased)
+
     parts = path.split('/')
     if len(parts) < 2:
         return out
@@ -643,6 +684,45 @@ def _split_arrow_inline_as(source: str) -> str:
     return out
 
 
+def _ensure_library_prereqs(source: str) -> str:
+    """If the source includes any file under a library that has implicit
+    prerequisites, inject the prerequisite includes too. Common case:
+    user writes `!include <azure/Compute/AzureAppService.puml>` alone —
+    parses, but the file references `AZURE_SYMBOL_COLOR` and
+    `AzureEntityColoring` defined in `<azure/AzureCommon.puml>`, which
+    isn't included, so render fails. We slip the common in for them."""
+    present: set[str] = set()
+    for m in INCLUDE_RE.finditer(source):
+        present.add(m.group(3).strip())
+
+    needed: list[str] = []
+    for library, prereqs in IMPLICIT_PREREQS.items():
+        # Does the source use this library?
+        if not any(p.startswith(f'{library}/') for p in present):
+            continue
+        for prereq in prereqs:
+            target = prereq.strip('<>').strip()
+            if target in present:
+                continue
+            needed.append(prereq)
+            present.add(target)
+
+    if not needed:
+        return source
+
+    _note(f"Auto-included stdlib prerequisites: {', '.join(needed)}")
+
+    lines = source.split('\n')
+    # Inject right after @startuml. Each prereq goes on its own line.
+    insert_at = next(
+        (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
+        0,
+    )
+    banner = "' plantpad-stdlib-resolver: auto-included library prerequisites"
+    inject = [banner] + [f'!include {p}' for p in needed]
+    return '\n'.join(lines[:insert_at] + inject + lines[insert_at:])
+
+
 def preprocess(source: str) -> str:
     """Public entry point: resolve stdlib includes in the given source and
     return rewritten source ready for PlantUML. Idempotent — re-processing
@@ -665,5 +745,8 @@ def preprocess(source: str) -> str:
     # Done BEFORE resolution so the injected `!include <c4/...>` gets the
     # same fetch + cache + rewrite treatment as everything else.
     source = _auto_inject_includes(source)
-    # Step 5: resolve every `!include <library/path>` to a cached file.
+    # Step 5: auto-inject library prerequisites (Azure/AWS/GCP commons)
+    # for users who only included a specific entity file.
+    source = _ensure_library_prereqs(source)
+    # Step 6: resolve every `!include <library/path>` to a cached file.
     return _resolve(source, depth=0)

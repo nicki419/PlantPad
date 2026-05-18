@@ -822,11 +822,11 @@ const aws: Snippet[] = [
 !include <awslib/AWSCommon.puml>
 !include <awslib/Compute/EC2.puml>
 !include <awslib/Database/RDS.puml>
-!include <awslib/Storage/SimpleStorageServiceS3.puml>
+!include <awslib/Storage/SimpleStorageService.puml>
 
 EC2(web, "Web tier", "t3.medium")
 RDS(db,  "Primary DB", "PostgreSQL 16")
-SimpleStorageServiceS3(s3, "Assets", "Standard")
+SimpleStorageService(s3, "Assets", "Standard")
 
 web --> db
 web --> s3
@@ -865,12 +865,13 @@ const k8s: Snippet[] = [
     title: 'Pod + Service',
     diagramType: 'k8s', kind: 'stdlib',
     code: `@startuml
-!include <kubernetes/k8s-sprites-unlabeled-25pct.iuml>
-skinparam linetype ortho
+!include <kubernetes/kubernetes_Common.puml>
+!include <kubernetes/kubernetes_Context.puml>
+!include <kubernetes/OSS/KubernetesPod.puml>
+!include <kubernetes/OSS/KubernetesSvc.puml>
 
-rectangle "<$pod>\\nweb-pod" as pod
-rectangle "<$svc>\\nweb-svc" as svc
-
+KubernetesPod(pod, "web-pod", "")
+KubernetesSvc(svc, "web-svc", "ClusterIP")
 svc --> pod
 @enduml
 `,
@@ -1445,10 +1446,10 @@ AzureKeyVault(kv, "Secrets", "Key Vault")
 
 const awsExtra: Snippet[] = [
   {
-    id: 'aws-s3', title: 'S3 bucket',
+    id: 'aws-s3', title: 'S3',
     diagramType: 'aws', kind: 'stdlib',
-    code: `!include <awslib/Storage/SimpleStorageServiceS3.puml>
-SimpleStorageServiceS3(bucket, "Static assets", "S3")
+    code: `!include <awslib/Storage/SimpleStorageService.puml>
+SimpleStorageService(bucket, "Static assets", "S3")
 `,
   },
   {
@@ -1486,7 +1487,6 @@ const gcp: Snippet[] = [
     id: 'gcp-skeleton', title: 'GCP cloud skeleton',
     diagramType: 'gcp', kind: 'stdlib',
     code: `@startuml
-!define GCPPuml https://raw.githubusercontent.com/davidholsgrove/gcp-icons-for-plantuml/main/dist
 !include <gcp/GCPCommon.puml>
 !include <gcp/Compute/CloudRun.puml>
 !include <gcp/Databases/CloudSQL.puml>
@@ -1522,13 +1522,16 @@ const k8sExtra: Snippet[] = [
     id: 'k8s-deployment', title: 'Deployment + Pods',
     diagramType: 'k8s', kind: 'stdlib',
     code: `@startuml
-!include <kubernetes/k8s-sprites-unlabeled-25pct.iuml>
-skinparam linetype ortho
+!include <kubernetes/kubernetes_Common.puml>
+!include <kubernetes/kubernetes_Context.puml>
+!include <kubernetes/OSS/KubernetesDeploy.puml>
+!include <kubernetes/OSS/KubernetesRs.puml>
+!include <kubernetes/OSS/KubernetesPod.puml>
 
-rectangle "<$deploy>\\nfrontend-deploy" as deploy
-rectangle "<$rs>\\nrs-1" as rs
-rectangle "<$pod>\\npod-1" as p1
-rectangle "<$pod>\\npod-2" as p2
+KubernetesDeploy(deploy, "frontend-deploy", "")
+KubernetesRs(rs, "rs-1", "replicas=2")
+KubernetesPod(p1, "pod-1", "")
+KubernetesPod(p2, "pod-2", "")
 
 deploy --> rs
 rs --> p1
