@@ -96,6 +96,14 @@ INCLUDE_RE = re.compile(
     re.MULTILINE,
 )
 
+# Captures a `!define MacroName(arg1, arg2, ...) body` declaration. Allows
+# whitespace tolerance and supports `!definelong` separately (those have
+# multi-line bodies we don't try to re-export).
+MACRO_DEF_RE = re.compile(
+    r'^[ \t]*!define[ \t]+([A-Za-z_]\w*)[ \t]*\(([^)]*)\)',
+    re.MULTILINE,
+)
+
 # Directory-listing cache — module-global so concurrent requests share it.
 _dir_cache: dict[str, list[str]] = {}
 _dir_cache_lock = threading.Lock()
@@ -235,6 +243,7 @@ def _ensure_cached(library: str, path: str, depth: int) -> Optional[Path]:
         if miss_key in _miss_cache:
             return None
 
+    requested_stem = Path(path).stem
     for candidate in _candidates(library, path):
         url = base + candidate
         body = _fetch(url)
@@ -247,6 +256,11 @@ def _ensure_cached(library: str, path: str, depth: int) -> Optional[Path]:
         # Recursively resolve transitive includes BEFORE we cache so the
         # cached copy stays self-contained.
         text = _resolve(text, depth + 1)
+        # Inject case aliases if upstream filename casing differs from what
+        # the user typed (eg. requested AzureSQL.puml, upstream AzureSql.puml).
+        text = _synthesize_case_aliases(text, requested_stem, Path(candidate).stem)
+        # Inject 1-/2-arg overloads so AI-style shorthand calls work.
+        text = _synthesize_overloads(text)
         # Write the cached file under the USER'S requested path so the
         # rewrite step always finds it, even if upstream lives at a
         # different path.
@@ -260,6 +274,80 @@ def _ensure_cached(library: str, path: str, depth: int) -> Optional[Path]:
     with _miss_cache_lock:
         _miss_cache.add(miss_key)
     return None
+
+
+def _synthesize_case_aliases(text: str, requested_stem: str, actual_stem: str) -> str:
+    """When fuzzy resolution maps `AzureSQL.puml` → `AzureSql.puml`, the file
+    defines `AzureSql(...)` macros — but the user types `AzureSQL(...)` in
+    their diagram. PlantUML is case-sensitive on macro names, so we need to
+    add aliases that let the user's spelling resolve to the file's spelling.
+    """
+    if requested_stem == actual_stem:
+        return text
+    # Find every arity the actual macro is defined at.
+    arities: dict[str, set[int]] = {}
+    for m in MACRO_DEF_RE.finditer(text):
+        name = m.group(1)
+        if name != actual_stem:
+            continue
+        args_text = m.group(2).strip()
+        n_args = 0 if not args_text else len([a for a in args_text.split(',') if a.strip()])
+        arities.setdefault(name, set()).add(n_args)
+    if actual_stem not in arities:
+        return text
+    additions: list[str] = []
+    for n in sorted(arities[actual_stem]):
+        if n == 0:
+            additions.append(f'!define {requested_stem}() {actual_stem}()')
+            continue
+        params = ', '.join(f'a{i+1}' for i in range(n))
+        additions.append(f'!define {requested_stem}({params}) {actual_stem}({params})')
+    if not additions:
+        return text
+    banner = f"' --- plantpad-stdlib-resolver: case alias {requested_stem} → {actual_stem} ---"
+    return text + '\n\n' + banner + '\n' + '\n'.join(additions) + '\n'
+
+
+def _synthesize_overloads(text: str) -> str:
+    """Inject lower-arity overloads for macros that only have 3+/4+ arg forms.
+
+    The Azure / AWS / K8s stdlibs define each entity macro with three or four
+    required arguments — `MacroName(alias, label, techn[, descr])`. AI
+    assistants frequently emit shorthand like `AzureAppService(web_app)`
+    with just an alias, which PlantUML rejects as "Function not found".
+
+    For every macro that has a 3-arg or 4-arg form but no 1-arg / 2-arg
+    form, we append:
+        !define MacroName(e_alias) MacroName(e_alias, e_alias, "")
+        !define MacroName(e_alias, e_label) MacroName(e_alias, e_label, "")
+
+    The defaults use the alias as a fallback label so the diagram renders
+    something readable. PlantUML overloads by arity, so this never
+    conflicts with the existing 3-/4-arg definitions.
+    """
+    arities: dict[str, set[int]] = {}
+    for m in MACRO_DEF_RE.finditer(text):
+        name = m.group(1)
+        args_text = m.group(2).strip()
+        n_args = 0 if not args_text else len([a for a in args_text.split(',') if a.strip()])
+        arities.setdefault(name, set()).add(n_args)
+
+    additions: list[str] = []
+    for name, seen in arities.items():
+        # Only synthesise when the macro looks like an entity-style helper
+        # (3+ args). Don't touch macros that are already low-arity (those
+        # are probably already shorthand or have a different intent).
+        if not any(n >= 3 for n in seen):
+            continue
+        if 1 not in seen:
+            additions.append(f'!define {name}(e_alias) {name}(e_alias, e_alias, "")')
+        if 2 not in seen:
+            additions.append(f'!define {name}(e_alias, e_label) {name}(e_alias, e_label, "")')
+
+    if not additions:
+        return text
+    banner = "' --- plantpad-stdlib-resolver: synthesised low-arity overloads ---"
+    return text + '\n\n' + banner + '\n' + '\n'.join(additions) + '\n'
 
 
 def _resolve(text: str, depth: int) -> str:
@@ -285,9 +373,85 @@ def _resolve(text: str, depth: int) -> str:
     return INCLUDE_RE.sub(replace, text)
 
 
+# Known macro names → the stdlib include that provides them. When the user
+# calls one of these macros without the matching `!include <X>` in their
+# source (a common AI mistake), we auto-inject the include so the diagram
+# renders. Order matters when multiple macros map to the same include —
+# first wins.
+AUTOINCLUDE: list[tuple[str, str]] = [
+    # C4 Context — Person, System, etc.
+    ('Person',            '<c4/C4_Container.puml>'),
+    ('Person_Ext',        '<c4/C4_Container.puml>'),
+    ('System',            '<c4/C4_Container.puml>'),
+    ('System_Ext',        '<c4/C4_Container.puml>'),
+    ('Container',         '<c4/C4_Container.puml>'),
+    ('Container_Ext',     '<c4/C4_Container.puml>'),
+    ('Container_Boundary','<c4/C4_Container.puml>'),
+    ('Component',         '<c4/C4_Component.puml>'),
+    ('Component_Ext',     '<c4/C4_Component.puml>'),
+    ('Rel',               '<c4/C4_Container.puml>'),
+    ('Rel_U',             '<c4/C4_Container.puml>'),
+    ('Rel_D',             '<c4/C4_Container.puml>'),
+    ('Rel_L',             '<c4/C4_Container.puml>'),
+    ('Rel_R',             '<c4/C4_Container.puml>'),
+    ('Boundary',          '<c4/C4_Container.puml>'),
+    ('System_Boundary',   '<c4/C4_Container.puml>'),
+    ('Enterprise_Boundary','<c4/C4_Container.puml>'),
+]
+
+
+def _auto_inject_includes(source: str) -> str:
+    """Scan the source for macro calls that need a stdlib include the user
+    forgot. Inject the include after the `@startuml` line.
+
+    Conservative: only injects if the macro is called AND no equivalent
+    include is already present. Multiple macros may map to the same include
+    — we dedupe so each gets added at most once.
+    """
+    needed: list[str] = []
+    seen_includes: set[str] = set()
+    for include in INCLUDE_RE.finditer(source):
+        seen_includes.add(include.group(3).strip())
+
+    # Don't re-add an include that's already present (in any form).
+    def already_has(include: str) -> bool:
+        target = include.strip('<>')
+        for s in seen_includes:
+            if s == target:
+                return True
+            # Same library + similar file — eg. <c4/C4_Container.puml> vs <C4/C4_Context.puml>
+            if target.split('/')[0].lower() == s.split('/')[0].lower():
+                return True
+        return False
+
+    for macro, include in AUTOINCLUDE:
+        # \b doesn't quite work because macro names like `Rel_U` end in word
+        # chars but we want to match `Rel_U(`. Look ahead for `(`.
+        if re.search(rf'(?<![\w.]){re.escape(macro)}\s*\(', source):
+            if include not in needed and not already_has(include):
+                needed.append(include)
+
+    if not needed:
+        return source
+
+    lines = source.split('\n')
+    insert_at = next(
+        (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
+        0,
+    )
+    banner = "' plantpad-stdlib-resolver: auto-injected for detected macros"
+    inject = [banner] + [f'!include {inc}' for inc in needed]
+    return '\n'.join(lines[:insert_at] + inject + lines[insert_at:])
+
+
 def preprocess(source: str) -> str:
     """Public entry point: resolve stdlib includes in the given source and
     return rewritten source ready for PlantUML. Idempotent — re-processing
     already-rewritten source is a no-op because file-path includes don't
     match INCLUDE_RE."""
+    # Step 1: auto-inject any missing well-known includes the user forgot.
+    # Done BEFORE resolution so the injected `!include <c4/...>` gets the
+    # same fetch + cache + rewrite treatment as everything else.
+    source = _auto_inject_includes(source)
+    # Step 2: resolve every `!include <library/path>` to a cached file.
     return _resolve(source, depth=0)
