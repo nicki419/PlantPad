@@ -14,6 +14,7 @@ from .database import ensure_default_project, init_db
 from .planty import router as planty_router
 from .privacy import router as privacy_router
 from .collab import router as collab_router
+from .errlog import router as errlog_router, error_logging_middleware
 from .projects import require_project_access, router as projects_router
 from .stdlib import router as stdlib_router, warm_cache as warm_stdlib_cache
 from .styles import router as styles_router
@@ -28,7 +29,11 @@ app.include_router(stdlib_router)
 app.include_router(billing_router)
 app.include_router(privacy_router)
 app.include_router(collab_router)
+app.include_router(errlog_router)
 app.include_router(planty_router)
+# Logs uncaught backend exceptions to the error_log table and returns
+# a 500 carrying the short error_code so users can quote it to admin.
+app.middleware('http')(error_logging_middleware)
 
 @app.on_event('startup')
 def on_startup():

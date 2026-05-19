@@ -196,6 +196,34 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
     conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_action  ON audit_log(action)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)')
 
+    # Error log. Every uncaught backend exception and every reported frontend
+    # error lands here so the admin can debug what users hit. `error_code`
+    # is a short hash of (message, stack-top) so identical errors cluster —
+    # `occurrences` counts how many times that code has been seen.
+    # `context` is a JSON blob: { url, source_excerpt, build, … } the
+    # client / server attached, useful for reproducing.
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS error_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            error_code  TEXT NOT NULL,
+            severity    TEXT NOT NULL DEFAULT 'error',
+            origin      TEXT NOT NULL,
+            user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            user_email  TEXT,
+            message     TEXT NOT NULL,
+            stack       TEXT,
+            url         TEXT,
+            user_agent  TEXT,
+            context     TEXT,
+            ip          TEXT,
+            created_at  TEXT NOT NULL,
+            resolved_at TEXT
+        )
+    ''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_errlog_code    ON error_log(error_code)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_errlog_user    ON error_log(user_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_errlog_created ON error_log(created_at)')
+
     # Password reset tokens (5-min hashed tokens, single-use)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS password_resets (

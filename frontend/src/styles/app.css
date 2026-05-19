@@ -1368,6 +1368,27 @@ body.dark .cheatsheet-group-header:hover { background: rgba(255, 255, 255, 0.04)
 body.dark .cheatsheet-group-badge { background: rgba(46, 160, 67, 0.25); }
 .cheatsheet-group-hint { padding: 2px 12px 6px 26px; font-size: 11px; color: var(--text-2); font-style: italic; }
 
+.error-detail pre {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px; margin: 4px 0; font-family: var(--font-mono); font-size: 11px;
+  white-space: pre-wrap; word-break: break-word; max-height: 400px; overflow: auto;
+  color: var(--text-2);
+}
+
+/* Sub-group inside a diagram-type group — expandable bucket of related
+   single-line snippets (eg. Participants → actor / participant / boundary). */
+.cheatsheet-subgroup { margin: 2px 0 4px 16px; padding-left: 6px; border-left: 1px dashed var(--border); }
+.cheatsheet-subgroup-header {
+  width: 100%; display: flex; align-items: center; gap: 6px;
+  background: none; border: 0;
+  padding: 4px 6px; text-align: left;
+  font-size: 11px; color: var(--text-2);
+  cursor: pointer; border-radius: 6px;
+}
+.cheatsheet-subgroup-header:hover { background: rgba(0,0,0,0.04); color: var(--text); }
+body.dark .cheatsheet-subgroup-header:hover { background: rgba(255,255,255,0.04); }
+.cheatsheet-subgroup-label { flex: 1; font-weight: 700; letter-spacing: 0.2px; }
+
 .cheatsheet-snippets { list-style: none; margin: 0; padding: 0 0 6px 18px; }
 .cheatsheet-snippet {
   padding: 6px 10px; margin: 3px 4px;

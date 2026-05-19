@@ -6,8 +6,9 @@ import {
   listAdminInvites, deleteInvite, resendInvite,
   fetchAdminSettings, setByokPlanty, setBillingEnabled,
   setUserPlan, setUserRole, redemptionCodesApi,
-  privacyApi,
+  privacyApi, errorLogApi,
   type StorageOverview, type AuthUser, type InviteResult, type RedemptionCode, type AuditEntry,
+  type ErrorLogGroup, type ErrorLogSample,
 } from '../api/client';
 import { Avatar } from './Avatar';
 
@@ -457,8 +458,140 @@ function UsersTab() {
       </table>
 
       <RedemptionCodesSection />
+      <ErrorLogSection />
       <AuditLogSection />
     </div>
+  );
+}
+
+function ErrorLogSection() {
+  const [groups, setGroups] = useState<ErrorLogGroup[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [severity, setSeverity] = useState<string>('');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Record<string, ErrorLogSample[]>>({});
+
+  async function load() {
+    setErr(null);
+    try { setGroups(await errorLogApi.list(severity || undefined)); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Failed to load error log'); }
+  }
+  useEffect(() => { if (open) load(); /* eslint-disable-next-line */ }, [open, severity]);
+
+  async function loadDetail(code: string) {
+    if (detail[code]) { setExpanded(expanded === code ? null : code); return; }
+    try {
+      const rows = await errorLogApi.detail(code);
+      setDetail(d => ({ ...d, [code]: rows }));
+      setExpanded(code);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Failed to load detail');
+    }
+  }
+
+  async function copy(g: ErrorLogGroup) {
+    const sample = g.sample;
+    const text = `[${g.error_code}] ${g.severity.toUpperCase()} · ${g.origin}
+Message:    ${g.message}
+Occurrences: ${g.occurrences} (across ${g.distinct_users} distinct users)
+First seen: ${g.first_seen}
+Last seen:  ${g.last_seen}
+Sample user: ${sample.user_email ?? '(anonymous)'}  id=${sample.user_id ?? '-'}
+URL:        ${sample.url ?? '-'}
+IP:         ${sample.ip ?? '-'}
+User-Agent: ${sample.user_agent ?? '-'}
+Context:    ${typeof sample.context === 'string' ? sample.context : JSON.stringify(sample.context, null, 2)}
+
+Stack:
+${sample.stack ?? '(no stack)'}
+`;
+    try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+  }
+
+  async function resolve(code: string) {
+    if (!window.confirm(`Mark all occurrences of ${code} as resolved? New occurrences after this will still appear.`)) return;
+    try { await errorLogApi.resolve(code); await load(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Failed to resolve'); }
+  }
+
+  return (
+    <>
+      <h3 className="admin-section-h">Error log</h3>
+      <p className="admin-section-hint">
+        Every uncaught backend exception and every frontend JS error / promise rejection lands here.
+        Identical errors cluster by short error_code so the user can quote one (eg. &quot;hit error AB1-2CD&quot;) when reporting.
+      </p>
+      {!open ? (
+        <button className="btn sm" onClick={() => setOpen(true)}>Load latest 50 error groups</button>
+      ) : (
+        <>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <select value={severity} onChange={e => setSeverity(e.target.value)} className="admin-role-select">
+              <option value="">all severities</option>
+              <option value="error">errors only</option>
+              <option value="warning">warnings only</option>
+              <option value="info">info only</option>
+            </select>
+            <button className="btn sm" onClick={load}>Refresh</button>
+          </div>
+          {err && <div className="admin-storage-error">{err}</div>}
+          {!groups ? <div className="admin-tree-empty">Loading…</div>
+          : groups.length === 0 ? <div className="admin-tree-empty">No errors yet. 🎉</div>
+          : (
+            <table className="admin-users-table audit-log-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Origin</th>
+                  <th>Severity</th>
+                  <th>Message</th>
+                  <th>Occurrences</th>
+                  <th>Last seen</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map(g => (
+                  <>
+                    <tr key={g.error_code}>
+                      <td><code className="code-token">{g.error_code}</code></td>
+                      <td><small>{g.origin}</small></td>
+                      <td><span className={`plan-pill ${g.severity === 'error' ? 'free' : 'pro'}`}>{g.severity}</span></td>
+                      <td><small style={{ display: 'block', maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.message}</small></td>
+                      <td>{g.occurrences} <small style={{ color: 'var(--text-2)' }}>({g.distinct_users} users)</small></td>
+                      <td><small title={g.last_seen}>{new Date(g.last_seen).toLocaleString()}</small></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button className="btn sm" onClick={() => loadDetail(g.error_code)}>{expanded === g.error_code ? 'Hide' : 'Details'}</button>
+                          <button className="btn sm" onClick={() => copy(g)} title="Copy a paste-ready summary to clipboard">Copy</button>
+                          <button className="btn sm danger" onClick={() => resolve(g.error_code)} title="Mark all current occurrences resolved">✓</button>
+                        </div>
+                      </td>
+                    </tr>
+                    {expanded === g.error_code && (
+                      <tr key={`${g.error_code}-detail`}>
+                        <td colSpan={7}>
+                          <div className="error-detail">
+                            <pre>{(detail[g.error_code] ?? []).slice(0, 5).map(d => (
+`#${d.id} · ${d.created_at} · user=${d.user_email ?? '(anon)'} (id=${d.user_id ?? '-'})
+URL: ${d.url ?? '-'}    IP: ${d.ip ?? '-'}
+${d.stack ?? '(no stack)'}
+${typeof d.context === 'string' ? d.context : d.context ? JSON.stringify(d.context, null, 2) : ''}
+---`
+)).join('\n')}</pre>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </>
   );
 }
 

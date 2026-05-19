@@ -50,6 +50,7 @@ export function CheatsheetPanel({ onInsert, currentSource, onClose }: Props) {
   const [geom, setGeom] = useState<PanelGeometry>(() => loadGeometry());
   const [filter, setFilter] = useState('');
   const [openGroups, setOpenGroups] = useState<Set<DiagramKind>>(() => new Set());
+  const [openSubGroups, setOpenSubGroups] = useState<Set<string>>(() => new Set());
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -98,6 +99,13 @@ export function CheatsheetPanel({ onInsert, currentSource, onClose }: Props) {
       return next;
     });
   }
+  function toggleSubGroup(key: string) {
+    setOpenSubGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
 
   // ── Drag handlers (header is the drag handle) ─────────────────────────
   function onHeaderMouseDown(e: React.MouseEvent) {
@@ -126,20 +134,29 @@ export function CheatsheetPanel({ onInsert, currentSource, onClose }: Props) {
   }, []);
 
   // CSS `resize: both` handles the resize gesture. We snapshot the post-
-  // resize size with a ResizeObserver so it persists.
+  // resize size with a ResizeObserver so it persists. Read offsetWidth /
+  // offsetHeight (outer-box) rather than contentRect (inner-box) so we
+  // round-trip the same value we wrote — otherwise every render shaves
+  // off the 2 px of borders and the panel slowly shrinks.
   useEffect(() => {
     const el = panelRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(entries => {
-      const e = entries[0];
-      if (!e) return;
-      const { width, height } = e.contentRect;
-      if (Math.abs(width - geom.w) > 1 || Math.abs(height - geom.h) > 1) {
-        setGeom(g => ({ ...g, w: Math.round(width), h: Math.round(height) }));
-      }
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      // Debounce inside an animation frame so a single resize gesture
+      // doesn't fire setGeom 60 times.
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        if (!el) return;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        // Skip when we're collapsed (the user can't resize then).
+        if (el.classList.contains('collapsed')) return;
+        setGeom(g => (Math.abs(w - g.w) <= 1 && Math.abs(h - g.h) <= 1 ? g : { ...g, w, h }));
+      });
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -150,6 +167,70 @@ export function CheatsheetPanel({ onInsert, currentSource, onClose }: Props) {
     // arbitrary text drags (eg. a file URL dropped from the OS).
     e.dataTransfer.setData('application/x-plantpad-snippet', snippet.id);
     e.dataTransfer.effectAllowed = 'copy';
+  }
+
+  /** Render a flat list of snippet cards. */
+  function renderFlat(items: Snippet[]) {
+    return (
+      <ul className="cheatsheet-snippets">
+        {items.map(s => (
+          <li
+            key={s.id}
+            className={`cheatsheet-snippet kind-${s.kind}`}
+            draggable
+            onDragStart={e => onSnippetDragStart(e, s)}
+            onClick={() => onInsert(s.code)}
+            title={s.description ?? 'Click to insert · drag for precise placement'}
+          >
+            <div className="cheatsheet-snippet-row">
+              <span className={`cheatsheet-kind-pill ${s.kind}`}>{s.kind}</span>
+              <span className="cheatsheet-snippet-title" dangerouslySetInnerHTML={{ __html: s.title }} />
+            </div>
+            {s.description && <small className="cheatsheet-snippet-desc">{s.description}</small>}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  /** Render group items, bucketing those with a `subGroup` into expandable
+   *  sub-headers so e.g. all 8 participant types live under one "Participants"
+   *  toggle instead of spamming the top level. */
+  function renderItems(groupKey: DiagramKind, items: Snippet[]) {
+    const unGrouped: Snippet[] = [];
+    const subBuckets = new Map<string, Snippet[]>();
+    for (const s of items) {
+      if (s.subGroup) {
+        const bucket = subBuckets.get(s.subGroup) ?? [];
+        bucket.push(s);
+        subBuckets.set(s.subGroup, bucket);
+      } else {
+        unGrouped.push(s);
+      }
+    }
+    return (
+      <>
+        {unGrouped.length > 0 && renderFlat(unGrouped)}
+        {Array.from(subBuckets.entries()).map(([sub, subItems]) => {
+          const key = `${groupKey}:${sub}`;
+          const open = openSubGroups.has(key) || !!filter.trim();
+          return (
+            <div key={key} className="cheatsheet-subgroup">
+              <button
+                className="cheatsheet-subgroup-header"
+                onClick={() => toggleSubGroup(key)}
+                title={`${subItems.length} options — each is a single line with its own description`}
+              >
+                <span className="cheatsheet-group-caret">{open ? '▾' : '▸'}</span>
+                <span className="cheatsheet-subgroup-label">{sub}</span>
+                <span className="cheatsheet-group-count">{subItems.length}</span>
+              </button>
+              {open && renderFlat(subItems)}
+            </div>
+          );
+        })}
+      </>
+    );
   }
 
   const style: React.CSSProperties = geom.collapsed
@@ -205,24 +286,7 @@ export function CheatsheetPanel({ onInsert, currentSource, onClose }: Props) {
                   {isOpen && (
                     <>
                       {group.hint && <div className="cheatsheet-group-hint">{group.hint}</div>}
-                      <ul className="cheatsheet-snippets">
-                        {items.map(s => (
-                          <li
-                            key={s.id}
-                            className={`cheatsheet-snippet kind-${s.kind}`}
-                            draggable
-                            onDragStart={e => onSnippetDragStart(e, s)}
-                            onClick={() => onInsert(s.code)}
-                            title={s.description ?? 'Click to insert at cursor · drag onto editor for precise placement'}
-                          >
-                            <div className="cheatsheet-snippet-row">
-                              <span className={`cheatsheet-kind-pill ${s.kind}`}>{s.kind}</span>
-                              <span className="cheatsheet-snippet-title">{s.title}</span>
-                            </div>
-                            {s.description && <small className="cheatsheet-snippet-desc">{s.description}</small>}
-                          </li>
-                        ))}
-                      </ul>
+                      {renderItems(group.key, items)}
                     </>
                   )}
                 </section>

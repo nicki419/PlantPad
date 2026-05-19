@@ -30,6 +30,12 @@ export interface Snippet {
   code: string;
   diagramType: DiagramKind;
   kind: 'skeleton' | 'construct' | 'stdlib';
+  /** Optional sub-group label inside the diagram group. When two or more
+   *  snippets in the same group share a subGroup, the panel collapses them
+   *  under an expandable sub-header — eg. "Participants" expands to
+   *  actor / participant / boundary / control / entity / database / queue
+   *  / collections, each with its own description. */
+  subGroup?: string;
 }
 
 export interface SnippetGroup {
@@ -81,32 +87,105 @@ App --> User: response
 @enduml
 `,
   },
+  // Participants — one snippet per type, expandable as a sub-group.
   {
-    id: 'seq-participant',
-    title: 'Participants',
-    description: 'Declare all the kinds of actors a sequence can have.',
-    diagramType: 'sequence', kind: 'construct',
-    code: `actor       User
-participant App
-boundary    Web
-control     Controller
-entity      Repository
-database    DB
-collections Cache
-queue       MQ
+    id: 'seq-p-actor', title: 'actor',
+    description: 'Human user. Stick figure icon.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `actor User
 `,
   },
   {
-    id: 'seq-msg',
-    title: 'Message kinds',
-    description: 'Sync, async, return, lost, found, self.',
-    diagramType: 'sequence', kind: 'construct',
-    code: `A -> B  : sync message
-A ->> B : async message
-B --> A : return
-A ->o B : found message
-A o-> B : lost message
-A -> A  : self-call
+    id: 'seq-p-participant', title: 'participant',
+    description: 'Generic process or service. Default rectangle.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `participant App
+`,
+  },
+  {
+    id: 'seq-p-boundary', title: 'boundary',
+    description: 'UI boundary — system\'s edge. Used in MVC / Robustness diagrams.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `boundary Web
+`,
+  },
+  {
+    id: 'seq-p-control', title: 'control',
+    description: 'Controller / coordinator. Circle with arrow.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `control Controller
+`,
+  },
+  {
+    id: 'seq-p-entity', title: 'entity',
+    description: 'Domain entity / business object. Underlined circle.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `entity Repository
+`,
+  },
+  {
+    id: 'seq-p-database', title: 'database',
+    description: 'Storage. Cylinder icon.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `database DB
+`,
+  },
+  {
+    id: 'seq-p-collections', title: 'collections',
+    description: 'Stacked rectangles — represents a set / cache / queue group.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `collections Cache
+`,
+  },
+  {
+    id: 'seq-p-queue', title: 'queue',
+    description: 'Message queue. Open cylinder icon.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Participants',
+    code: `queue MQ
+`,
+  },
+
+  // Message kinds — one per arrow style, each expandable.
+  {
+    id: 'seq-m-sync', title: 'Sync message  (-&gt;)',
+    description: 'Solid line, solid arrowhead. Caller blocks until callee returns.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Message kinds',
+    code: `A -> B : sync message
+`,
+  },
+  {
+    id: 'seq-m-async', title: 'Async message  (-&gt;&gt;)',
+    description: 'Open arrowhead. Caller continues without waiting.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Message kinds',
+    code: `A ->> B : async message
+`,
+  },
+  {
+    id: 'seq-m-return', title: 'Return  (--&gt;)',
+    description: 'Dashed line. Conventionally drawn for replies.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Message kinds',
+    code: `B --> A : return value
+`,
+  },
+  {
+    id: 'seq-m-found', title: 'Found message  (-&gt;o)',
+    description: 'Origin unknown — shown as a filled dot on the caller side.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Message kinds',
+    code: `A ->o B : found message
+`,
+  },
+  {
+    id: 'seq-m-lost', title: 'Lost message  (o&lt;-)',
+    description: 'Destination unknown — filled dot on the callee side.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Message kinds',
+    code: `A o-> B : lost message
+`,
+  },
+  {
+    id: 'seq-m-self', title: 'Self-call',
+    description: 'Loop back to the same lifeline — used for internal method calls.',
+    diagramType: 'sequence', kind: 'construct', subGroup: 'Message kinds',
+    code: `A -> A : self-call
 `,
   },
   {
@@ -647,14 +726,31 @@ User ||--o{ Order : places
 `,
   },
   {
-    id: 'erd-cardinality',
-    title: 'Cardinality cheat',
-    description: '|o, ||, }o, }| — combine for one/zero/many/exactly-one.',
-    diagramType: 'erd', kind: 'construct',
-    code: `A ||--|| B : one-to-one (exactly)
-A ||--o{ B : one-to-many (zero or more)
-A }o--o{ B : many-to-many (zero or more on both sides)
-A ||--|{ B : one-to-many (at least one)
+    id: 'erd-one-one', title: 'one ↔ one  (||--||)',
+    description: 'Both sides exactly one. Filled bar at each end.',
+    diagramType: 'erd', kind: 'construct', subGroup: 'Cardinality',
+    code: `A ||--|| B : one-to-one
+`,
+  },
+  {
+    id: 'erd-one-zeromany', title: 'one ↔ zero-or-many  (||--o{)',
+    description: 'One A has zero-or-more Bs. Most common DB relation.',
+    diagramType: 'erd', kind: 'construct', subGroup: 'Cardinality',
+    code: `A ||--o{ B : one-to-many
+`,
+  },
+  {
+    id: 'erd-one-onemany', title: 'one ↔ one-or-many  (||--|{)',
+    description: 'One A has at least one B (required).',
+    diagramType: 'erd', kind: 'construct', subGroup: 'Cardinality',
+    code: `A ||--|{ B : one-to-many (required)
+`,
+  },
+  {
+    id: 'erd-many-many', title: 'many ↔ many  (}o--o{)',
+    description: 'Both sides zero-or-more — usually needs a join table.',
+    diagramType: 'erd', kind: 'construct', subGroup: 'Cardinality',
+    code: `A }o--o{ B : many-to-many
 `,
   },
 ];

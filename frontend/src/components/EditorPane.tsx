@@ -65,17 +65,18 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
     useImperativeHandle(ref, () => ({
       insertAtCursor: (text: string) => {
         const view = viewRef.current;
-        if (!view) return;
-        if (readOnlyRef.current) return;
+        if (!view || readOnlyRef.current) return;
         const { from } = view.state.selection.main;
-        // When collab is on, write through Y.Text so peers see the change.
-        // Otherwise a direct dispatch is fine.
-        const session = canCollabRef.current ? sessionCacheRef.current.get(currentPathRef.current) : null;
-        if (session) {
-          session.ydoc.transact(() => { session.ytext.insert(from, text); });
-        } else {
-          view.dispatch({ changes: { from, insert: text } });
-        }
+        // ALWAYS dispatch through CodeMirror. y-codemirror.next intercepts
+        // the doc change and converts it into a Y update with the correct
+        // origin, so the UndoManager picks it up and Ctrl+Z works. Going
+        // through ytext.insert() directly bypasses that origin tag and
+        // the inserted snippet becomes un-undoable.
+        view.dispatch({
+          changes: { from, insert: text },
+          selection: { anchor: from + text.length },
+          userEvent: 'input.paste.snippet',
+        });
         view.focus();
       },
     }), []);
@@ -257,28 +258,22 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
     const otherPeerCount = peers.filter(p => !p.self).length;
 
     /** Accept a snippet dropped from the cheatsheet panel. Resolves the
-     *  doc position from the drop coordinates and inserts the text there.
-     *  Routes through Y.Text when collab is on so peers see the insert. */
+     *  doc position from the drop coordinates and inserts via the same
+     *  dispatch path as keystrokes so undo/redo works in both solo and
+     *  collab mode. */
     function handleEditorDrop(e: React.DragEvent<HTMLDivElement>) {
       const view = viewRef.current;
       if (!view || readOnlyRef.current) return;
       const text = e.dataTransfer.getData('text/plain');
       const isOurs = !!e.dataTransfer.getData('application/x-plantpad-snippet');
-      // CodeMirror has its own handler for plain-text drops; only override
-      // when it's specifically a snippet from our panel, so file-URL drops
-      // and selection drag-moves still work as before.
       if (!text || !isOurs) return;
       e.preventDefault();
       const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length;
-      const session = canCollabRef.current ? sessionCacheRef.current.get(currentPathRef.current) : null;
-      if (session) {
-        session.ydoc.transact(() => { session.ytext.insert(pos, text); });
-      } else {
-        view.dispatch({
-          changes: { from: pos, insert: text },
-          selection: { anchor: pos + text.length },
-        });
-      }
+      view.dispatch({
+        changes: { from: pos, insert: text },
+        selection: { anchor: pos + text.length },
+        userEvent: 'input.drop.snippet',
+      });
       view.focus();
     }
 

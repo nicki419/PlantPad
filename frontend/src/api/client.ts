@@ -675,6 +675,59 @@ export interface BillingStatus {
 }
 
 // ── Privacy & data ────────────────────────────────────────────────────
+// ── Admin: error log ─────────────────────────────────────────────────
+export interface ErrorLogSample {
+  id: number;
+  error_code: string;
+  severity: string;
+  origin: string;
+  user_id: number | null;
+  user_email: string | null;
+  message: string;
+  stack: string | null;
+  url: string | null;
+  user_agent: string | null;
+  context: Record<string, unknown> | string | null;
+  ip: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface ErrorLogGroup {
+  error_code: string;
+  severity: string;
+  origin: string;
+  message: string;
+  last_seen: string;
+  first_seen: string;
+  occurrences: number;
+  distinct_users: number;
+  sample: ErrorLogSample;
+}
+
+export const errorLogApi = {
+  list: async (severity?: string): Promise<ErrorLogGroup[]> => {
+    const q = severity ? `?severity=${encodeURIComponent(severity)}` : '';
+    const r = await fetch(`/api/admin/errors${q}`, { credentials: 'include' });
+    if (!r.ok) throw new Error('Failed to load error log');
+    const d = await r.json();
+    return d.groups ?? [];
+  },
+  detail: async (code: string): Promise<ErrorLogSample[]> => {
+    const r = await fetch(`/api/admin/errors/${encodeURIComponent(code)}`, { credentials: 'include' });
+    if (!r.ok) throw new Error('Failed to load detail');
+    const d = await r.json();
+    return d.rows ?? [];
+  },
+  resolve: async (code: string): Promise<{ resolved: number }> => {
+    const r = await fetch(`/api/admin/errors/${encodeURIComponent(code)}/resolve`, {
+      method: 'POST', credentials: 'include',
+    });
+    if (!r.ok) throw new Error('Failed to resolve');
+    return r.json();
+  },
+};
+
 export const privacyApi = {
   /** Self-service hard delete. The session cookie is cleared by the
    *  backend response; caller should redirect to /login afterwards. */
