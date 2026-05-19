@@ -440,29 +440,282 @@ copy-to-clipboard, mark-as-resolved.
 
 ## 3. Visual-editor pain points (filled in by Item H)
 
-> Placeholder. Item H populates this section. Keep one heading per
-> canvas, each with bullet points the F-series migrations target.
+Audit done 2026-05-19 by code reading all canvases in
+`frontend/src/components/visual/`. Format per canvas: what it parses,
+what edits work, what's broken, worst UX issue, round-trip status.
+
+---
 
 ### ClassCanvas
-- _TODO: fill in during Item H_
+
+**Source parsed:** `@startuml … @enduml` class diagrams via
+`plantumlParser.ts` → `ClassDiagram` (classes, members, relationships,
+packages). Codegen via `plantumlCodegen.ts`.
+
+**What works:**
+- Drag / multi-select / marquee / alignment guides / snap-to-grid.
+- Hover-handle linking with 5 relationship types + quick-create popover.
+- Inline rename (double-click on class header).
+- Waypoint bend on relationships (selected edge shows midpoint handle).
+
+**What's broken / missing:**
+1. **No member editing** — fields and methods are rendered as read-only
+   text rows (`{visibility}{name}(): type`). There is no way to add,
+   edit, or delete a member from the canvas. Users must go to code for
+   anything inside a class body.
+2. **No package nesting** — `ClassElement.packageName` exists in the
+   model but all classes render flat regardless of package membership.
+   A diagram with `package "Frontend" { class Foo }` looks identical to
+   one without any packages.
+3. **No from/to multiplicity labels** — `rel.fromLabel`, `rel.toLabel`
+   are in the model (e.g. `"1" --> "0..*"`) but only `rel.centerLabel`
+   is rendered. Switching to visual mode silently loses the cardinality
+   display on both ends.
+4. **Fixed 160 px width** — all classes are the same width regardless
+   of name or member count. Long names are truncated at 16 characters;
+   there's no way to widen a class interactively.
+5. **No stereotype rendering** — user-typed stereotypes (e.g.
+   `class Foo <<service>>`) are stored in the model but not shown in
+   the visual canvas at all.
+6. **No color** — `ClassElement.color` in the model, never rendered.
+
+**Worst UX issue:** Adding a field or method requires switching to Code,
+because there is no in-canvas member editor. This breaks the basic
+"draw a class diagram" workflow.
+
+**Round-trip:** Structurally sound — class names, relationships, and
+positions survive. Package structure, stereotypes, and multiplicity
+labels vanish from the visual representation (though they remain in
+the underlying text if you don't make edits that cause a full
+re-emit).
+
+---
 
 ### ComponentCanvas
-- _TODO_
+
+**Source parsed:** `@startuml … @enduml` component diagrams via
+`plantumlParser.ts` → `ComponentDiagram` (elements, links).
+
+**What works:**
+- Drag / multi-select / marquee / alignment guides / snap-to-grid.
+- Hover-handle linking + quick-create for 6 element kinds.
+- Inline rename; link labels displayed.
+- Kind icons (☁ cloud, ▣ database, etc.) help identify elements at a glance.
+
+**What's broken / missing:**
+1. **No container/nesting** — `ComponentElement.parent` exists in the
+   model but all elements render at the same z-level. Component
+   diagrams routinely use nested packages/frames
+   (`package "Frontend" { [App] [API Client] }`); the canvas shows
+   them all flat with no grouping.
+2. **All elements same size** (140×50 px) regardless of kind. A cloud
+   and a database icon look structurally identical in the canvas even
+   though they have very different visual idioms in PlantUML.
+3. **No link kind change per-link** — `linkStyle` is a global prop;
+   existing links can't be switched between `-->` / `..>` / `--` from
+   the canvas. You must edit code.
+4. **No label editing on existing links** — link labels (`l.label`) are
+   shown but there's no double-click / inline edit to add or change a
+   label. Only new links can be labelled via code.
+5. **No C4 / description / technology fields** —
+   `ComponentElement.description` and `.technology` (C4 macros) are in
+   the model but never rendered.
+
+**Worst UX issue:** The flat rendering makes it impossible to represent
+the package/container nesting that nearly every component diagram uses.
+The resulting canvas looks nothing like the rendered diagram.
+
+**Round-trip:** Flat elements and links round-trip correctly. Nested
+package structure is lost when you edit in visual (all elements become
+top-level) unless you never change anything.
+
+---
 
 ### StateCanvas
-- _TODO_
+
+**Source parsed:** `@startuml … @enduml` state diagrams via
+`plantumlParser.ts` → `StateDiagram` (nodes, transitions). Rendered
+via `GraphCanvas`.
+
+**What works:**
+- All GraphCanvas interactions: drag, multi-select, marquee, alignment
+  guides, snap, hover-handle linking, quick-create, inline rename.
+- Correct shapes: rounded rect for states, diamond for choice,
+  filled/hollow bar for fork/join, filled/double circle for start/stop.
+
+**What's broken / missing:**
+1. **No composite states** — `StateNode.parent` allows nested states
+   in the model, but GraphCanvas renders all nodes flat. A `state S {
+   [*] --> A; A --> B }` block collapses to three disconnected nodes
+   with no visual grouping.
+2. **No internal activities** — `StateNode.body`, `.entryAction`,
+   `.exitAction` (the `entry / action` / `exit / action` / `do /
+   activity` lines inside a state) are in the model but not shown.
+   The canvas box just shows the state label.
+3. **No Delete key** — GraphCanvas has no `onKeyDown` handler; you
+   cannot delete a selected node or transition with Delete/Backspace.
+   Only ClassCanvas and ComponentCanvas wire this up.
+4. **Guard expressions not parsed** — transition labels carry the
+   full raw string (`event [guard] / action`) but there's no
+   structured decomposition or inline editor for the three parts.
+
+**Worst UX issue:** Composite/nested states are extremely common in
+real state machines; their collapse to a flat list makes the canvas
+unusable for anything non-trivial.
+
+**Round-trip:** Flat state machines round-trip cleanly. Nested states
+survive only if no visual edits are made (the model preserves them
+but the canvas can't represent them, so any edit re-emits from the
+flat view).
+
+---
 
 ### ActivityCanvas
-- _TODO_
+
+**Source parsed:** `@startuml … @enduml` activity (v2, `start`/`stop`
+with `:action;` syntax) via `plantumlParser.ts` → `ActivityDiagram`
+(nodes, edges, swimlanes). Rendered via `GraphCanvas`.
+
+**What works:**
+- All GraphCanvas interactions.
+- Correct shapes: pill for action, diamond for decision/merge, bar for
+  fork/join, filled/hollow circle for start/stop, folded-corner rect
+  for notes.
+- Quick-create for all 6 kinds.
+
+**What's broken / missing:**
+1. **No swimlanes** — `ActivityDiagram.swimlanes` lists lane names and
+   each `ActivityNode.swimlane` names its lane, but the canvas renders
+   everything flat. Swimlane divider lines are never drawn, so a
+   swimlane diagram collapses to a jumbled flat view.
+2. **Decision branch labels can't be edited from canvas** — edge labels
+   carry `yes` / `no` guards but there's no inline label editor on
+   edges in GraphCanvas. Users who want to add guards must go to code.
+3. **`merge` and `decision` are visually identical** — both render as
+   an identical diamond. PlantUML distinguishes them semantically;
+   users can't tell them apart on the canvas.
+4. **No Delete key** — same as StateCanvas.
+5. **Round-trip note positioning** — `note right: text` and
+   `note left: text` are parsed into `kind: 'note'` nodes but the
+   `side` isn't stored. On emit the note re-appears without the
+   directional qualifier.
+
+**Worst UX issue:** Swimlane diagrams (the most common Activity
+variant) are completely unusable — lanes collapse to flat and the
+resulting visual gives no indication of which activity belongs where.
+
+**Round-trip:** Flat, non-swimlane activity diagrams round-trip
+cleanly. Any swimlane or note-side information is lost on first edit.
+
+---
 
 ### UseCaseCanvas
-- _TODO_
+
+**Source parsed:** `@startuml … @enduml` use-case diagrams via
+`plantumlParser.ts` → `UseCaseDiagram` (nodes, links). Rendered via
+`GraphCanvas`.
+
+**What works:**
+- All GraphCanvas interactions.
+- Correct shapes: stick-figure actor, ellipse for use cases, dashed
+  rect for boundary containers.
+- `<<include>>` and `<<extend>>` labels on links from the stored `kind`.
+
+**What's broken / missing:**
+1. **Boundary doesn't constrain children** — `UseCaseNode.parent`
+   links a use case into a boundary rectangle, but the canvas doesn't
+   position or clip children inside the parent rect. Children float
+   freely; moving the boundary doesn't move its children.
+2. **`left to right direction`** — a common directive that flips
+   layout horizontally is not represented in the model or canvas.
+   Diagrams that use it lose the direction on first visual edit.
+3. **Actor label truncated at 12 chars** — very short; actor names
+   like "External Auditor" are always truncated.
+4. **Link kind not changeable on existing links** — the per-link `kind`
+   (association / include / extend / generalization) is stored but
+   there's no picker for it on the canvas. The global `linkKind` prop
+   sets the kind only for newly-created links.
+5. **No Delete key** — same as StateCanvas.
+
+**Worst UX issue:** Boundary rectangles that don't constrain their
+children make it trivially possible to draw an incoherent diagram
+where the visual and the emitted PlantUML disagree about what's inside
+the boundary.
+
+**Round-trip:** Mostly sound for flat diagrams. `left to right
+direction` and boundary membership are lost on first edit.
+
+---
 
 ### GanttCanvas
-- _TODO_
+
+**Source parsed:** `@startgantt … @endgantt` via `plantumlParser.ts`
+→ `GanttDiagram` (tasks, projectStart, holidays, skipWeekends).
+Standalone SVG canvas (does not use GraphCanvas).
+
+**What works:**
+- Drag bar to move task start date.
+- Drag right edge to resize task duration.
+- Inline label edit (double-click or foreignObject input on selected).
+- Project-start date picker.
+- Add task / delete selected task.
+- Basic layout: sequential dependency resolution positions bars.
+
+**What's broken / missing:**
+1. **No dependency arrows** — `GanttTask.after[]` drives bar
+   positioning correctly, but no connector lines are drawn between
+   dependent tasks. The user sees bars in the right relative positions
+   but can't tell which depends on which.
+2. **No milestone shape** — `GanttTask.milestone: true` should render
+   as a diamond; instead it renders as a normal bar.
+3. **Holidays / weekends not reflected** — `GanttDiagram.holidays`
+   and `skipWeekends` are in the model and affect the emitted PlantUML,
+   but the canvas layout ignores them (uses raw calendar days). A
+   5-day task that spans a weekend will look 5 px wide in the canvas
+   but PlantUML renders it spanning 7 calendar days.
+4. **No task color** — `GanttTask.color` in the model, never rendered
+   (all bars are `#0B8EA0`).
+5. **Fixed `DAY_WIDTH = 28`** — no zoom; a 3-month project is
+   unscrollable without a horizontal scrollbar that may be outside
+   the viewport.
+6. **`[Task] starts at [Other]'s end` syntax** — the most common
+   Gantt dependency syntax. Parser may not handle complex dependency
+   chains without an explicit start date.
+
+**Worst UX issue:** Dependency relationships between tasks are
+invisible — the canvas shows bars at the right positions but gives
+no visual feedback about why. Users can't identify which tasks are
+blocking which.
+
+**Round-trip:** Task labels and bar positions round-trip correctly.
+Milestones, colors, holiday rules, and the dependency graph are
+preserved in the underlying text but not visible in the canvas.
+
+---
 
 ### GraphCanvas
-- _TODO (purpose unclear — confirm if still used)_
+
+**Confirmed: shared infrastructure, not a user-facing diagram type.**
+`GraphCanvas.tsx` is the generic node-edge canvas that StateCanvas,
+ActivityCanvas, and UseCaseCanvas all delegate to. There is no
+`@startgraph` PlantUML diagram — GraphCanvas is an internal component
+only.
+
+**Issues that apply to all three consumers (StateCanvas,
+ActivityCanvas, UseCaseCanvas) because they share GraphCanvas:**
+- No Delete-key handler — `onKeyDown` is not wired.
+- No edge label inline edit — labels are shown but there's no
+  double-click editor on edge midpoints.
+- Quick-create palette only shows 4-6 kinds; no way to extend without
+  editing the per-canvas `availableKinds` array.
+
+**Action for the F-series migration:** GraphCanvas is a good base
+and should be kept. Each canvas migration (F2/F3/F4) should:
+1. Port its `specOf` function to consume `DiagramModel.Node` instead
+   of the current `visualModel` type.
+2. Add a Delete-key handler at the GraphCanvas level (one fix, three
+   canvases benefit).
+3. Add edge-label inline edit at the GraphCanvas level.
 
 ---
 
