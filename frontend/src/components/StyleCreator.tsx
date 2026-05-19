@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  DEFAULT_PROPERTIES, FONT_OPTIONS, generateSkinparams,
-  type StyleProperties,
+  FONT_OPTIONS,
+  defaultStyleModel, parseStyleSource, emitStyleSource,
+  type StyleModel, type StyleProperties,
 } from '../lib/styleProperties';
 import { StylePreviewPane } from './StylePreviewPane';
 
@@ -63,23 +64,67 @@ const SECTION_LABELS: Record<SectionKey, string> = {
 };
 
 export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
-  const [props, setProps] = useState<StyleProperties>(DEFAULT_PROPERTIES);
+  // Single source of truth. Both Visual and Code modes read/write this. The
+  // textarea buffer (rawText) is only the in-progress text while the user is
+  // editing in Code mode — on switch back to Visual we parse it into `model`
+  // (or surface a banner if parsing fails) so edits don't silently vanish.
+  const [model, setModel] = useState<StyleModel>(() =>
+    initialSource ? parseStyleSource(initialSource) : defaultStyleModel()
+  );
+  const [rawText, setRawText] = useState<string | null>(() =>
+    initialSource ? emitStyleSource(parseStyleSource(initialSource)) : null
+  );
+  const [parseError, setParseError] = useState<string | null>(null);
   const [name, setName] = useState('');
-  // When initialSource is supplied (e.g. forking a built-in), start in Code mode so user can tweak.
-  const [rawMode, setRawMode] = useState(!!initialSource);
-  const [rawSource, setRawSource] = useState(initialSource ?? '');
   const [selectedTemplate, setSelectedTemplate] = useState('sequence');
   const [section, setSection] = useState<SectionKey>('global');
 
-  const styleSource = rawMode ? rawSource : generateSkinparams(props);
+  const rawMode = rawText !== null;
+  const props = model.props;
+  // The text we render / preview / save. In code mode we trust the buffer
+  // (so the user's invalid in-progress edits survive a preview render); in
+  // visual mode it's freshly emitted from the model.
+  const styleSource = useMemo(
+    () => (rawText !== null ? rawText : emitStyleSource(model)),
+    [rawText, model],
+  );
 
   function update<K extends keyof StyleProperties>(s: K, key: keyof StyleProperties[K], value: unknown) {
-    setProps(p => ({ ...p, [s]: { ...p[s], [key]: value } }));
+    setModel(m => ({ ...m, props: { ...m.props, [s]: { ...m.props[s], [key]: value } } }));
+  }
+
+  function switchToVisual() {
+    if (rawText === null) return;
+    // Re-parse the buffer so any Code-mode edits land in the model. If the
+    // user typed something we can't parse at all, keep the prior model and
+    // surface a banner — never blank their work.
+    try {
+      const next = parseStyleSource(rawText);
+      setModel(next);
+      setRawText(null);
+      setParseError(null);
+    } catch (e) {
+      setParseError(e instanceof Error ? e.message : 'Could not parse — switching to Visual using the last good model.');
+      setRawText(null);
+    }
+  }
+
+  function switchToCode() {
+    if (rawText !== null) return;
+    setRawText(emitStyleSource(model));
+    setParseError(null);
   }
 
   function handleSave() {
     if (!name.trim()) return;
     onSave(name.trim(), styleSource);
+  }
+
+  function handleReset() {
+    const fresh = defaultStyleModel();
+    setModel(fresh);
+    if (rawText !== null) setRawText(emitStyleSource(fresh));
+    setParseError(null);
   }
 
   const fontOptions = FONT_OPTIONS.map(f => ({ value: f, label: f }));
@@ -101,15 +146,25 @@ export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
     <div className="style-creator">
       <div className="style-creator-left">
         <div className="style-creator-mode-toggle">
-          <button className={!rawMode ? 'active' : ''} onClick={() => setRawMode(false)}>Visual</button>
-          <button className={rawMode ? 'active' : ''} onClick={() => { setRawMode(true); setRawSource(styleSource); }}>Code</button>
+          <button className={!rawMode ? 'active' : ''} onClick={switchToVisual}>Visual</button>
+          <button className={rawMode ? 'active' : ''} onClick={switchToCode}>Code</button>
         </div>
+
+        {parseError && (
+          <div className="style-parse-error" role="alert" style={{
+            margin: '0.4rem 0', padding: '0.5rem 0.75rem',
+            background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 6,
+            color: '#991B1B', fontSize: 12,
+          }}>
+            {parseError}
+          </div>
+        )}
 
         {rawMode ? (
           <textarea
             className="style-raw-editor"
-            value={rawSource}
-            onChange={e => setRawSource(e.target.value)}
+            value={rawText ?? ''}
+            onChange={e => setRawText(e.target.value)}
             rows={20}
             spellCheck={false}
           />
@@ -269,7 +324,7 @@ export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
             <input value={name} onChange={e => setName(e.target.value)} placeholder="My Team Style" />
           </label>
           <div className="style-creator-actions">
-            <button className="btn sm" onClick={() => setProps(DEFAULT_PROPERTIES)} title="Reset to defaults">Reset</button>
+            <button className="btn sm" onClick={handleReset} title="Reset to defaults">Reset</button>
             <button className="btn sm" onClick={onCancel}>Cancel</button>
             <button className="btn primary sm" onClick={handleSave} disabled={!name.trim()}>Save style</button>
           </div>
