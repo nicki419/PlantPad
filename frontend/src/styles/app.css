@@ -489,6 +489,9 @@ body.dark .new-item-error { color: #f87171; }
   font-size: 13px;
 }
 .user-menu-btn:hover { background: var(--accent-soft); }
+.user-menu-btn.active { background: var(--accent-soft); }
+.user-menu-wrap { position: relative; }
+.user-menu-wrap .menu-dropdown { left: auto; right: 0; min-width: 200px; }
 .user-name-tag { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 
 /* ===== Login page ===== */
