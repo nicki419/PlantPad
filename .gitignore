@@ -17,6 +17,9 @@ node_modules/
 dist/
 .vite/
 
+# Kanban worker worktrees (created by the board, one per task)
+.worktrees/
+
 # OS
 .DS_Store
 Thumbs.db
