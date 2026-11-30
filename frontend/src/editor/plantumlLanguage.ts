@@ -56,7 +56,7 @@ export const plantumlLanguage = StreamLanguage.define({
     if (stream.match(/\d+(?:\.\d+)?/)) return 'number';
 
     // Arrows
-    if (stream.match(/[-xo*+#|<>=\[\]:]+/i)) return 'operator';
+    if (stream.match(/[-xo*+#|<>=[\]:]+/i)) return 'operator';
 
     // Keywords and identifiers
     if (stream.match(/[a-z_][\w-]*/i)) {
