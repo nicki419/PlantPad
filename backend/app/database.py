@@ -12,7 +12,6 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT,
     google_id    TEXT UNIQUE,
     role         TEXT NOT NULL DEFAULT 'user',
-    planty_enabled INTEGER NOT NULL DEFAULT 0,
     created_at   TEXT NOT NULL,
     last_login   TEXT
 );
@@ -104,8 +103,6 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         conn.execute('ALTER TABLE users ADD COLUMN nickname TEXT')
     if 'google_id' not in user_cols:
         conn.execute('ALTER TABLE users ADD COLUMN google_id TEXT')
-    if 'planty_enabled' not in user_cols:
-        conn.execute('ALTER TABLE users ADD COLUMN planty_enabled INTEGER NOT NULL DEFAULT 0')
     if 'avatar_url' not in user_cols:
         conn.execute('ALTER TABLE users ADD COLUMN avatar_url TEXT')
 

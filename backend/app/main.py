@@ -10,7 +10,6 @@ from .admin import router as admin_router
 from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
-from .planty import router as planty_router
 from .projects import require_project_access, router as projects_router
 from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
@@ -20,7 +19,6 @@ app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(styles_router)
-app.include_router(planty_router)
 
 @app.on_event('startup')
 def on_startup():
