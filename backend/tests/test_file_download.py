@@ -19,7 +19,6 @@ import app.database as database_module
 import app.email as email_module
 import app.export as export_module
 import app.main as main_module
-import app.planty as planty_module
 import app.projects as projects_module
 import app.renderer as renderer_module
 import app.styles as styles_module
@@ -37,7 +36,6 @@ SETTINGS_MODULES = (
     email_module,
     export_module,
     main_module,
-    planty_module,
     projects_module,
     renderer_module,
     styles_module,
