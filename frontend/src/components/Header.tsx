@@ -39,8 +39,6 @@ interface HeaderProps {
   onOpenAdminStorage?: () => void;
   sidebarVisible: boolean;
   onToggleSidebar: () => void;
-  plantyOpen?: boolean;
-  onTogglePlanty?: () => void;
   onNewFile: () => void;
   onNewFolder: () => void;
   onSave: () => void;
@@ -57,7 +55,7 @@ interface HeaderProps {
 
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
-  sidebarVisible, onToggleSidebar, plantyOpen, onTogglePlanty,
+  sidebarVisible, onToggleSidebar,
   onNewFile, onNewFolder, onSave, onFormat, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
   onOpenProfile, currentUser,
 }: HeaderProps) {
@@ -137,15 +135,6 @@ export function Header({
       >
         Visual
       </button>
-      {onTogglePlanty && (
-        <button
-          className={`btn sm${plantyOpen ? ' planty-active' : ''}`}
-          title="Toggle Planty AI assistant"
-          onClick={onTogglePlanty}
-        >
-          🌱 Planty
-        </button>
-      )}
       <button className="btn sm" onClick={onQuickAction}>
         <Icon name="command" size={12} /> Quick action <span className="kbd">⌘K</span>
       </button>

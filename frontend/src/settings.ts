@@ -8,7 +8,6 @@ export interface PlantPadSettings {
   defaultExport: 'svg' | 'png' | 'pdf' | 'tex';
   sidebarVisible: boolean;
   splitPercent: number;
-  plantyMode: 'floating' | 'sidebar';
   globalStyleId?: string;
   globalStyleSource?: string;
 }
@@ -19,7 +18,6 @@ export const DEFAULT_SETTINGS: PlantPadSettings = {
   defaultExport: 'svg',
   sidebarVisible: true,
   splitPercent: 50,
-  plantyMode: 'sidebar',
 };
 
 export function loadSettings(): PlantPadSettings {
