@@ -22,7 +22,6 @@ import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
-import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
@@ -106,7 +105,6 @@ export function App() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdminStorage, setShowAdminStorage] = useState(false);
-  const [showPlanty, setShowPlanty] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
 
   // Dialog (replaces window.prompt / window.confirm)
@@ -648,8 +646,6 @@ export function App() {
         onOpenTemplates={() => setShowTemplates(true)}
         onOpenSettings={() => setShowSettings(true)}
         onOpenAdminStorage={user?.role === 'admin' ? () => setShowAdminStorage(true) : undefined}
-        plantyOpen={showPlanty}
-        onTogglePlanty={user ? () => setShowPlanty(p => !p) : undefined}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
         onNewFile={handleNewFile}
@@ -665,7 +661,7 @@ export function App() {
         onOpenProfile={() => setShowProfile(true)}
         currentUser={user}
       />
-      <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}${showPlanty && settings.plantyMode === 'sidebar' ? ' planty-open' : ''}`}>
+      <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}`}>
         <Sidebar
           tree={tree}
           activePath={activeTab?.path ?? ''}
@@ -730,25 +726,6 @@ export function App() {
             />
           </div>
         </main>
-        {showPlanty && user && (
-          <PlantyPanel
-            source={source}
-            mode={settings.plantyMode}
-            hasServerAccess={user.role === 'admin' || !!user.planty_enabled}
-            onApplyDiagram={newSource => {
-              handleChange(newSource);
-              if (activeTab) {
-                setSavedDocuments(s => ({ ...s, [activeTab.path]: newSource }));
-              }
-            }}
-            onClose={() => setShowPlanty(false)}
-            lastRenderError={renderResult && !renderResult.ok ? {
-              error: renderResult.error ?? 'Render failed',
-              line: renderResult.line ?? undefined,
-              details: renderResult.details ?? undefined,
-            } : null}
-          />
-        )}
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
       {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}

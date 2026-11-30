@@ -2,9 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { FileNode } from '../types';
 import {
   fetchStorageOverview, fetchAdminUserFiles, adminDeleteFile, adminDeleteFolder,
-  listAdminUsers, createInvite, setUserPlanty, adminDeleteUser,
+  listAdminUsers, createInvite, adminDeleteUser,
   listAdminInvites, deleteInvite, resendInvite,
-  fetchAdminSettings, setByokPlanty,
   type StorageOverview, type AuthUser, type InviteResult,
 } from '../api/client';
 import { Avatar } from './Avatar';
@@ -65,24 +64,18 @@ function UsersTab() {
   const [inviteMsg, setInviteMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyInvite, setBusyInvite] = useState<number | null>(null);
-  const [byokEnabled, setByokEnabled] = useState<boolean>(false);
 
   async function load() {
     try {
-      const [u, inv, s] = await Promise.all([listAdminUsers(), listAdminInvites(), fetchAdminSettings().catch(() => ({ byok_planty_enabled: false }))]);
+      const [u, inv] = await Promise.all([listAdminUsers(), listAdminInvites()]);
       setUsers(u);
       setInvites(inv);
-      setByokEnabled(s.byok_planty_enabled);
       setError('');
     } catch {
       setError('Could not load users. Are you signed in as admin?');
     }
   }
 
-  async function handleByokToggle(next: boolean) {
-    setByokEnabled(next);
-    try { await setByokPlanty(next); } catch { setByokEnabled(!next); }
-  }
   useEffect(() => { load(); }, []);
 
   async function handleInvite(e: React.FormEvent) {
@@ -106,16 +99,6 @@ function UsersTab() {
       setInviteMsg(err instanceof Error ? err.message : 'Invite failed');
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleTogglePlanty(u: AuthUser) {
-    const next = !u.planty_enabled;
-    try {
-      const updated = await setUserPlanty(u.id, next);
-      setUsers(us => us.map(x => x.id === u.id ? { ...x, planty_enabled: updated.planty_enabled } : x));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Toggle failed');
     }
   }
 
@@ -168,17 +151,6 @@ function UsersTab() {
 
   return (
     <div className="admin-users-tab">
-      <h3 className="admin-section-h">Planty AI access</h3>
-      <div className="admin-planty-settings">
-        <label className="switch">
-          <input type="checkbox" checked={byokEnabled} onChange={e => handleByokToggle(e.target.checked)} />
-          <span>
-            <strong>Guest BYOK Planty</strong> — allow any signed-in user to use Planty with their own OpenAI API key.
-            The key is stored in their browser only and never on this server.
-          </span>
-        </label>
-      </div>
-
       <h3 className="admin-section-h">Invite a new user</h3>
       <form className="admin-invite-form" onSubmit={handleInvite}>
         <div className="invite-mode-toggle">
@@ -281,7 +253,6 @@ function UsersTab() {
           <tr>
             <th>Email</th>
             <th>Role</th>
-            <th>Planty AI</th>
             <th></th>
           </tr>
         </thead>
@@ -299,17 +270,6 @@ function UsersTab() {
               </td>
               <td>{u.role}</td>
               <td>
-                <label className="switch">
-                  <input
-                    type="checkbox"
-                    checked={!!u.planty_enabled || u.role === 'admin'}
-                    disabled={u.role === 'admin'}
-                    onChange={() => handleTogglePlanty(u)}
-                  />
-                  <span>{u.role === 'admin' ? 'always on' : (u.planty_enabled ? 'enabled' : 'disabled')}</span>
-                </label>
-              </td>
-              <td>
                 {u.role !== 'admin' && (
                   <button className="btn sm danger" onClick={() => handleDelete(u)}>Delete</button>
                 )}
@@ -317,7 +277,7 @@ function UsersTab() {
             </tr>
           ))}
           {users.length === 0 && (
-            <tr><td colSpan={4} style={{ textAlign: 'center' }}>No users.</td></tr>
+            <tr><td colSpan={3} style={{ textAlign: 'center' }}>No users.</td></tr>
           )}
         </tbody>
       </table>

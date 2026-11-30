@@ -29,13 +29,6 @@ export function SettingsModal({ settings, onClose, onChange }: { settings: Plant
               <option value="tex">PGF/TikZ (.tex)</option>
             </select>
           </label>
-          <label className="setting-row">
-            <span>Planty AI placement</span>
-            <select value={settings.plantyMode} onChange={event => onChange({ ...settings, plantyMode: event.target.value as PlantPadSettings['plantyMode'] })}>
-              <option value="sidebar">Docked sidebar</option>
-              <option value="floating">Floating panel</option>
-            </select>
-          </label>
         </div>
         <div className="modal-foot"><button className="btn solid" onClick={onClose}>Done</button></div>
       </div>
