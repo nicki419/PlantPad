@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Project } from '../../types';
+import { MemberModal } from '../MemberModal';
+
+interface Props {
+  project: Project;
+  onClose: () => void;
+  onRename: (project: Project, name: string) => Promise<void>;
+  onDelete: (project: Project) => Promise<void>;
+}
+
+/**
+ * Project settings opened from Edit → Project settings.
+ *
+ * Per-project management lives here (or on the overview card menu) instead of in the
+ * switcher, so the switcher stays a navigation control.
+ */
+export function ProjectSettingsDialog({ project, onClose, onRename, onDelete }: Props) {
+  const [name, setName] = useState(project.name);
+  const [error, setError] = useState('');
+  const [savingName, setSavingName] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const isOwner = project.role === 'owner';
+  const trimmed = name.trim();
+  const nameChanged = trimmed !== '' && trimmed !== project.name;
+
+  useEffect(() => {
+    setName(project.name);
+    setError('');
+    setConfirmDelete(false);
+  }, [project.id, project.name]);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [isOwner]);
+
+  async function handleRename() {
+    if (!nameChanged || savingName) return;
+    setSavingName(true);
+    setError('');
+    try {
+      await onRename(project, trimmed);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not rename the project');
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await onDelete(project);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete the project');
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className="scrim"
+        onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+        onKeyDown={e => { if (e.key === 'Escape' && !confirmDelete) onClose(); }}
+      >
+        <div className="modal project-settings" role="dialog" aria-modal="true" aria-labelledby="project-settings-title">
+          <div className="modal-hdr">
+            <span className="ttl" id="project-settings-title">Project settings</span>
+            <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+          </div>
+
+          <div className="project-settings-body">
+            <div className="project-settings-field">
+              <label className="dialog-label" htmlFor="project-settings-name">Name</label>
+              {isOwner ? (
+                <div className="project-settings-name-row">
+                  <input
+                    id="project-settings-name"
+                    ref={inputRef}
+                    className="dialog-input"
+                    value={name}
+                    disabled={savingName}
+                    onChange={e => setName(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') handleRename(); }}
+                  />
+                  <button className="btn" onClick={handleRename} disabled={!nameChanged || savingName}>
+                    {savingName ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+              ) : (
+                <div className="project-settings-value">{project.name}</div>
+              )}
+            </div>
+
+            <div className="project-settings-field">
+              <span className="dialog-label">Your role</span>
+              <div className="project-settings-value">
+                {isOwner ? 'Owner' : project.role === 'editor' ? 'Editor (shared with you)' : 'Viewer (shared with you)'}
+              </div>
+            </div>
+
+            {error && <div className="dialog-error" role="alert">{error}</div>}
+
+            {isOwner && (
+              <div className="project-settings-actions">
+                <button className="btn" onClick={() => setShowMembers(true)}>Manage members…</button>
+                {!confirmDelete && (
+                  <button className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete project…</button>
+                )}
+              </div>
+            )}
+
+            {isOwner && confirmDelete && (
+              <div className="project-settings-danger" role="alertdialog" aria-label="Confirm project deletion">
+                <div className="project-settings-danger-text">
+                  Delete <strong>{project.name}</strong> and all of its files? This cannot be undone.
+                </div>
+                <div className="project-settings-danger-actions">
+                  <button className="btn" onClick={() => setConfirmDelete(false)} disabled={deleting}>Cancel</button>
+                  <button className="btn danger" onClick={handleDelete} disabled={deleting}>
+                    {deleting ? 'Deleting…' : 'Delete project'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {showMembers && <MemberModal project={project} onClose={() => setShowMembers(false)} />}
+    </>
+  );
+}
