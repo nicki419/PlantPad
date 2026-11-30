@@ -1,13 +1,9 @@
 from subprocess import CompletedProcess
 
-from fastapi.testclient import TestClient
-
 from app.config import settings
-from app.main import app
 
 
-def test_render_svg_returns_svg(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_render_svg_returns_svg(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
     def fake_run(args, **kwargs):
@@ -17,7 +13,11 @@ def test_render_svg_returns_svg(monkeypatch, tmp_path):
         return CompletedProcess(args=args, returncode=0, stdout='', stderr='')
 
     monkeypatch.setattr('subprocess.run', fake_run)
-    response = TestClient(app).post('/api/render/svg', json={'source': '@startuml\nAlice -> Bob\n@enduml', 'filename': 'demo.puml'})
+    response = admin_client.post(
+        '/api/render/svg',
+        params={'project': project_id},
+        json={'source': '@startuml\nAlice -> Bob\n@enduml', 'filename': 'demo.puml'},
+    )
 
     assert response.status_code == 200
     payload = response.json()
@@ -28,15 +28,18 @@ def test_render_svg_returns_svg(monkeypatch, tmp_path):
     assert payload['render_ms'] >= 0
 
 
-def test_render_svg_reports_plantuml_errors(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_render_svg_reports_plantuml_errors(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
     def fake_run(args, **kwargs):
         return CompletedProcess(args=args, returncode=1, stdout='', stderr='Syntax Error? line 2')
 
     monkeypatch.setattr('subprocess.run', fake_run)
-    response = TestClient(app).post('/api/render/svg', json={'source': '@startuml\nbad', 'filename': 'bad.puml'})
+    response = admin_client.post(
+        '/api/render/svg',
+        params={'project': project_id},
+        json={'source': '@startuml\nbad', 'filename': 'bad.puml'},
+    )
 
     assert response.status_code == 200
     payload = response.json()
@@ -46,10 +49,13 @@ def test_render_svg_reports_plantuml_errors(monkeypatch, tmp_path):
     assert 'Syntax Error' in payload['details']
 
 
-def test_render_svg_rejects_oversized_source(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_render_svg_rejects_oversized_source(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'max_source_bytes', 8)
 
-    response = TestClient(app).post('/api/render/svg', json={'source': '@startuml\nAlice -> Bob\n@enduml', 'filename': 'big.puml'})
+    response = admin_client.post(
+        '/api/render/svg',
+        params={'project': project_id},
+        json={'source': '@startuml\nAlice -> Bob\n@enduml', 'filename': 'big.puml'},
+    )
 
     assert response.status_code == 413
