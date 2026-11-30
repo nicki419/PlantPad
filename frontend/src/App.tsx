@@ -81,6 +81,20 @@ export function App() {
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const activeTab = openTabs.find(t => t.id === activeTabId) ?? null;
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+
+  // The tab strip scrolls horizontally once the tabs outgrow the pane; keep the
+  // tab the user just opened/activated in view instead of leaving it off-screen.
+  useEffect(() => {
+    const strip = tabStripRef.current;
+    if (!strip) return;
+    const active = strip.querySelector<HTMLElement>('.tab.active');
+    if (!active) return;
+    const stripRect = strip.getBoundingClientRect();
+    const tabRect = active.getBoundingClientRect();
+    if (tabRect.left < stripRect.left) strip.scrollLeft -= stripRect.left - tabRect.left;
+    else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right;
+  }, [activeTabId, openTabs.length]);
 
   // Documents cache: path -> content
   const [documents, setDocuments] = useState<Record<string, string>>({});
@@ -774,13 +788,23 @@ export function App() {
           }}
         />
         <main className="main">
-          <div className="tabs">
+          <div
+            className="tabs"
+            ref={tabStripRef}
+            onWheel={e => {
+              // The tab strip scrolls horizontally; map vertical wheel input onto it
+              // so overflow tabs stay reachable without a visible scrollbar.
+              const el = e.currentTarget;
+              if (el.scrollWidth <= el.clientWidth) return;
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+            }}
+          >
             {openTabs.map(tab => {
               const isDirty = (documents[tab.path] ?? '') !== (savedDocuments[tab.path] ?? '');
               return (
                 <div key={tab.id} className={`tab${tab.id === activeTabId ? ' active' : ''}`} onClick={() => setActiveTabId(tab.id)}>
                   {isDirty && <span className="dirty" />}
-                  {tab.name}
+                  <span className="tab-label" title={tab.name}>{tab.name}</span>
                   <button className="tab-close" onClick={e => { e.stopPropagation(); closeTab(tab.id); }} title="Close tab">x</button>
                 </div>
               );
