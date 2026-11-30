@@ -12,7 +12,7 @@ import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
-import { EditorPane } from './components/EditorPane';
+import { EditorPane, type EditorPaneHandle } from './components/EditorPane';
 import { PreviewPane } from './components/PreviewPane';
 import { ExportModal } from './components/ExportModal';
 import { StyleAssistant } from './components/StyleAssistant';
@@ -26,6 +26,7 @@ import { VisualEditor } from './components/VisualEditor';
 import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
+import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -157,7 +158,7 @@ export function App() {
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
 
-  const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
+  const editorRef = useRef<EditorPaneHandle | null>(null);
   const renderCacheRef = useRef<Record<string, { source: string; globalStyle: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
 
   const { user, loading: authLoading, authEnabled } = useAuth();
@@ -233,14 +234,24 @@ export function App() {
   }, [darkMode]);
 
   // --- Keyboard shortcuts ---
+  // One window-level listener, capture phase. Ctrl/Cmd+F has to be taken here:
+  // if the event is allowed to reach an <input> or the CodeMirror contentDOM the
+  // browser has already opened its native find bar, which is exactly the bug
+  // users hit whenever focus is outside the editor.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (isFindShortcut(e) && !isNativeFindTarget(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!editorRef.current?.openFind()) setStatusMessage('Find is available in the code editor');
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key === 'k') { e.preventDefault(); setShowCommandPalette(p => !p); }
       if (e.key === 'b') { e.preventDefault(); setSidebarVisible(v => !v); }
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, []);
 
   // Ctrl+S in visual mode (EditorPane is unmounted so its shortcut is gone)

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'rea
 import { EditorState, Compartment } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { searchKeymap, highlightSelectionMatches, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { plantumlLanguage, plantumlHighlighting } from '../editor/plantumlLanguage';
 
@@ -16,7 +16,17 @@ interface EditorPaneProps {
   onMaximize: () => void;
 }
 
+export interface EditorPaneHandle {
+  insertAtCursor: (text: string) => void;
+  /** Open the in-editor find panel, or re-focus/select its query input if already open. */
+  openFind: () => boolean;
+}
+
 const themeCompartment = new Compartment();
+
+function findInput(view: EditorView): HTMLInputElement | null {
+  return view.dom.querySelector<HTMLInputElement>('.cm-search input[name="search"], .cm-search input.cm-textfield');
+}
 
 function plantPadTheme() {
   return EditorView.theme({
@@ -32,7 +42,7 @@ function plantPadTheme() {
   });
 }
 
-export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void }, EditorPaneProps>(
+export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
   ({ source, path, dirty, onChange, onSave, maximized, onMaximize }, ref) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
@@ -41,6 +51,12 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
     onChangeRef.current = onChange;
     onSaveRef.current = onSave;
 
+    // Find panel bookkeeping: whether it is currently shown, and which element
+    // (outside the editor) had focus when it was opened, so Escape/close can
+    // hand focus back.
+    const findOpenRef = useRef(false);
+    const findReturnFocusRef = useRef<HTMLElement | null>(null);
+
     useImperativeHandle(ref, () => ({
       insertAtCursor: (text: string) => {
         const view = viewRef.current;
@@ -48,6 +64,24 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
         const { from } = view.state.selection.main;
         view.dispatch({ changes: { from, insert: text } });
         view.focus();
+      },
+      openFind: () => {
+        const view = viewRef.current;
+        if (!view) return false;
+        const active = document.activeElement;
+        // Only restore focus that came from outside the editor: when the editor
+        // itself had focus, CodeMirror already returns it on close.
+        findReturnFocusRef.current =
+          active instanceof HTMLElement && active !== document.body && !view.dom.contains(active) ? active : null;
+        openSearchPanel(view);
+        // `openSearchPanel` focuses the query input only when it is not already
+        // focused; always re-select so a second Ctrl+F replaces the query.
+        const input = findInput(view);
+        if (input) {
+          input.focus();
+          input.select();
+        }
+        return true;
       },
     }), []);
 
@@ -59,7 +93,18 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
         parent: hostRef.current,
         state: EditorState.create({
           doc: source,
-          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); })],
+          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => {
+            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            const open = searchPanelOpen(update.state);
+            if (open === findOpenRef.current) return;
+            findOpenRef.current = open;
+            if (open) return;
+            const target = findReturnFocusRef.current;
+            findReturnFocusRef.current = null;
+            // CodeMirror has already moved focus back to the editor by the time
+            // the panel is gone; hand it back to wherever the user was.
+            if (target?.isConnected) target.focus({ preventScroll: true });
+          })],
         }),
       });
       viewRef.current = view;
