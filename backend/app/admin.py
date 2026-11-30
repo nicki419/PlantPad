@@ -5,7 +5,6 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from passlib.context import CryptContext
-from pydantic import BaseModel
 
 from .auth import require_admin, get_current_user
 from .config import settings
@@ -71,48 +70,11 @@ def admin_delete_folder(user_id: int, path: str, admin: dict = Depends(require_a
     return {'ok': True}
 
 
-class PlantyToggleRequest(BaseModel):
-    planty_enabled: bool
-
-
-class AppSettingRequest(BaseModel):
-    value: str
-
-
-def _get_setting(key: str, default: str = '') -> str:
-    with get_db() as conn:
-        row = conn.execute('SELECT value FROM app_settings WHERE key = ?', (key,)).fetchone()
-    return row['value'] if row else default
-
-
-def _set_setting(key: str, value: str) -> None:
-    with get_db() as conn:
-        conn.execute(
-            'INSERT INTO app_settings (key, value) VALUES (?, ?) '
-            'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-            (key, value),
-        )
-
-
-@router.get('/settings')
-def list_settings(admin: dict = Depends(require_admin)) -> dict:
-    return {
-        'byok_planty_enabled': _get_setting('byok_planty_enabled', '0') == '1',
-    }
-
-
-@router.put('/settings/byok_planty')
-def set_byok_planty(payload: AppSettingRequest, admin: dict = Depends(require_admin)) -> dict:
-    enabled = payload.value in ('1', 'true', 'on')
-    _set_setting('byok_planty_enabled', '1' if enabled else '0')
-    return {'byok_planty_enabled': enabled}
-
-
 @router.get('/users', response_model=list[UserResponse])
 def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
     with get_db() as conn:
         rows = conn.execute(
-            'SELECT id, email, display_name, role, planty_enabled, avatar_url FROM users ORDER BY id'
+            'SELECT id, email, display_name, role, avatar_url FROM users ORDER BY id'
         ).fetchall()
     return [
         UserResponse(
@@ -120,7 +82,6 @@ def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
             email=r['email'],
             display_name=r['display_name'],
             role=r['role'],
-            planty_enabled=bool(r['planty_enabled'] or 0),
             avatar_url=r['avatar_url'],
         )
         for r in rows
@@ -171,29 +132,6 @@ def invite_user(payload: InviteRequest, admin: dict = Depends(require_admin)) ->
         row = conn.execute('SELECT id FROM invites WHERE token = ?', (token,)).fetchone()
     send_welcome_google_only(email, accept_token=token)
     return InviteResponse(id=row['id'], email=email, role=payload.role, token=token, accepted=False)
-
-
-@router.patch('/users/{user_id}/planty', response_model=UserResponse)
-def toggle_planty(user_id: int, payload: PlantyToggleRequest, admin: dict = Depends(require_admin)) -> UserResponse:
-    with get_db() as conn:
-        row = conn.execute('SELECT id FROM users WHERE id = ?', (user_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail='User not found')
-        conn.execute(
-            'UPDATE users SET planty_enabled = ? WHERE id = ?',
-            (1 if payload.planty_enabled else 0, user_id),
-        )
-        updated = conn.execute(
-            'SELECT id, email, display_name, role, planty_enabled FROM users WHERE id = ?',
-            (user_id,),
-        ).fetchone()
-    return UserResponse(
-        id=updated['id'],
-        email=updated['email'],
-        display_name=updated['display_name'],
-        role=updated['role'],
-        planty_enabled=bool(updated['planty_enabled'] or 0),
-    )
 
 
 @router.get('/users/invites', response_model=list[InviteResponse])
