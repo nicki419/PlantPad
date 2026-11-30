@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { searchKeymap, highlightSelectionMatches, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { plantumlLanguage, plantumlHighlighting } from '../editor/plantumlLanguage';
+import { findPanel } from '../editor/findPanel';
 
 interface EditorPaneProps {
   source: string;
@@ -25,7 +26,9 @@ export interface EditorPaneHandle {
 const themeCompartment = new Compartment();
 
 function findInput(view: EditorView): HTMLInputElement | null {
-  return view.dom.querySelector<HTMLInputElement>('.cm-search input[name="search"], .cm-search input.cm-textfield');
+  // The custom FindWidget (editor/findPanel.ts) renders .cm-find-input; the
+  // stock CodeMirror panel renders .cm-search input. Support both.
+  return view.dom.querySelector<HTMLInputElement>('.cm-find-input, .cm-search input[name="search"], .cm-search input.cm-textfield');
 }
 
 function plantPadTheme() {
@@ -93,7 +96,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
         parent: hostRef.current,
         state: EditorState.create({
           doc: source,
-          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => {
+          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), findPanel(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => {
             if (update.docChanged) onChangeRef.current(update.state.doc.toString());
             const open = searchPanelOpen(update.state);
             if (open === findOpenRef.current) return;

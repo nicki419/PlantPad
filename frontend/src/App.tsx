@@ -58,6 +58,7 @@ function collectFilePaths(nodes: FileNode[]): string[] {
 
 /** Keep only characters that are safe in a Content-Disposition / download attribute. */
 function downloadSafeName(name: string): string {
+  // eslint-disable-next-line no-control-regex -- C0 controls are deliberate: they must be stripped from filenames
   return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim() || 'download';
 }
 
