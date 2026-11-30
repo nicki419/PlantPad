@@ -34,11 +34,6 @@ export function OnboardingModal({ onClose }: OnboardingModalProps) {
       title: 'Keyboard Shortcuts',
       desc: 'Ctrl+S save, Ctrl+N new file, Ctrl+K command palette, Ctrl+B toggle sidebar.',
     },
-    {
-      icon: '🌱',
-      title: 'Planty AI',
-      desc: 'Ask Planty to generate or explain diagrams. Toggle with Ctrl+P (if enabled by admin).',
-    },
   ];
 
   return (

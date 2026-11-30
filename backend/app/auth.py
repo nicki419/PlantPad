@@ -39,13 +39,12 @@ def get_current_user(plantpad_session: str | None = Cookie(default=None)) -> dic
         raise HTTPException(status_code=401, detail='Invalid session')
     with get_db() as conn:
         row = conn.execute(
-            'SELECT id, email, display_name, role, planty_enabled, password_hash, google_id, avatar_url FROM users WHERE id = ?',
+            'SELECT id, email, display_name, role, password_hash, google_id, avatar_url FROM users WHERE id = ?',
             (user_id,),
         ).fetchone()
     if not row:
         raise HTTPException(status_code=401, detail='User not found')
     data = dict(row)
-    data['planty_enabled'] = bool(data.get('planty_enabled') or 0)
     data['has_password'] = bool(data.get('password_hash'))
     data['has_google'] = bool(data.get('google_id'))
     return data
@@ -117,14 +116,13 @@ def update_profile(payload: ProfileUpdateRequest, user: dict = Depends(get_curre
 def _user_response_from_id(user_id: int) -> UserResponse:
     with get_db() as conn:
         row = conn.execute(
-            'SELECT id, email, display_name, role, planty_enabled, password_hash, google_id, avatar_url FROM users WHERE id = ?',
+            'SELECT id, email, display_name, role, password_hash, google_id, avatar_url FROM users WHERE id = ?',
             (user_id,),
         ).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail='User not found')
     return UserResponse(
         id=row['id'], email=row['email'], display_name=row['display_name'], role=row['role'],
-        planty_enabled=bool(row['planty_enabled'] or 0),
         has_password=bool(row['password_hash']),
         has_google=bool(row['google_id']),
         avatar_url=row['avatar_url'],

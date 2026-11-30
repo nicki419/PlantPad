@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport,
+  openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
   projectsApi,
 } from './api/client';
@@ -12,7 +12,7 @@ import { AdminStoragePanel } from './components/AdminStoragePanel';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
-import { EditorPane } from './components/EditorPane';
+import { EditorPane, type EditorPaneHandle } from './components/EditorPane';
 import { PreviewPane } from './components/PreviewPane';
 import { ExportModal } from './components/ExportModal';
 import { StyleAssistant } from './components/StyleAssistant';
@@ -22,14 +22,15 @@ import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
-import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
+import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
+import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
-import type { ExportFormat, ExportOptions } from './api/client';
+import type { ExportFormat, ExportOptions, WorkspaceDownload } from './api/client';
 
 function minimalPlantUml(path: string): string {
   const title = path.split('/').pop()?.replace(/\.[^.]+$/, '') || 'diagram';
@@ -55,6 +56,12 @@ function collectFilePaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'file' ? [n.path] : collectFilePaths(n.children ?? []));
 }
 
+/** Keep only characters that are safe in a Content-Disposition / download attribute. */
+function downloadSafeName(name: string): string {
+  // eslint-disable-next-line no-control-regex -- C0 controls are deliberate: they must be stripped from filenames
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim() || 'download';
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function collectFolderPaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'folder' ? [n.path, ...collectFolderPaths(n.children ?? [])] : []);
@@ -76,6 +83,20 @@ export function App() {
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const activeTab = openTabs.find(t => t.id === activeTabId) ?? null;
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+
+  // The tab strip scrolls horizontally once the tabs outgrow the pane; keep the
+  // tab the user just opened/activated in view instead of leaving it off-screen.
+  useEffect(() => {
+    const strip = tabStripRef.current;
+    if (!strip) return;
+    const active = strip.querySelector<HTMLElement>('.tab.active');
+    if (!active) return;
+    const stripRect = strip.getBoundingClientRect();
+    const tabRect = active.getBoundingClientRect();
+    if (tabRect.left < stripRect.left) strip.scrollLeft -= stripRect.left - tabRect.left;
+    else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right;
+  }, [activeTabId, openTabs.length]);
 
   // Documents cache: path -> content
   const [documents, setDocuments] = useState<Record<string, string>>({});
@@ -106,8 +127,16 @@ export function App() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdminStorage, setShowAdminStorage] = useState(false);
-  const [showPlanty, setShowPlanty] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
+
+  // Downloads (single file / folder archive / project archive)
+  // Key format: `file:<path>`, `folder:<path>`, `project:<id>`.
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  function announce(message: string) {
+    setNotice({ id: Date.now(), message });
+  }
 
   // Dialog (replaces window.prompt / window.confirm)
   const [dialog, setDialog] = useState<DialogProps | null>(null);
@@ -130,7 +159,7 @@ export function App() {
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
 
-  const editorRef = useRef<{ insertAtCursor: (text: string) => void } | null>(null);
+  const editorRef = useRef<EditorPaneHandle | null>(null);
   const renderCacheRef = useRef<Record<string, { source: string; globalStyle: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
 
   const { user, loading: authLoading, authEnabled } = useAuth();
@@ -206,14 +235,24 @@ export function App() {
   }, [darkMode]);
 
   // --- Keyboard shortcuts ---
+  // One window-level listener, capture phase. Ctrl/Cmd+F has to be taken here:
+  // if the event is allowed to reach an <input> or the CodeMirror contentDOM the
+  // browser has already opened its native find bar, which is exactly the bug
+  // users hit whenever focus is outside the editor.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (isFindShortcut(e) && !isNativeFindTarget(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!editorRef.current?.openFind()) setStatusMessage('Find is available in the code editor');
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key === 'k') { e.preventDefault(); setShowCommandPalette(p => !p); }
       if (e.key === 'b') { e.preventDefault(); setSidebarVisible(v => !v); }
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, []);
 
   // Ctrl+S in visual mode (EditorPane is unmounted so its shortcut is gone)
@@ -487,6 +526,65 @@ export function App() {
     }
   };
 
+  // --- Downloads ---
+  const runDownload = async (
+    key: string,
+    target: WorkspaceDownload,
+    successMessage: string,
+    before?: () => Promise<void>
+  ) => {
+    if (downloadingKey) return;
+    setDownloadingKey(key);
+    try {
+      if (before) await before();
+      await downloadWorkspaceItem(target);
+      setStatusMessage(successMessage);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'download failed';
+      setStatusMessage(`download failed: ${message}`);
+      announce(`Download failed: ${message}`);
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleDownloadNode = (node: FileNode) => {
+    if (!activeProject || downloadingKey) return;
+    const fallbackName = node.type === 'folder' ? `${downloadSafeName(node.name)}.zip` : downloadSafeName(node.name);
+    void runDownload(
+      `${node.type}:${node.path}`,
+      { kind: node.type, projectId: activeProject.id, path: node.path, fallbackName },
+      `downloaded ${node.path}`
+    );
+  };
+
+  const handleDownloadFile = () => {
+    if (!activeProject || !activeTab || downloadingKey) return;
+    const path = activeTab.path;
+    const content = documents[path] ?? '';
+    void runDownload(
+      `file:${path}`,
+      { kind: 'file', projectId: activeProject.id, path, fallbackName: downloadSafeName(activeTab.name) },
+      `downloaded ${path}`,
+      // Download what the editor shows, not a stale copy on disk.
+      async () => {
+        if (savedDocuments[path] === content) return;
+        await saveFile(path, content, activeProject.id);
+        setSavedDocuments((s: Record<string, string>) => ({ ...s, [path]: content }));
+      }
+    );
+  };
+
+  const handleDownloadProject = (project?: Project | null) => {
+    const target = project ?? activeProject;
+    if (!target || downloadingKey) return;
+    void runDownload(
+      `project:${target.id}`,
+      { kind: 'project', projectId: target.id, fallbackName: `${downloadSafeName(target.name)}.zip` },
+      `downloaded project ${target.name}`
+    );
+  };
+
   // --- Render ---
   useEffect(() => {
     if (!activeTab || !activeProject) return;
@@ -625,11 +723,17 @@ export function App() {
     : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
     : { gridTemplateColumns: `${splitPercent}fr 6px ${100 - splitPercent}fr` };
 
+  const downloadingProjectId = downloadingKey?.startsWith('project:')
+    ? Number(downloadingKey.slice('project:'.length))
+    : null;
+
   const commands = [
     { id: 'new-file', label: 'New File', kbd: '⌘N', onRun: handleNewFile },
     { id: 'new-folder', label: 'New Folder', onRun: handleNewFolder },
     { id: 'save', label: 'Save', kbd: '⌘S', onRun: handleSave },
     { id: 'export', label: 'Export…', kbd: '⌘E', onRun: () => setShowExport(true) },
+    { id: 'download-file', label: 'Download current file', onRun: handleDownloadFile },
+    { id: 'download-project', label: 'Download project (.zip)', onRun: () => handleDownloadProject() },
     { id: 'templates', label: 'Browse Templates', onRun: () => setShowTemplates(true) },
     { id: 'style', label: 'Style Assistant', onRun: () => setShowStyle(true) },
     { id: 'settings', label: 'Settings', onRun: () => setShowSettings(true) },
@@ -648,15 +752,17 @@ export function App() {
         onOpenTemplates={() => setShowTemplates(true)}
         onOpenSettings={() => setShowSettings(true)}
         onOpenAdminStorage={user?.role === 'admin' ? () => setShowAdminStorage(true) : undefined}
-        plantyOpen={showPlanty}
-        onTogglePlanty={user ? () => setShowPlanty(p => !p) : undefined}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
         onNewFile={handleNewFile}
         onNewFolder={handleNewFolder}
         onSave={handleSave}
         onFormat={handleFormat}
+        onDownloadFile={handleDownloadFile}
+        onDownloadProject={() => handleDownloadProject()}
+        downloadBusy={!!downloadingKey}
         hasActiveFile={!!activeTab}
+        hasProject={!!activeProject}
         visualMode={visualMode}
         onToggleVisual={() => setVisualMode(v => !v)}
         darkMode={darkMode}
@@ -665,7 +771,7 @@ export function App() {
         onOpenProfile={() => setShowProfile(true)}
         currentUser={user}
       />
-      <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}${showPlanty && settings.plantyMode === 'sidebar' ? ' planty-open' : ''}`}>
+      <div className={`workspace${sidebarVisible ? '' : ' sidebar-hidden'}`}>
         <Sidebar
           tree={tree}
           activePath={activeTab?.path ?? ''}
@@ -678,10 +784,14 @@ export function App() {
           onDuplicate={handleDuplicate}
           onDelete={handleDelete}
           onDeleteFolder={handleDeleteFolder}
+          onDownload={handleDownloadNode}
+          downloadingKey={downloadingKey}
           onMoveFile={handleMoveFile}
           activeProject={activeProject}
           projects={projects}
           onProjectSwitch={setActiveProject}
+          onDownloadProject={handleDownloadProject}
+          downloadingProjectId={downloadingProjectId}
           onProjectsChange={nextProjects => {
             setProjects(nextProjects);
             if (activeProject && !nextProjects.some(project => project.id === activeProject.id)) {
@@ -690,13 +800,23 @@ export function App() {
           }}
         />
         <main className="main">
-          <div className="tabs">
+          <div
+            className="tabs"
+            ref={tabStripRef}
+            onWheel={e => {
+              // The tab strip scrolls horizontally; map vertical wheel input onto it
+              // so overflow tabs stay reachable without a visible scrollbar.
+              const el = e.currentTarget;
+              if (el.scrollWidth <= el.clientWidth) return;
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+            }}
+          >
             {openTabs.map(tab => {
               const isDirty = (documents[tab.path] ?? '') !== (savedDocuments[tab.path] ?? '');
               return (
                 <div key={tab.id} className={`tab${tab.id === activeTabId ? ' active' : ''}`} onClick={() => setActiveTabId(tab.id)}>
                   {isDirty && <span className="dirty" />}
-                  {tab.name}
+                  <span className="tab-label" title={tab.name}>{tab.name}</span>
                   <button className="tab-close" onClick={e => { e.stopPropagation(); closeTab(tab.id); }} title="Close tab">x</button>
                 </div>
               );
@@ -730,27 +850,9 @@ export function App() {
             />
           </div>
         </main>
-        {showPlanty && user && (
-          <PlantyPanel
-            source={source}
-            mode={settings.plantyMode}
-            hasServerAccess={user.role === 'admin' || !!user.planty_enabled}
-            onApplyDiagram={newSource => {
-              handleChange(newSource);
-              if (activeTab) {
-                setSavedDocuments(s => ({ ...s, [activeTab.path]: newSource }));
-              }
-            }}
-            onClose={() => setShowPlanty(false)}
-            lastRenderError={renderResult && !renderResult.ok ? {
-              error: renderResult.error ?? 'Render failed',
-              line: renderResult.line ?? undefined,
-              details: renderResult.details ?? undefined,
-            } : null}
-          />
-        )}
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
+      {notice && <Toast key={notice.id} notice={notice} onDismiss={() => setNotice((current: Notice | null) => current?.id === notice.id ? null : current)} />}
       {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
       {showStyle && (
         <StyleAssistant

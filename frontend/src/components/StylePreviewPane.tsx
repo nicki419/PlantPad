@@ -54,7 +54,7 @@ export function StylePreviewPane({ styleSource, selectedTemplate, onSelectTempla
           ))}
         </div>
         <div className="sc-preview-controls">
-          <label className="planty-toggle" style={{ fontSize: 11 }}>
+          <label className="inline-check" style={{ fontSize: 11 }}>
             <input type="checkbox" checked={autoRender} onChange={e => setAutoRender(e.target.checked)} />
             Auto-render
           </label>

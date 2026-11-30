@@ -1,17 +1,17 @@
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Response
-from fastapi.responses import FileResponse as StaticFileResponse
+from fastapi.responses import FileResponse as StaticFileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import export as exporter, renderer, workspace
+from . import archive as archives, export as exporter, renderer, workspace
 from .auth import get_current_user
 from .admin import router as admin_router
 from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
-from .planty import router as planty_router
 from .projects import require_project_access, router as projects_router
+from .security import sanitize_download_filename
 from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
 
@@ -20,7 +20,6 @@ app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(styles_router)
-app.include_router(planty_router)
 
 @app.on_event('startup')
 def on_startup():
@@ -55,6 +54,22 @@ def workspace_tree(project_id: int = Depends(_viewer)) -> WorkspaceTree:
 @app.get('/api/files', response_model=FileResponse)
 def open_file(path: str, project_id: int = Depends(_viewer)) -> FileResponse:
     return FileResponse(path=path, content=workspace.read_file(path, project_id))
+
+
+@app.get('/api/files/download')
+def download_file(path: str, project_id: int = Depends(_viewer)) -> StaticFileResponse:
+    """Stream a single PlantUML source file as a download attachment.
+
+    Uses the same viewer permission check as `GET /api/files`, and lets
+    FileResponse supply Content-Length plus an RFC 5987-safe
+    Content-Disposition with a sanitized basename.
+    """
+    file_path = workspace.downloadable_file(path, project_id)
+    return StaticFileResponse(
+        file_path,
+        media_type='text/plain; charset=utf-8',
+        filename=sanitize_download_filename(file_path.name),
+    )
 
 
 @app.put('/api/files', response_model=FileResponse)
@@ -124,6 +139,12 @@ def export_diagram(export_kind: str, payload: ExportRequest, _project_id: int = 
         media_type=artifact.media_type,
         headers={'Content-Disposition': f'attachment; filename="{artifact.filename}"'},
     )
+
+
+@app.get('/api/download')
+def download_archive(path: str | None = None, project: int = Depends(_viewer)) -> StreamingResponse:
+    """Download a folder (``path``) or the whole project as a zip archive."""
+    return archives.build_archive_response(project, path)
 
 
 @app.post('/api/files/rename', response_model=FileResponse)

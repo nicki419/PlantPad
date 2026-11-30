@@ -15,11 +15,17 @@ interface SidebarProps {
   onDuplicate: (node: FileNode) => void;
   onDelete: (node: FileNode) => void;
   onDeleteFolder: (node: FileNode) => void;
+  onDownload: (node: FileNode) => void;
+  /** `${type}:${path}` key of the node whose download is in flight. */
+  downloadingKey: string | null;
   onMoveFile: (sourcePath: string, targetFolder: string) => void;
   activeProject: Project | null;
   projects: Project[];
   onProjectSwitch: (project: Project) => void;
   onProjectsChange: (projects: Project[]) => void;
+  onDownloadProject: (project: Project) => void;
+  /** Project id whose download is in flight, if any. */
+  downloadingProjectId: number | null;
 }
 
 function nodeMatches(node: FileNode, query: string): boolean {
@@ -40,12 +46,32 @@ function filterTree(nodes: FileNode[], query: string): FileNode[] {
   });
 }
 
-function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile }: {
-  node: FileNode; activePath: string;
+function DownloadButton({ node, downloading, onDownload }: {
+  node: FileNode; downloading: boolean; onDownload: (n: FileNode) => void;
+}) {
+  const label = node.type === 'folder' ? `Download folder ${node.path}` : `Download file ${node.path}`;
+  return (
+    <button
+      className="tree-action"
+      title={label}
+      aria-label={label}
+      aria-busy={downloading || undefined}
+      disabled={downloading}
+      onClick={() => onDownload(node)}
+    >
+      {downloading ? <span className="download-spinner" aria-hidden="true" /> : <Icon name="download" size={11} />}
+    </button>
+  );
+}
+
+function TreeNode({ node, activePath, downloadingKey, onPick, onRename, onDuplicate, onDelete, onDeleteFolder, onDownload, onMoveFile }: {
+  node: FileNode; activePath: string; downloadingKey: string | null;
   onPick: (n: FileNode) => void; onRename: (n: FileNode) => void;
   onDuplicate: (n: FileNode) => void; onDelete: (n: FileNode) => void;
-  onDeleteFolder: (n: FileNode) => void; onMoveFile: (src: string, targetFolder: string) => void;
+  onDeleteFolder: (n: FileNode) => void; onDownload: (n: FileNode) => void;
+  onMoveFile: (src: string, targetFolder: string) => void;
 }) {
+  const downloading = downloadingKey === `${node.type}:${node.path}`;
   if (node.type === 'folder') {
     return (
       <div className="tree-group">
@@ -65,6 +91,7 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
         >
           <span className="tree-label"><Icon name="folder" size={13} /> {node.name}</span>
           <span className="tree-actions">
+            <DownloadButton node={node} downloading={downloading} onDownload={onDownload} />
             <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
             <button className="tree-action danger" title="Delete" onClick={() => onDeleteFolder(node)}><Icon name="x" size={11} /></button>
           </span>
@@ -72,9 +99,9 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
         {node.open !== false && (
           <div className="tree-children">
             {node.children?.map(child => (
-              <TreeNode key={child.path} node={child} activePath={activePath}
+              <TreeNode key={child.path} node={child} activePath={activePath} downloadingKey={downloadingKey}
                 onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
-                onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
+                onDelete={onDelete} onDeleteFolder={onDeleteFolder} onDownload={onDownload} onMoveFile={onMoveFile} />
             ))}
           </div>
         )}
@@ -92,6 +119,7 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
         <Icon name="fileText" size={13} /> {node.name}
       </button>
       <span className="tree-actions">
+        <DownloadButton node={node} downloading={downloading} onDownload={onDownload} />
         <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
         <button className="tree-action" title="Duplicate" onClick={() => onDuplicate(node)}><Icon name="copy" size={11} /></button>
         <button className="tree-action danger" title="Delete" onClick={() => onDelete(node)}><Icon name="x" size={11} /></button>
@@ -102,8 +130,8 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
 
 export function Sidebar({
   tree, activePath, searchQuery, onSearchQueryChange,
-  onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile,
-  activeProject, projects, onProjectSwitch, onProjectsChange,
+  onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onDownload, downloadingKey, onMoveFile,
+  activeProject, projects, onProjectSwitch, onProjectsChange, onDownloadProject, downloadingProjectId,
 }: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
   const visibleTree = filterTree(tree, searchQuery);
@@ -124,6 +152,8 @@ export function Sidebar({
         projects={projects}
         onSwitch={onProjectSwitch}
         onProjectsChange={onProjectsChange}
+        onDownloadProject={onDownloadProject}
+        downloadingProjectId={downloadingProjectId}
       />
       <div className="side-actions">
         <button className="btn sm" onClick={onNewFile}><Icon name="plus" size={12} /> File</button>
@@ -136,9 +166,9 @@ export function Sidebar({
       <div className="tree" ref={treeRef} onDragOver={handleDragOver}>
         {visibleTree.length > 0
           ? visibleTree.map(node => (
-            <TreeNode key={node.path} node={node} activePath={activePath}
+            <TreeNode key={node.path} node={node} activePath={activePath} downloadingKey={downloadingKey}
               onPick={onPick} onRename={onRename} onDuplicate={onDuplicate}
-              onDelete={onDelete} onDeleteFolder={onDeleteFolder} onMoveFile={onMoveFile} />
+              onDelete={onDelete} onDeleteFolder={onDeleteFolder} onDownload={onDownload} onMoveFile={onMoveFile} />
           ))
           : <div className="empty-tree">{searchQuery ? `No files match "${searchQuery}".` : 'No files yet.'}</div>}
       </div>

@@ -101,7 +101,7 @@ export interface ExportOptions {
   transparent?: boolean;
 }
 
-function exportErrorMessage(payload: unknown, fallback: string): string {
+function apiErrorMessage(payload: unknown, fallback: string): string {
   const detail = (payload as { detail?: unknown })?.detail;
   if (typeof detail === 'string') return detail;
   if (detail && typeof detail === 'object') {
@@ -110,6 +110,32 @@ function exportErrorMessage(payload: unknown, fallback: string): string {
     if (typeof detailObject.error === 'string') return detailObject.error;
   }
   return fallback;
+}
+
+/** Read the file name a response asks the browser to save, falling back to `fallback`. */
+function filenameFromDisposition(disposition: string | null, fallback: string): string {
+  const match = (disposition ?? '').match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  const raw = match?.[1]?.trim();
+  if (!raw) return fallback;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/** Hand a blob to the browser as a download without leaving the current page. */
+function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  // Revoke after the click has been dispatched so the download isn't cancelled.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function downloadExport(format: ExportFormat, source: string, filename: string, options: ExportOptions = {}, projectId?: number, globalStyle?: string): Promise<void> {
@@ -121,24 +147,65 @@ export async function downloadExport(format: ExportFormat, source: string, filen
   if (!response.ok) {
     let detail = response.statusText;
     try {
-      detail = exportErrorMessage(await response.json(), detail);
+      detail = apiErrorMessage(await response.json(), detail);
     } catch {
       // ignore non-json error bodies
     }
     throw new Error(detail);
   }
-  const blob = await response.blob();
-  const disposition = response.headers.get('content-disposition') ?? '';
-  const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
-  const downloadName = filenameMatch?.[1] ?? `${filename.replace(/\.[^.]+$/, '')}.${format}`;
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = downloadName;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  saveBlob(
+    await response.blob(),
+    filenameFromDisposition(
+      response.headers.get('content-disposition'),
+      `${filename.replace(/\.[^.]+$/, '')}.${format}`
+    )
+  );
+}
+
+export type DownloadKind = 'file' | 'folder' | 'project';
+
+export interface WorkspaceDownload {
+  kind: DownloadKind;
+  projectId: number;
+  /** Workspace-relative path — required for files and folders. */
+  path?: string;
+  /** Name used when the response carries no Content-Disposition filename. */
+  fallbackName: string;
+}
+
+/**
+ * Backend download routes.
+ *
+ * `GET /api/files/download?path=&project=` streams one file; the archive route
+ * `GET /api/download?path=&project=` streams a zip — `path` selects a folder,
+ * omitting it means the whole project.
+ */
+function downloadUrl({ kind, projectId, path }: WorkspaceDownload): string {
+  const query = new URLSearchParams({ project: String(projectId) });
+  if (kind === 'file') {
+    query.set('path', path ?? '');
+    return `/api/files/download?${query}`;
+  }
+  if (kind === 'folder' && path !== undefined) query.set('path', path);
+  return `/api/download?${query}`;
+}
+
+/** Fetch a .puml file, folder archive or project archive and save it to disk. */
+export async function downloadWorkspaceItem(target: WorkspaceDownload): Promise<void> {
+  const response = await fetch(downloadUrl(target), { headers: { Accept: '*/*' } });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      detail = apiErrorMessage(await response.json(), detail);
+    } catch {
+      // ignore non-json error bodies
+    }
+    throw new Error(detail || `Download failed (${response.status})`);
+  }
+  saveBlob(
+    await response.blob(),
+    filenameFromDisposition(response.headers.get('content-disposition'), target.fallbackName)
+  );
 }
 
 export async function createFile(path: string, content: string, projectId: number): Promise<FilePayload> {
@@ -212,7 +279,6 @@ export interface AuthUser {
   email: string;
   display_name: string | null;
   role: string;
-  planty_enabled?: boolean;
   has_password?: boolean;
   has_google?: boolean;
   avatar_url?: string | null;
@@ -334,34 +400,8 @@ export async function resendInvite(inviteId: number): Promise<InviteResult> {
   return r.json();
 }
 
-export async function setUserPlanty(userId: number, enabled: boolean): Promise<AuthUser> {
-  const r = await fetch(`/api/admin/users/${userId}/planty`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ planty_enabled: enabled }),
-  });
-  if (!r.ok) throw new Error((await r.json()).detail ?? 'Update failed');
-  return r.json();
-}
-
 export async function adminDeleteUser(userId: number): Promise<void> {
   await request<unknown>(`/api/admin/users/${userId}`, { method: 'DELETE' });
-}
-
-export async function fetchAdminSettings(): Promise<{ byok_planty_enabled: boolean }> {
-  const r = await fetch('/api/admin/settings');
-  if (!r.ok) throw new Error('Failed to load settings');
-  return r.json();
-}
-
-export async function setByokPlanty(enabled: boolean): Promise<{ byok_planty_enabled: boolean }> {
-  const r = await fetch('/api/admin/settings/byok_planty', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ value: enabled ? '1' : '0' }),
-  });
-  if (!r.ok) throw new Error('Failed to update setting');
-  return r.json();
 }
 
 export interface ServerStyle {

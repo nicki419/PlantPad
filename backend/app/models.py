@@ -134,7 +134,6 @@ class UserResponse(BaseModel):
     email: str
     display_name: str | None
     role: str
-    planty_enabled: bool = False
     has_password: bool = False
     has_google: bool = False
     avatar_url: str | None = None
