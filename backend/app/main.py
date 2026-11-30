@@ -11,6 +11,7 @@ from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
 from .projects import require_project_access, router as projects_router
+from .security import sanitize_download_filename
 from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
 
@@ -53,6 +54,22 @@ def workspace_tree(project_id: int = Depends(_viewer)) -> WorkspaceTree:
 @app.get('/api/files', response_model=FileResponse)
 def open_file(path: str, project_id: int = Depends(_viewer)) -> FileResponse:
     return FileResponse(path=path, content=workspace.read_file(path, project_id))
+
+
+@app.get('/api/files/download')
+def download_file(path: str, project_id: int = Depends(_viewer)) -> StaticFileResponse:
+    """Stream a single PlantUML source file as a download attachment.
+
+    Uses the same viewer permission check as `GET /api/files`, and lets
+    FileResponse supply Content-Length plus an RFC 5987-safe
+    Content-Disposition with a sanitized basename.
+    """
+    file_path = workspace.downloadable_file(path, project_id)
+    return StaticFileResponse(
+        file_path,
+        media_type='text/plain; charset=utf-8',
+        filename=sanitize_download_filename(file_path.name),
+    )
 
 
 @app.put('/api/files', response_model=FileResponse)

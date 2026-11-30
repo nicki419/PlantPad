@@ -1,8 +1,24 @@
+import re
 from pathlib import Path, PurePosixPath
 
 from fastapi import HTTPException
 
 ALLOWED_EXTENSIONS = {'.puml', '.plantuml', '.iuml', '.md', '.txt'}
+
+# Characters that cannot appear in a Content-Disposition filename without
+# breaking the header or leaking a directory component.
+_UNSAFE_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f"\\/]+')
+
+
+def sanitize_download_filename(filename: str, *, fallback: str = 'diagram.puml') -> str:
+    """Reduce a filename to a safe single-component download name.
+
+    Keeps unicode letters (Starlette encodes non-ASCII names with RFC 5987),
+    but drops control characters, quotes, and any path separators so the
+    Content-Disposition header cannot be broken or redirected elsewhere.
+    """
+    base = _UNSAFE_FILENAME_CHARS.sub('-', Path(filename or '').name).strip(' .-')
+    return base or fallback
 
 
 def validate_relative_file_path(raw_path: str, *, require_allowed_extension: bool = True) -> PurePosixPath:
