@@ -117,6 +117,23 @@ def read_file(raw_path: str, project_id: int) -> str:
     return path.read_text(encoding='utf-8')
 
 
+PUML_EXTENSIONS = {'.puml', '.plantuml'}
+
+
+def downloadable_file(raw_path: str, project_id: int) -> Path:
+    """Resolve a single PlantUML source file for download.
+
+    Reuses the same containment/extension checks as every other workspace
+    operation, then narrows to PlantUML sources and verifies the file exists.
+    """
+    path = resolve_workspace_file(diagrams_root(project_id), raw_path)
+    if not path.exists() or not path.is_file():
+        raise HTTPException(status_code=404, detail='File not found')
+    if path.suffix.lower() not in PUML_EXTENSIONS:
+        raise HTTPException(status_code=400, detail='Only PlantUML files can be downloaded')
+    return path
+
+
 def write_file(raw_path: str, content: str, project_id: int, *, overwrite: bool = True) -> str:
     root = diagrams_root(project_id)
     path = resolve_workspace_file(root, raw_path)
