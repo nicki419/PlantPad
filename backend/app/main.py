@@ -1,10 +1,10 @@
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Response
-from fastapi.responses import FileResponse as StaticFileResponse
+from fastapi.responses import FileResponse as StaticFileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import export as exporter, renderer, workspace
+from . import archive as archives, export as exporter, renderer, workspace
 from .auth import get_current_user
 from .admin import router as admin_router
 from .auth import router as auth_router
@@ -126,6 +126,12 @@ def export_diagram(export_kind: str, payload: ExportRequest, _project_id: int = 
         media_type=artifact.media_type,
         headers={'Content-Disposition': f'attachment; filename="{artifact.filename}"'},
     )
+
+
+@app.get('/api/download')
+def download_archive(path: str | None = None, project: int = Depends(_viewer)) -> StreamingResponse:
+    """Download a folder (``path``) or the whole project as a zip archive."""
+    return archives.build_archive_response(project, path)
 
 
 @app.post('/api/files/rename', response_model=FileResponse)
