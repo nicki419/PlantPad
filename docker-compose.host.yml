@@ -1,0 +1,32 @@
+# Host deployment on dreamsasi.de (fork-local; upstream compose targets Tokushiro's server).
+#   docker compose -f docker-compose.host.yml up -d --build
+services:
+  plantpad:
+    build: .
+    image: plantpad:local
+    container_name: plantpad
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:13000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      - PLANTPAD_DATA_DIR=/data
+      - PLANTPAD_STATIC_DIR=/app/static
+      - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_JAVA_BINARY=java
+      - PLANTPAD_MAX_RENDER_SECONDS=20
+      - PLANTPAD_MAX_SOURCE_BYTES=1048576
+    labels:
+      - "dockflare.enable=true"
+      - "dockflare.hostname=plantpad.dreamsasi.de"
+      - "dockflare.service=http://plantpad:3000"
+      - "dockflare.access.group=personal"
+    networks:
+      - cloudflare-net
+
+networks:
+  cloudflare-net:
+    external: true
