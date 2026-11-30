@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport,
+  openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
   projectsApi,
 } from './api/client';
@@ -23,12 +23,13 @@ import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { VisualEditor } from './components/VisualEditor';
+import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
-import type { ExportFormat, ExportOptions } from './api/client';
+import type { ExportFormat, ExportOptions, WorkspaceDownload } from './api/client';
 
 function minimalPlantUml(path: string): string {
   const title = path.split('/').pop()?.replace(/\.[^.]+$/, '') || 'diagram';
@@ -52,6 +53,11 @@ function suggestedCopyPath(path: string): string {
 
 function collectFilePaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'file' ? [n.path] : collectFilePaths(n.children ?? []));
+}
+
+/** Keep only characters that are safe in a Content-Disposition / download attribute. */
+function downloadSafeName(name: string): string {
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim() || 'download';
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -106,6 +112,15 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showAdminStorage, setShowAdminStorage] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
+
+  // Downloads (single file / folder archive / project archive)
+  // Key format: `file:<path>`, `folder:<path>`, `project:<id>`.
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  function announce(message: string) {
+    setNotice({ id: Date.now(), message });
+  }
 
   // Dialog (replaces window.prompt / window.confirm)
   const [dialog, setDialog] = useState<DialogProps | null>(null);
@@ -485,6 +500,65 @@ export function App() {
     }
   };
 
+  // --- Downloads ---
+  const runDownload = async (
+    key: string,
+    target: WorkspaceDownload,
+    successMessage: string,
+    before?: () => Promise<void>
+  ) => {
+    if (downloadingKey) return;
+    setDownloadingKey(key);
+    try {
+      if (before) await before();
+      await downloadWorkspaceItem(target);
+      setStatusMessage(successMessage);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'download failed';
+      setStatusMessage(`download failed: ${message}`);
+      announce(`Download failed: ${message}`);
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleDownloadNode = (node: FileNode) => {
+    if (!activeProject || downloadingKey) return;
+    const fallbackName = node.type === 'folder' ? `${downloadSafeName(node.name)}.zip` : downloadSafeName(node.name);
+    void runDownload(
+      `${node.type}:${node.path}`,
+      { kind: node.type, projectId: activeProject.id, path: node.path, fallbackName },
+      `downloaded ${node.path}`
+    );
+  };
+
+  const handleDownloadFile = () => {
+    if (!activeProject || !activeTab || downloadingKey) return;
+    const path = activeTab.path;
+    const content = documents[path] ?? '';
+    void runDownload(
+      `file:${path}`,
+      { kind: 'file', projectId: activeProject.id, path, fallbackName: downloadSafeName(activeTab.name) },
+      `downloaded ${path}`,
+      // Download what the editor shows, not a stale copy on disk.
+      async () => {
+        if (savedDocuments[path] === content) return;
+        await saveFile(path, content, activeProject.id);
+        setSavedDocuments((s: Record<string, string>) => ({ ...s, [path]: content }));
+      }
+    );
+  };
+
+  const handleDownloadProject = (project?: Project | null) => {
+    const target = project ?? activeProject;
+    if (!target || downloadingKey) return;
+    void runDownload(
+      `project:${target.id}`,
+      { kind: 'project', projectId: target.id, fallbackName: `${downloadSafeName(target.name)}.zip` },
+      `downloaded project ${target.name}`
+    );
+  };
+
   // --- Render ---
   useEffect(() => {
     if (!activeTab || !activeProject) return;
@@ -623,11 +697,17 @@ export function App() {
     : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
     : { gridTemplateColumns: `${splitPercent}fr 6px ${100 - splitPercent}fr` };
 
+  const downloadingProjectId = downloadingKey?.startsWith('project:')
+    ? Number(downloadingKey.slice('project:'.length))
+    : null;
+
   const commands = [
     { id: 'new-file', label: 'New File', kbd: '⌘N', onRun: handleNewFile },
     { id: 'new-folder', label: 'New Folder', onRun: handleNewFolder },
     { id: 'save', label: 'Save', kbd: '⌘S', onRun: handleSave },
     { id: 'export', label: 'Export…', kbd: '⌘E', onRun: () => setShowExport(true) },
+    { id: 'download-file', label: 'Download current file', onRun: handleDownloadFile },
+    { id: 'download-project', label: 'Download project (.zip)', onRun: () => handleDownloadProject() },
     { id: 'templates', label: 'Browse Templates', onRun: () => setShowTemplates(true) },
     { id: 'style', label: 'Style Assistant', onRun: () => setShowStyle(true) },
     { id: 'settings', label: 'Settings', onRun: () => setShowSettings(true) },
@@ -652,7 +732,11 @@ export function App() {
         onNewFolder={handleNewFolder}
         onSave={handleSave}
         onFormat={handleFormat}
+        onDownloadFile={handleDownloadFile}
+        onDownloadProject={() => handleDownloadProject()}
+        downloadBusy={!!downloadingKey}
         hasActiveFile={!!activeTab}
+        hasProject={!!activeProject}
         visualMode={visualMode}
         onToggleVisual={() => setVisualMode(v => !v)}
         darkMode={darkMode}
@@ -674,10 +758,14 @@ export function App() {
           onDuplicate={handleDuplicate}
           onDelete={handleDelete}
           onDeleteFolder={handleDeleteFolder}
+          onDownload={handleDownloadNode}
+          downloadingKey={downloadingKey}
           onMoveFile={handleMoveFile}
           activeProject={activeProject}
           projects={projects}
           onProjectSwitch={setActiveProject}
+          onDownloadProject={handleDownloadProject}
+          downloadingProjectId={downloadingProjectId}
           onProjectsChange={nextProjects => {
             setProjects(nextProjects);
             if (activeProject && !nextProjects.some(project => project.id === activeProject.id)) {
@@ -728,6 +816,7 @@ export function App() {
         </main>
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
+      {notice && <Toast key={notice.id} notice={notice} onDismiss={() => setNotice((current: Notice | null) => current?.id === notice.id ? null : current)} />}
       {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
       {showStyle && (
         <StyleAssistant

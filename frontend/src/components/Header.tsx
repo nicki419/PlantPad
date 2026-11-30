@@ -43,7 +43,12 @@ interface HeaderProps {
   onNewFolder: () => void;
   onSave: () => void;
   onFormat?: () => void;
+  onDownloadFile: () => void;
+  onDownloadProject: () => void;
+  /** True while any download request is in flight. */
+  downloadBusy?: boolean;
   hasActiveFile: boolean;
+  hasProject?: boolean;
   visualMode: boolean;
   onToggleVisual: () => void;
   darkMode: boolean;
@@ -56,7 +61,8 @@ interface HeaderProps {
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar,
-  onNewFile, onNewFolder, onSave, onFormat, hasActiveFile, visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
+  onNewFile, onNewFolder, onSave, onFormat, onDownloadFile, onDownloadProject, downloadBusy, hasActiveFile, hasProject,
+  visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
   onOpenProfile, currentUser,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -85,6 +91,9 @@ export function Header({
       { label: 'Format / optimize', kbd: '⇧⌘F', onClick: onFormat, disabled: !hasActiveFile } as MenuItemDef,
     ] : []),
     { label: 'Export…', kbd: '⌘E', onClick: onOpenExport, disabled: !hasActiveFile },
+    { sep: true },
+    { label: 'Download file', onClick: onDownloadFile, disabled: !hasActiveFile || !!downloadBusy },
+    { label: 'Download project (.zip)', onClick: onDownloadProject, disabled: !hasProject || !!downloadBusy },
   ];
 
   const editItems: MenuItemDef[] = [

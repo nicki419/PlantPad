@@ -2,15 +2,19 @@ import { useState } from 'react';
 import type { Project } from '../types';
 import { projectsApi } from '../api/client';
 import { MemberModal } from './MemberModal';
+import { Icon } from './Icon';
 
 interface Props {
   activeProject: Project | null;
   projects: Project[];
   onSwitch: (project: Project) => void;
   onProjectsChange: (projects: Project[]) => void;
+  onDownloadProject: (project: Project) => void;
+  /** Project id whose download is in flight, if any. */
+  downloadingProjectId: number | null;
 }
 
-export function ProjectSwitcher({ activeProject, projects, onSwitch, onProjectsChange }: Props) {
+export function ProjectSwitcher({ activeProject, projects, onSwitch, onProjectsChange, onDownloadProject, downloadingProjectId }: Props) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
@@ -88,11 +92,26 @@ export function ProjectSwitcher({ activeProject, projects, onSwitch, onProjectsC
                     </button>
                   )}
                   <span className={`project-role-badge role-${p.role}`}>{p.role}</span>
-                  {p.role === 'owner' && renamingId !== p.id && (
+                  {renamingId !== p.id && (
                     <span className="project-actions">
-                      <button title="Rename" onClick={() => { setRenamingId(p.id); setRenameValue(p.name); }}>✎</button>
-                      <button title="Manage members" onClick={() => { setManagingProject(p); setPanelOpen(false); }}>👥</button>
-                      <button title="Delete" className="danger" onClick={() => handleDelete(p.id)}>✕</button>
+                      <button
+                        title={`Download project ${p.name}`}
+                        aria-label={`Download project ${p.name}`}
+                        aria-busy={downloadingProjectId === p.id || undefined}
+                        disabled={downloadingProjectId === p.id}
+                        onClick={() => onDownloadProject(p)}
+                      >
+                        {downloadingProjectId === p.id
+                          ? <span className="download-spinner" aria-hidden="true" />
+                          : <Icon name="download" size={11} />}
+                      </button>
+                      {p.role === 'owner' && (
+                        <>
+                          <button className="project-owner-action" title="Rename" onClick={() => { setRenamingId(p.id); setRenameValue(p.name); }}>✎</button>
+                          <button className="project-owner-action" title="Manage members" onClick={() => { setManagingProject(p); setPanelOpen(false); }}>👥</button>
+                          <button className="project-owner-action danger" title="Delete" onClick={() => handleDelete(p.id)}>✕</button>
+                        </>
+                      )}
                     </span>
                   )}
                 </div>
