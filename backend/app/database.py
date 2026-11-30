@@ -1,7 +1,10 @@
 import sqlite3
+import logging
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from .config import settings
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -88,7 +91,38 @@ def init_db() -> None:
     with get_db() as conn:
         conn.executescript(SCHEMA)
         _ensure_columns(conn)
+        _seed_admin(conn)
         _migrate_default_user_project(conn)
+
+
+def _seed_admin(conn: sqlite3.Connection) -> None:
+    """Create the first admin from PLANTPAD_ADMIN_EMAIL on an empty install.
+
+    A password is optional: Google-only installs bootstrap a password-less admin
+    that the OAuth callback can then claim, and the owner sets a password later
+    from the profile page. Without an email there is nothing to create, so say so
+    loudly instead of booting into a state where nobody can sign in.
+    """
+    if conn.execute('SELECT COUNT(*) AS n FROM users').fetchone()['n'] > 0:
+        return
+    email = (settings.admin_email or '').strip().lower()
+    if not email:
+        logger.warning(
+            'No users and PLANTPAD_ADMIN_EMAIL is unset: PlantPad started with no '
+            'account that can sign in.'
+        )
+        return
+
+    password_hash = None
+    if settings.admin_password:
+        from passlib.context import CryptContext
+        password_hash = CryptContext(schemes=['bcrypt'], deprecated='auto').hash(settings.admin_password)
+
+    conn.execute(
+        'INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
+        (email, 'Admin', password_hash, 'admin', datetime.now(timezone.utc).isoformat()),
+    )
+    logger.info('Bootstrapped admin account %s (password %s)', email, 'set' if password_hash else 'not set')
 
 
 def ensure_default_project() -> None:

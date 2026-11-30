@@ -25,8 +25,6 @@ app.include_router(planty_router)
 @app.on_event('startup')
 def on_startup():
     init_db()
-    from .auth import create_admin_user_if_needed
-    create_admin_user_if_needed()
     ensure_default_project()
 
 

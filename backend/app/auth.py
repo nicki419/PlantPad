@@ -62,7 +62,9 @@ def login(payload: LoginRequest, response: Response) -> UserResponse:
             'SELECT id, email, display_name, password_hash, role FROM users WHERE email = ?',
             (payload.email.lower().strip(),)
         ).fetchone()
-    if not row or not pwd_ctx.verify(payload.password, row['password_hash']):
+    # A Google-bootstrapped admin has no password_hash yet; treat it as bad
+    # credentials instead of letting passlib blow up on None.
+    if not row or not row['password_hash'] or not pwd_ctx.verify(payload.password, row['password_hash']):
         raise HTTPException(status_code=401, detail='Invalid credentials')
     token = _make_token(row['id'])
     now = datetime.now(timezone.utc).isoformat()
@@ -207,18 +209,6 @@ def accept_invite(payload: AcceptInviteRequest, response: Response) -> UserRespo
     response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
     return UserResponse(id=user_id, email=invite['email'], display_name=payload.display_name, role=invite['role'])
 
-def create_admin_user_if_needed() -> None:
-    if not settings.admin_email or not settings.admin_password:
-        return
-    with get_db() as conn:
-        existing = conn.execute('SELECT id FROM users WHERE email = ?', (settings.admin_email.lower(),)).fetchone()
-        if existing:
-            return
-        now = datetime.now(timezone.utc).isoformat()
-        conn.execute(
-            'INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
-            (settings.admin_email.lower(), 'Admin', pwd_ctx.hash(settings.admin_password), 'admin', now)
-        )
 
 
 # ---------------------------------------------------------------------------
