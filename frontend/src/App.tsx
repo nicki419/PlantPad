@@ -22,6 +22,7 @@ import { Dialog } from './components/Dialog';
 import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
+import { ProjectSettingsDialog } from './components/projects/ProjectSettingsDialog';
 import { PlantyPanel } from './components/PlantyPanel';
 import { VisualEditor } from './components/VisualEditor';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
@@ -105,6 +106,7 @@ export function App() {
   const [showStyle, setShowStyle] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProjectSettings, setShowProjectSettings] = useState(false);
   const [showAdminStorage, setShowAdminStorage] = useState(false);
   const [showPlanty, setShowPlanty] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
@@ -171,6 +173,37 @@ export function App() {
       })
       .catch(error => setStatusMessage(error instanceof Error ? error.message : 'failed to load projects'));
   }, [authEnabled, user]);
+
+  // --- Project management (the switcher itself is navigation-only) ---
+  const handleCreateProject = async (name: string) => {
+    const created = await projectsApi.create(name);
+    const loaded = await projectsApi.list();
+    setProjects(loaded);
+    const fresh = loaded.find(project => project.id === created.id) ?? created;
+    setActiveProject(fresh);
+    setStatusMessage(`created project: ${fresh.name}`);
+  };
+
+  const handleRenameProject = async (project: Project, name: string) => {
+    await projectsApi.rename(project.id, name);
+    const loaded = await projectsApi.list();
+    setProjects(loaded);
+    setActiveProject(current => (
+      current && current.id === project.id
+        ? loaded.find(p => p.id === project.id) ?? { ...current, name }
+        : current
+    ));
+    setStatusMessage(`renamed project to ${name}`);
+  };
+
+  const handleDeleteProject = async (project: Project) => {
+    await projectsApi.remove(project.id);
+    const loaded = await projectsApi.list();
+    setProjects(loaded);
+    setActiveProject(current => (current && current.id === project.id ? loaded[0] ?? null : current));
+    setShowProjectSettings(false);
+    setStatusMessage(`deleted project: ${project.name}`);
+  };
 
   // --- Tree ---
   async function refreshTree(projectId = activeProject?.id): Promise<FileNode[]> {
@@ -647,6 +680,7 @@ export function App() {
         onOpenStyle={() => setShowStyle(true)}
         onOpenTemplates={() => setShowTemplates(true)}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenProjectSettings={activeProject ? () => setShowProjectSettings(true) : undefined}
         onOpenAdminStorage={user?.role === 'admin' ? () => setShowAdminStorage(true) : undefined}
         plantyOpen={showPlanty}
         onTogglePlanty={user ? () => setShowPlanty(p => !p) : undefined}
@@ -682,12 +716,7 @@ export function App() {
           activeProject={activeProject}
           projects={projects}
           onProjectSwitch={setActiveProject}
-          onProjectsChange={nextProjects => {
-            setProjects(nextProjects);
-            if (activeProject && !nextProjects.some(project => project.id === activeProject.id)) {
-              setActiveProject(nextProjects[0] ?? null);
-            }
-          }}
+          onCreateProject={handleCreateProject}
         />
         <main className="main">
           <div className="tabs">
@@ -762,6 +791,14 @@ export function App() {
       )}
       {showTemplates && <TemplateGallery onClose={() => setShowTemplates(false)} onCreate={handleCreateTemplate} />}
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
+      {showProjectSettings && activeProject && (
+        <ProjectSettingsDialog
+          project={projects.find(p => p.id === activeProject.id) ?? activeProject}
+          onClose={() => setShowProjectSettings(false)}
+          onRename={handleRenameProject}
+          onDelete={handleDeleteProject}
+        />
+      )}
       {showAdminStorage && user?.role === 'admin' && (
         <div className="admin-page">
           <div className="admin-page-header">

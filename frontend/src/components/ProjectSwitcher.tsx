@@ -1,124 +1,236 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../types';
-import { projectsApi } from '../api/client';
-import { MemberModal } from './MemberModal';
+import { Icon } from './Icon';
+import { CreateProjectDialog } from './projects/CreateProjectDialog';
+
+/** Show the filter input as soon as the list stops being scannable at a glance. */
+const FILTER_THRESHOLD = 8;
 
 interface Props {
   activeProject: Project | null;
   projects: Project[];
+  /** Select a different project (navigation only — no project mutation happens here). */
   onSwitch: (project: Project) => void;
-  onProjectsChange: (projects: Project[]) => void;
+  /** Opens the create dialog; the promise rejects with a message to show inline. */
+  onCreateProject?: (name: string) => Promise<void>;
+  /** Navigates to the projects overview; hidden until the overview route exists. */
+  onOpenProjects?: () => void;
 }
 
-export function ProjectSwitcher({ activeProject, projects, onSwitch, onProjectsChange }: Props) {
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [managingProject, setManagingProject] = useState<Project | null>(null);
-  const [renamingId, setRenamingId] = useState<number | null>(null);
-  const [renameValue, setRenameValue] = useState('');
+/**
+ * Navigation-only project switcher.
+ *
+ * Rows show a project name and nothing else (plus a muted role suffix for shared
+ * projects). Rename / members / archive / delete live in project settings and on the
+ * overview page — never here, so names always have the whole panel width.
+ */
+export function ProjectSwitcher({ activeProject, projects, onSwitch, onCreateProject, onOpenProjects }: Props) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
 
-  async function handleCreate() {
-    if (!newName.trim()) return;
-    try {
-      const created = await projectsApi.create(newName.trim());
-      const updated = await projectsApi.list();
-      onProjectsChange(updated);
-      const p = updated.find(x => x.id === created.id) ?? updated[updated.length - 1];
-      onSwitch(p);
-      setNewName('');
-      setCreating(false);
-      setPanelOpen(false);
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Create failed');
-    }
+  const rootRef = useRef<HTMLDivElement>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const hasFilter = projects.length > FILTER_THRESHOLD;
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? projects.filter(p => p.name.toLowerCase().includes(q)) : projects;
+  }, [projects, query]);
+
+  function close() {
+    setOpen(false);
+    setQuery('');
+    chipRef.current?.focus();
   }
 
-  async function handleRename(id: number) {
-    if (!renameValue.trim()) return;
-    try {
-      await projectsApi.rename(id, renameValue.trim());
-      const updated = await projectsApi.list();
-      onProjectsChange(updated);
-      setRenamingId(null);
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Rename failed');
-    }
+  function openPanel() {
+    setOpen(true);
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm('Delete this project and all its files? This cannot be undone.')) return;
-    try {
-      await projectsApi.remove(id);
-      const updated = await projectsApi.list();
-      onProjectsChange(updated);
-      if (activeProject?.id === id && updated.length > 0) onSwitch(updated[0]);
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Delete failed');
+  // Reset the filter whenever the panel closes.
+  useEffect(() => {
+    if (!open) setQuery('');
+  }, [open]);
+
+  // Click outside closes the panel.
+  useEffect(() => {
+    if (!open) return;
+    function onMouseDown(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
     }
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [open]);
+
+  // Focus the filter (long lists) or the active row (short lists) after opening.
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      if (hasFilter) searchRef.current?.focus();
+      else listRef.current?.querySelector<HTMLElement>('.project-switcher-item.active')?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, hasFilter]);
+
+  function handlePanelKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>('.project-switcher-item') ?? []);
+    if (items.length === 0) return;
+    e.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === 'ArrowDown'
+      ? (current + 1) % items.length
+      : (current <= 0 ? items.length - 1 : current - 1);
+    items[next]?.focus();
+  }
+
+  function selectProject(e: React.MouseEvent<HTMLAnchorElement>, project: Project) {
+    // Let modifier / middle clicks open the project in a new tab.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (project.id === activeProject?.id) {
+      close();
+      return;
+    }
+    setOpen(false);
+    setQuery('');
+    onSwitch(project);
+    chipRef.current?.focus();
   }
 
   return (
     <>
-      <div className="project-switcher">
-        <button className="project-chip" onClick={() => setPanelOpen(p => !p)}>
-          <span className="project-chip-name">{activeProject?.name ?? 'No project'}</span>
-          <span className="project-chip-caret">{panelOpen ? '▴' : '▾'}</span>
+      <div className="project-switcher" ref={rootRef}>
+        {onOpenProjects && (
+          <a
+            className="project-all-link"
+            href="/projects"
+            onClick={e => { e.preventDefault(); setOpen(false); onOpenProjects(); }}
+          >
+            ← All projects
+          </a>
+        )}
+        <button
+          ref={chipRef}
+          type="button"
+          className="project-chip"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={activeProject?.name ?? 'Select a project'}
+          onClick={() => (open ? close() : openPanel())}
+        >
+          <span className="project-chip-name">
+            {activeProject?.name ?? (projects.length > 0 ? 'Select a project' : 'No project')}
+          </span>
+          <span className="project-chip-caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
         </button>
-        {panelOpen && (
-          <div className="project-panel">
-            <div className="project-panel-hdr">Projects</div>
-            <div className="project-list">
-              {projects.map(p => (
-                <div key={p.id} className={`project-item${p.id === activeProject?.id ? ' active' : ''}`}>
-                  {renamingId === p.id ? (
-                    <input
-                      className="project-rename-input"
-                      value={renameValue}
-                      onChange={e => setRenameValue(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') handleRename(p.id);
-                        if (e.key === 'Escape') setRenamingId(null);
-                      }}
-                      autoFocus
-                    />
-                  ) : (
-                    <button className="project-name-btn" onClick={() => { onSwitch(p); setPanelOpen(false); }}>
-                      {p.name}
+
+        {open && (
+          <div
+            className="project-switcher-panel"
+            role="dialog"
+            aria-label="Switch project"
+            onKeyDown={handlePanelKeyDown}
+          >
+            {hasFilter ? (
+              <label className="project-switcher-search">
+                <Icon name="search" size={12} />
+                <input
+                  ref={searchRef}
+                  value={query}
+                  placeholder="Filter projects…"
+                  aria-label="Filter projects"
+                  onChange={e => setQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key !== 'Escape') return;
+                    if (query) { e.stopPropagation(); setQuery(''); }
+                    else close();
+                  }}
+                />
+              </label>
+            ) : (
+              <div className="project-switcher-hdr">Projects</div>
+            )}
+
+            <div className="project-switcher-list" ref={listRef} role="listbox" aria-label="Projects">
+              {filtered.map(p => {
+                const isActive = p.id === activeProject?.id;
+                return (
+                  <a
+                    key={p.id}
+                    href={`/projects/${p.id}`}
+                    className={`project-switcher-item${isActive ? ' active' : ''}`}
+                    title={p.name}
+                    role="option"
+                    aria-selected={isActive}
+                    onClick={e => selectProject(e, p)}
+                  >
+                    <span className="project-switcher-check" aria-hidden="true">{isActive ? '✓' : ''}</span>
+                    <span className="project-switcher-name">{p.name}</span>
+                    {p.role !== 'owner' && <span className="project-switcher-role">{p.role}</span>}
+                  </a>
+                );
+              })}
+
+              {filtered.length === 0 && projects.length > 0 && (
+                <div className="project-switcher-empty">No projects match “{query.trim()}”.</div>
+              )}
+
+              {projects.length === 0 && (
+                <div className="project-switcher-empty">
+                  <span>No projects yet</span>
+                  {onCreateProject && (
+                    <button
+                      type="button"
+                      className="project-switcher-empty-action"
+                      onClick={() => { setOpen(false); setShowCreate(true); }}
+                    >
+                      Create a project
                     </button>
                   )}
-                  <span className={`project-role-badge role-${p.role}`}>{p.role}</span>
-                  {p.role === 'owner' && renamingId !== p.id && (
-                    <span className="project-actions">
-                      <button title="Rename" onClick={() => { setRenamingId(p.id); setRenameValue(p.name); }}>✎</button>
-                      <button title="Manage members" onClick={() => { setManagingProject(p); setPanelOpen(false); }}>👥</button>
-                      <button title="Delete" className="danger" onClick={() => handleDelete(p.id)}>✕</button>
-                    </span>
-                  )}
                 </div>
-              ))}
-              {projects.length === 0 && <div className="project-empty">No projects yet</div>}
+              )}
             </div>
-            {creating ? (
-              <div className="project-new-form">
-                <input
-                  placeholder="Project name"
-                  value={newName}
-                  onChange={e => setNewName(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') handleCreate(); if (e.key === 'Escape') setCreating(false); }}
-                  autoFocus
-                />
-                <button className="btn solid sm" onClick={handleCreate}>Create</button>
-                <button className="btn sm" onClick={() => setCreating(false)}>Cancel</button>
-              </div>
-            ) : (
-              <button className="btn sm project-new-btn" onClick={() => setCreating(true)}>+ New project</button>
-            )}
+
+            <div className="project-switcher-footer">
+              {onCreateProject && (
+                <button
+                  type="button"
+                  className="project-switcher-action"
+                  onClick={() => { setOpen(false); setShowCreate(true); }}
+                >
+                  <Icon name="plus" size={12} /> New project
+                </button>
+              )}
+              {onOpenProjects && (
+                <button
+                  type="button"
+                  className="project-switcher-action"
+                  onClick={() => { setOpen(false); onOpenProjects(); }}
+                >
+                  All projects <span className="project-switcher-arrow" aria-hidden="true">→</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
-      {managingProject && (
-        <MemberModal project={managingProject} onClose={() => setManagingProject(null)} />
+
+      {showCreate && onCreateProject && (
+        <CreateProjectDialog
+          onClose={() => setShowCreate(false)}
+          onCreate={onCreateProject}
+        />
       )}
     </>
   );

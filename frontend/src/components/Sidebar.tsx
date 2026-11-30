@@ -19,7 +19,8 @@ interface SidebarProps {
   activeProject: Project | null;
   projects: Project[];
   onProjectSwitch: (project: Project) => void;
-  onProjectsChange: (projects: Project[]) => void;
+  onCreateProject: (name: string) => Promise<void>;
+  onOpenProjects?: () => void;
 }
 
 function nodeMatches(node: FileNode, query: string): boolean {
@@ -103,7 +104,7 @@ function TreeNode({ node, activePath, onPick, onRename, onDuplicate, onDelete, o
 export function Sidebar({
   tree, activePath, searchQuery, onSearchQueryChange,
   onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onMoveFile,
-  activeProject, projects, onProjectSwitch, onProjectsChange,
+  activeProject, projects, onProjectSwitch, onCreateProject, onOpenProjects,
 }: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
   const visibleTree = filterTree(tree, searchQuery);
@@ -123,7 +124,8 @@ export function Sidebar({
         activeProject={activeProject}
         projects={projects}
         onSwitch={onProjectSwitch}
-        onProjectsChange={onProjectsChange}
+        onCreateProject={onCreateProject}
+        onOpenProjects={onOpenProjects}
       />
       <div className="side-actions">
         <button className="btn sm" onClick={onNewFile}><Icon name="plus" size={12} /> File</button>
