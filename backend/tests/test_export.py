@@ -1,9 +1,6 @@
 from subprocess import CompletedProcess
 
-from fastapi.testclient import TestClient
-
 from app.config import settings
-from app.main import app
 
 
 def _fake_run_writing(expected_suffix: str, content: bytes):
@@ -17,12 +14,15 @@ def _fake_run_writing(expected_suffix: str, content: bytes):
     return fake_run
 
 
-def test_export_svg_returns_attachment(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_svg_returns_attachment(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', b'<svg>ok</svg>'))
 
-    response = TestClient(app).post('/api/export/svg', json={'source': '@startuml\n@enduml', 'filename': 'demo'})
+    response = admin_client.post(
+        '/api/export/svg',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo'},
+    )
 
     assert response.status_code == 200
     assert response.content == b'<svg>ok</svg>'
@@ -30,13 +30,16 @@ def test_export_svg_returns_attachment(monkeypatch, tmp_path):
     assert 'attachment; filename="demo.svg"' in response.headers['content-disposition']
 
 
-def test_export_png_returns_attachment(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_png_returns_attachment(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', b'<svg width="100" height="50">ok</svg>'))
     monkeypatch.setattr('app.export.cairosvg.svg2png', lambda bytestring, scale=1.0: b'\x89PNG\r\n')
 
-    response = TestClient(app).post('/api/export/png', json={'source': '@startuml\n@enduml', 'filename': 'demo.puml'})
+    response = admin_client.post(
+        '/api/export/png',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo.puml'},
+    )
 
     assert response.status_code == 200
     assert response.content == b'\x89PNG\r\n'
@@ -44,8 +47,7 @@ def test_export_png_returns_attachment(monkeypatch, tmp_path):
     assert 'attachment; filename="demo.png"' in response.headers['content-disposition']
 
 
-def test_export_png_2x_uses_cairosvg_scale(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_png_2x_uses_cairosvg_scale(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', b'<svg width="100" height="50">ok</svg>'))
     calls = []
@@ -56,29 +58,39 @@ def test_export_png_2x_uses_cairosvg_scale(monkeypatch, tmp_path):
 
     monkeypatch.setattr('app.export.cairosvg.svg2png', fake_svg2png)
 
-    response = TestClient(app).post('/api/export/png', json={'source': '@startuml\n@enduml', 'filename': 'demo.puml', 'options': {'scale': 2}})
+    response = admin_client.post(
+        '/api/export/png',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo.puml', 'options': {'scale': 2}},
+    )
 
     assert response.status_code == 200
     assert response.content == b'\x89PNG\r\nscaled'
     assert calls == [{'bytestring': b'<svg width="100" height="50">ok</svg>', 'scale': 2.0}]
 
 
-def test_export_rejects_invalid_png_scale(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_rejects_invalid_png_scale(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
-    response = TestClient(app).post('/api/export/png', json={'source': '@startuml\n@enduml', 'filename': 'demo.puml', 'options': {'scale': 3}})
+    response = admin_client.post(
+        '/api/export/png',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo.puml', 'options': {'scale': 3}},
+    )
 
     assert response.status_code == 422
 
 
-def test_export_pdf_returns_attachment(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_pdf_returns_attachment(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', b'<svg>ok</svg>'))
     monkeypatch.setattr('app.export.cairosvg.svg2pdf', lambda bytestring: b'%PDF-1.4')
 
-    response = TestClient(app).post('/api/export/pdf', json={'source': '@startuml\n@enduml', 'filename': 'demo'})
+    response = admin_client.post(
+        '/api/export/pdf',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo'},
+    )
 
     assert response.status_code == 200
     assert response.content == b'%PDF-1.4'
@@ -86,12 +98,15 @@ def test_export_pdf_returns_attachment(monkeypatch, tmp_path):
     assert 'attachment; filename="demo.pdf"' in response.headers['content-disposition']
 
 
-def test_export_tex_returns_tikz_attachment(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_tex_returns_tikz_attachment(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.tex', b'\\begin{tikzpicture}'))
 
-    response = TestClient(app).post('/api/export/tex', json={'source': '@startuml\n@enduml', 'filename': 'demo'})
+    response = admin_client.post(
+        '/api/export/tex',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo'},
+    )
 
     assert response.status_code == 200
     assert response.content == b'\\begin{tikzpicture}'
@@ -99,27 +114,33 @@ def test_export_tex_returns_tikz_attachment(monkeypatch, tmp_path):
     assert 'attachment; filename="demo.tex"' in response.headers['content-disposition']
 
 
-def test_export_zero_byte_file_returns_error(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_zero_byte_file_returns_error(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.tex', b''))
 
-    response = TestClient(app).post('/api/export/tex', json={'source': '@startuml\n@enduml', 'filename': 'empty'})
+    response = admin_client.post(
+        '/api/export/tex',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'empty'},
+    )
 
     assert response.status_code == 422
     assert response.json()['detail']['error'] == 'PlantUML export failed'
     assert 'non-empty export file' in response.json()['detail']['details']
 
 
-def test_export_failure_returns_structured_error(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, 'data_dir', tmp_path)
+def test_export_failure_returns_structured_error(admin_client, project_id, monkeypatch):
     monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
     def fake_run(args, **kwargs):
         return CompletedProcess(args=args, returncode=1, stdout='', stderr='Syntax Error? line 3')
 
     monkeypatch.setattr('subprocess.run', fake_run)
-    response = TestClient(app).post('/api/export/svg', json={'source': '@startuml\nbad', 'filename': 'bad'})
+    response = admin_client.post(
+        '/api/export/svg',
+        params={'project': project_id},
+        json={'source': '@startuml\nbad', 'filename': 'bad'},
+    )
 
     assert response.status_code == 422
     assert response.json()['detail']['line'] == 3
