@@ -43,9 +43,14 @@ button { cursor: pointer; }
 .empty-tree { color: var(--text-3); font-size: 12px; padding: 8px; }
 .tree-children { padding-left: 13px; } .dirty-dot, .accent { color: var(--accent); margin-left: auto; } .workspace-path { color: var(--text-3); font-family: var(--font-mono); font-size: 11px; }
 .main { min-width: 0; min-height: 0; display: grid; grid-template-rows: 38px 1fr; }
-.tabs { display: flex; align-items: end; gap: 2px; border-bottom: 1px solid var(--border); background: var(--bg); padding-left: 8px; }
-.tab { max-width: 220px; padding: 10px 13px 9px; color: var(--text-3); border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 12px; }
-.tab.active { background: var(--panel); border-color: var(--border); color: var(--text); } .dirty { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
+.tabs { display: flex; flex-wrap: nowrap; align-items: end; gap: 2px; border-bottom: 1px solid var(--border); background: var(--bg); padding-left: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+/* Uniform tab width: content-sized tabs made long names wider than short ones and
+   let the label spill past the tab edge. Fixed basis + a shrinking, ellipsised
+   label keeps every tab identical and clips overflow inside the tab. */
+.tab { flex: 0 0 200px; width: 200px; min-width: 0; max-width: 200px; display: flex; align-items: center; padding: 10px 13px 9px; color: var(--text-3); border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 12px; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.tab-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab.active { background: var(--panel); border-color: var(--border); color: var(--text); } .dirty { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
 .split { display: grid; grid-template-columns: minmax(360px, 50%) 6px minmax(360px, 50%); min-height: 0; }
 .split-handle { background: linear-gradient(90deg, transparent, var(--border), transparent); cursor: col-resize; }
 .editor-pane, .preview-pane { min-width: 0; min-height: 0; display: grid; grid-template-rows: 35px 1fr; background: var(--panel); }
@@ -127,7 +132,7 @@ body.dark .render-error-banner small { color: #fecaca; }
 .btn.danger:hover { background: #991b18; }
 
 /* Tab close button */
-.tab-close { border: 0; background: transparent; color: var(--text-3); padding: 0 2px; margin-left: 4px; border-radius: 3px; line-height: 1; cursor: pointer; font-size: 14px; }
+.tab-close { flex: 0 0 auto; border: 0; background: transparent; color: var(--text-3); padding: 0 2px; margin-left: 4px; border-radius: 3px; line-height: 1; cursor: pointer; font-size: 14px; }
 .tab-close:hover { background: rgba(194,65,12,.15); color: var(--accent); }
 .tab-empty { font-size: 12px; color: var(--text-3); padding: 10px 12px; }
 
