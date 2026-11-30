@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ExportFormat, ExportOptions } from '../api/client';
 
-const FORMATS: Array<{ format: ExportFormat; badge: string; label: string; detail: string }> = [
+export const FORMATS: Array<{ format: ExportFormat; badge: string; label: string; detail: string }> = [
   { format: 'svg', badge: 'SVG', label: 'SVG image', detail: 'Scalable vector diagram' },
   { format: 'png', badge: 'PNG', label: 'PNG image', detail: 'Raster image with 1x, 2x, or 4x scale' },
   { format: 'pdf', badge: 'PDF', label: 'PDF document', detail: 'Print-ready vector export' },
@@ -12,10 +12,11 @@ interface ExportModalProps {
   onClose: () => void;
   onExport: (format: ExportFormat, options?: ExportOptions) => Promise<void>;
   exporting: ExportFormat | null;
+  initialFormat?: ExportFormat;
 }
 
-export function ExportModal({ onClose, onExport, exporting }: ExportModalProps) {
-  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('svg');
+export function ExportModal({ onClose, onExport, exporting, initialFormat = 'svg' }: ExportModalProps) {
+  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>(initialFormat);
   const [pngScale, setPngScale] = useState<1 | 2 | 4>(2);
   const [error, setError] = useState<string | null>(null);
   const selected = FORMATS.find(item => item.format === selectedFormat) ?? FORMATS[0];

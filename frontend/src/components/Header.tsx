@@ -2,28 +2,108 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { Avatar } from './Avatar';
 import type { RenderMode } from '../types';
+import type { ExportFormat } from '../api/client';
+import { FORMATS as EXPORT_FORMATS } from './ExportModal';
 
 type MenuItemDef =
   | { sep: true }
-  | { sep?: false; label: string; kbd?: string; onClick?: () => void; disabled?: boolean; danger?: boolean; };
+  | {
+      sep?: false;
+      label: string;
+      kbd?: string;
+      onClick?: () => void;
+      disabled?: boolean;
+      danger?: boolean;
+      /** Nested menu; opens a sub-dropdown instead of running an action. */
+      submenu?: MenuItemDef[];
+    };
 
-function MenuDropdown({ items, onClose }: { items: MenuItemDef[]; onClose: () => void }) {
+function MenuDropdown({ items, onClose, submenu = false }: { items: MenuItemDef[]; onClose: () => void; submenu?: boolean }) {
+  const [openSub, setOpenSub] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusSubRef = useRef(false);
+
+  // Keyboard-opened submenus move focus to their first item once rendered.
+  useEffect(() => {
+    if (openSub === null || !focusSubRef.current) return;
+    focusSubRef.current = false;
+    rootRef.current?.querySelector<HTMLButtonElement>('.menu-dropdown-sub .menu-item')?.focus();
+  }, [openSub]);
+
+  // Close the open submenu when clicking outside this dropdown.
+  useEffect(() => {
+    if (openSub === null) return;
+    function onMouseDown(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpenSub(null);
+    }
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [openSub]);
+
   return (
-    <div className="menu-dropdown">
+    <div
+      className={`menu-dropdown${submenu ? ' menu-dropdown-sub' : ''}`}
+      role="menu"
+      ref={rootRef}
+      onMouseLeave={() => setOpenSub(null)}
+    >
       {items.map((item, i) =>
         item.sep
-          ? <div key={i} className="menu-sep" />
-          : (
-            <button
-              key={i}
-              className={`menu-item${item.danger ? ' danger' : ''}`}
-              disabled={item.disabled}
-              onClick={() => { item.onClick?.(); onClose(); }}
-            >
-              {item.label}
-              {item.kbd && <span className="menu-item-kbd">{item.kbd}</span>}
-            </button>
-          )
+          ? <div key={i} className="menu-sep" role="separator" />
+          : item.submenu
+            ? (
+              <div
+                key={i}
+                className="menu-sub-wrap"
+                onMouseEnter={() => setOpenSub(i)}
+              >
+                <button
+                  role="menuitem"
+                  className={`menu-item menu-item-sub${openSub === i ? ' open' : ''}`}
+                  disabled={item.disabled}
+                  aria-haspopup="menu"
+                  aria-expanded={openSub === i}
+                  onClick={e => {
+                    if (e.detail === 0) focusSubRef.current = true;
+                    setOpenSub(i);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      if (openSub === i) {
+                        rootRef.current
+                          ?.querySelector<HTMLButtonElement>('.menu-dropdown-sub .menu-item')
+                          ?.focus();
+                      } else {
+                        focusSubRef.current = true;
+                        setOpenSub(i);
+                      }
+                    } else if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      setOpenSub(null);
+                    }
+                  }}
+                >
+                  {item.label}
+                  {item.kbd && <span className="menu-item-kbd">{item.kbd}</span>}
+                  <span className="menu-item-arrow" aria-hidden="true">▸</span>
+                </button>
+                {openSub === i && <MenuDropdown items={item.submenu} onClose={onClose} submenu />}
+              </div>
+            )
+            : (
+              <button
+                key={i}
+                role="menuitem"
+                className={`menu-item${item.danger ? ' danger' : ''}`}
+                disabled={item.disabled}
+                onMouseEnter={() => setOpenSub(null)}
+                onClick={() => { item.onClick?.(); onClose(); }}
+              >
+                {item.label}
+                {item.kbd && <span className="menu-item-kbd">{item.kbd}</span>}
+              </button>
+            )
       )}
     </div>
   );
@@ -33,6 +113,7 @@ interface HeaderProps {
   renderMode: RenderMode;
   onRenderModeChange: (mode: RenderMode) => void;
   onOpenExport: () => void;
+  onExportFormat?: (format: ExportFormat) => void;
   onOpenStyle: () => void;
   onOpenTemplates: () => void;
   onOpenSettings: () => void;
@@ -60,7 +141,7 @@ interface HeaderProps {
 }
 
 export function Header({
-  renderMode, onRenderModeChange, onOpenExport, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenProjectSettings, onOpenAdminStorage,
+  renderMode, onRenderModeChange, onOpenExport, onExportFormat, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenProjectSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar,
   onNewFile, onNewFolder, onSave, onFormat, onDownloadFile, onDownloadProject, downloadBusy, hasActiveFile, hasProject,
   visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
@@ -75,13 +156,30 @@ export function Header({
         setOpenMenu(null);
       }
     }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenMenu(null);
+    }
     document.addEventListener('mousedown', onMouseDown);
-    return () => document.removeEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   function toggle(name: string) {
     setOpenMenu(m => m === name ? null : name);
   }
+
+  const exportItems: MenuItemDef[] = [
+    { label: 'Export Studio…', kbd: '⌘E', onClick: onOpenExport },
+    { sep: true },
+    ...EXPORT_FORMATS.map(({ format, label }): MenuItemDef => ({
+      label,
+      disabled: !hasActiveFile,
+      onClick: () => (onExportFormat ? onExportFormat(format) : onOpenExport()),
+    })),
+  ];
 
   const fileItems: MenuItemDef[] = [
     { label: 'New File', kbd: '⌘N', onClick: onNewFile },
@@ -91,7 +189,8 @@ export function Header({
     ...(onFormat ? [
       { label: 'Format / optimize', kbd: '⇧⌘F', onClick: onFormat, disabled: !hasActiveFile } as MenuItemDef,
     ] : []),
-    { label: 'Export…', kbd: '⌘E', onClick: onOpenExport, disabled: !hasActiveFile },
+    { sep: true },
+    { label: 'Export', kbd: '⌘E', submenu: exportItems, disabled: !hasActiveFile },
     { sep: true },
     { label: 'Download file', onClick: onDownloadFile, disabled: !hasActiveFile || !!downloadBusy },
     { label: 'Download project (.zip)', onClick: onDownloadProject, disabled: !hasProject || !!downloadBusy },
