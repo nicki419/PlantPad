@@ -108,6 +108,14 @@ export function App() {
   const [showAdminStorage, setShowAdminStorage] = useState(false);
   const [showPlanty, setShowPlanty] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const [exportInitialFormat, setExportInitialFormat] = useState<ExportFormat>('svg');
+
+  // Single entry point for Export Studio so every trigger (File > Export,
+  // the preview pane button, the command palette, ⌘E) opens the same modal.
+  function openExport(format: ExportFormat = 'svg') {
+    setExportInitialFormat(format);
+    setShowExport(true);
+  }
 
   // Dialog (replaces window.prompt / window.confirm)
   const [dialog, setDialog] = useState<DialogProps | null>(null);
@@ -211,6 +219,7 @@ export function App() {
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key === 'k') { e.preventDefault(); setShowCommandPalette(p => !p); }
       if (e.key === 'b') { e.preventDefault(); setSidebarVisible(v => !v); }
+      if (e.key === 'e') { e.preventDefault(); openExport(); }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -629,7 +638,7 @@ export function App() {
     { id: 'new-file', label: 'New File', kbd: '⌘N', onRun: handleNewFile },
     { id: 'new-folder', label: 'New Folder', onRun: handleNewFolder },
     { id: 'save', label: 'Save', kbd: '⌘S', onRun: handleSave },
-    { id: 'export', label: 'Export…', kbd: '⌘E', onRun: () => setShowExport(true) },
+    { id: 'export', label: 'Export…', kbd: '⌘E', onRun: () => openExport() },
     { id: 'templates', label: 'Browse Templates', onRun: () => setShowTemplates(true) },
     { id: 'style', label: 'Style Assistant', onRun: () => setShowStyle(true) },
     { id: 'settings', label: 'Settings', onRun: () => setShowSettings(true) },
@@ -643,7 +652,8 @@ export function App() {
       <Header
         renderMode={renderMode}
         onRenderModeChange={handleRenderModeChange}
-        onOpenExport={() => setShowExport(true)}
+        onOpenExport={() => openExport()}
+        onExportFormat={openExport}
         onOpenStyle={() => setShowStyle(true)}
         onOpenTemplates={() => setShowTemplates(true)}
         onOpenSettings={() => setShowSettings(true)}
@@ -722,7 +732,7 @@ export function App() {
             <PreviewPane
               result={renderResult}
               rendering={rendering}
-              onOpenExport={() => setShowExport(true)}
+              onOpenExport={() => openExport()}
               maximized={paneMode === 'preview'}
               onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
               renderMode={renderMode}
@@ -751,7 +761,7 @@ export function App() {
         )}
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
-      {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} />}
+      {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} initialFormat={exportInitialFormat} />}
       {showStyle && (
         <StyleAssistant
           onClose={() => setShowStyle(false)}

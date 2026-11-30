@@ -186,6 +186,12 @@ body.dark .statusbar { background: #1a1814; }
 .menu-item:disabled { opacity: .4; cursor: not-allowed; }
 .menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
 .menu-item-kbd { margin-left: auto; font-family: var(--font-mono); font-size: 10px; opacity: .6; }
+/* Nested submenu (e.g. File > Export) */
+.menu-sub-wrap { position: relative; }
+.menu-item-sub { gap: 6px; }
+.menu-item-sub.open { background: var(--accent-soft); color: var(--text); }
+.menu-item-arrow { font-size: 10px; opacity: .55; line-height: 1; }
+.menu-dropdown-sub { top: -5px; left: calc(100% + 4px); min-width: 200px; }
 .menu button.active { background: var(--accent-soft); color: var(--text); }
 
 /* ===== Command palette ===== */
