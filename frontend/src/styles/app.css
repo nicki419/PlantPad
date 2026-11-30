@@ -53,6 +53,68 @@ button { cursor: pointer; }
 .code-editor { min-height: 0; overflow: hidden; background: var(--editor-bg); }
 .code-editor .cm-editor { height: 100%; }
 .code-editor .cm-focused { outline: none; }
+
+/* ===== Editor find widget (Ctrl+F) ===== */
+.code-editor .cm-editor .cm-panels-top { background: transparent; border: 0; }
+.code-editor .cm-editor .cm-find-widget {
+  margin: 8px;
+  width: min(calc(100% - 16px), 520px);
+  min-width: min(360px, calc(100% - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-sans);
+  box-shadow: 0 10px 26px rgba(31, 29, 25, .16), 0 1px 2px rgba(31, 29, 25, .08);
+  position: relative;
+  z-index: 10;
+}
+body.dark .code-editor .cm-editor .cm-find-widget { box-shadow: 0 10px 26px rgba(0, 0, 0, .5), 0 1px 2px rgba(0, 0, 0, .4); }
+.code-editor .cm-editor .cm-find-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.code-editor .cm-editor .cm-find-input {
+  flex: 1 1 120px; min-width: 90px; height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-2); color: var(--text);
+  font-family: var(--font-sans); font-size: 14px; line-height: 32px;
+  outline: none;
+}
+.code-editor .cm-editor .cm-find-input::placeholder { color: var(--text-3); }
+.code-editor .cm-editor .cm-find-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.code-editor .cm-editor .cm-find-count {
+  flex: none; min-width: 58px; text-align: right;
+  font-family: var(--font-sans); font-size: 12px; font-variant-numeric: tabular-nums;
+  color: var(--text-3); white-space: nowrap;
+}
+.code-editor .cm-editor .cm-find-count.is-empty { color: var(--accent); }
+.code-editor .cm-editor .cm-find-buttons { flex: none; display: flex; align-items: center; gap: 4px; }
+.code-editor .cm-editor .cm-find-btn {
+  width: 30px; height: 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 7px;
+  background: var(--bg-2); color: var(--text-2);
+  font-family: var(--font-sans); font-size: 15px; line-height: 1;
+}
+.code-editor .cm-editor .cm-find-btn:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.code-editor .cm-editor .cm-find-btn:active { transform: translateY(1px); }
+.code-editor .cm-editor .cm-find-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.code-editor .cm-editor .cm-find-close { font-size: 17px; }
+.code-editor .cm-editor .cm-find-options {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 0 2px;
+  font-family: var(--font-sans); font-size: 12px; color: var(--text-2);
+}
+.code-editor .cm-editor .cm-find-options label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
+.code-editor .cm-editor .cm-find-options input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.code-editor .cm-editor .cm-searchMatch { background: var(--accent-soft); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(194, 65, 12, .16); }
+.code-editor .cm-editor .cm-searchMatch-selected { background: rgba(194, 65, 12, .42); box-shadow: inset 0 0 0 1px var(--accent); }
+body.dark .code-editor .cm-editor .cm-searchMatch { box-shadow: inset 0 0 0 1px rgba(224, 90, 43, .2); }
+body.dark .code-editor .cm-editor .cm-searchMatch-selected { background: rgba(224, 90, 43, .45); }
+@media (max-width: 560px) { .code-editor .cm-editor .cm-find-widget { padding: 7px 8px; } }
 .static-editor { display: grid; grid-template-columns: 48px 1fr; min-height: 0; overflow: auto; background: #fffdf8; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; }
 .gutter { color: var(--text-3); text-align: right; padding: 14px 10px; user-select: none; background: #f5f1e8; border-right: 1px solid var(--border); }
 .static-editor pre { margin: 0; padding: 14px; color: #29261b; white-space: pre; }

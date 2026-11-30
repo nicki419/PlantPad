@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { plantumlLanguage, plantumlHighlighting } from '../editor/plantumlLanguage';
+import { findPanel } from '../editor/findPanel';
 
 interface EditorPaneProps {
   source: string;
@@ -59,7 +60,7 @@ export const EditorPane = forwardRef<{ insertAtCursor: (text: string) => void },
         parent: hostRef.current,
         state: EditorState.create({
           doc: source,
-          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); })],
+          extensions: [lineNumbers(), foldGutter(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), findPanel(), bracketMatching(), indentOnInput(), plantumlLanguage, plantumlHighlighting, themeCompartment.of(plantPadTheme()), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]), saveKeymap, EditorView.updateListener.of(update => { if (update.docChanged) onChangeRef.current(update.state.doc.toString()); })],
         }),
       });
       viewRef.current = view;
