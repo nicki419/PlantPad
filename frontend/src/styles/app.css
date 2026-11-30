@@ -384,6 +384,13 @@ body.dark .new-item-error { color: #f87171; }
 }
 .project-actions button:hover { background: var(--accent-soft); color: var(--text); }
 .project-actions button.danger:hover { background: #fee2e2; color: #e53e3e; }
+/* Keep project names readable: owner-only actions collapse until the row is hovered or focused. */
+.project-actions .project-owner-action {
+  width: 0; min-width: 0; padding: 0; overflow: hidden; opacity: 0;
+  transition: width .12s ease, opacity .12s ease;
+}
+.project-item:hover .project-actions .project-owner-action,
+.project-actions:focus-within .project-owner-action { width: 22px; opacity: 1; }
 .project-new-btn { width: 100%; border-radius: 0; border-top: 1px solid var(--border); padding: 8px 14px; text-align: left; font-size: 13px; }
 .project-new-form { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .project-new-form input {
@@ -696,3 +703,33 @@ body.dark .planty-msg.assistant .planty-msg-content { background: #1f1c17; }
 .sc-preview-loading, .sc-preview-empty { color: var(--text-3); font-size: 12px; }
 .sc-preview-error { color: #b42318; font-size: 12px; padding: 12px; text-align: center; }
 .sc-preview-svg svg { display: block; max-width: 100%; height: auto; background: #fff; border: 1px solid var(--border); padding: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+
+/* ===== Download actions ===== */
+.download-spinner {
+  width: 10px; height: 10px; display: inline-block;
+  border: 1.5px solid currentColor; border-top-color: transparent;
+  border-radius: 50%; opacity: .8;
+  animation: pp-spin .7s linear infinite;
+}
+@keyframes pp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .download-spinner { animation-duration: 2s; }
+}
+
+/* ===== Toast notices (download errors) ===== */
+.toast {
+  position: fixed; right: 16px; bottom: 38px; z-index: 40;
+  display: flex; align-items: center; gap: 9px;
+  max-width: min(90vw, 460px); padding: 9px 12px;
+  border: 1px solid rgba(180,35,24,.35); border-radius: 10px;
+  background: #fef3f2; color: #b42318;
+  font-size: 12px; line-height: 1.4;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18);
+}
+.toast-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-close {
+  border: 0; background: transparent; color: inherit; opacity: .7;
+  display: inline-flex; align-items: center; padding: 2px; border-radius: 4px;
+}
+.toast-close:hover { opacity: 1; background: rgba(0,0,0,.06); }
+body.dark .toast { background: #2a1a19; border-color: rgba(248,113,113,.4); color: #f87171; }
