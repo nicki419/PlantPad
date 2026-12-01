@@ -249,6 +249,8 @@ body.dark .statusbar { background: #1a1814; }
   text-align: left; font: inherit; font-size: 13px; cursor: pointer;
 }
 .menu-item:hover:not(:disabled) { background: var(--accent-soft); color: var(--text); }
+.menu-item:focus { outline: none; }
+.menu-item:focus-visible { background: var(--accent-soft); color: var(--text); outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-item:disabled { opacity: .4; cursor: not-allowed; }
 .menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
 .menu-item-kbd { margin-left: auto; font-family: var(--font-mono); font-size: 10px; opacity: .6; }
