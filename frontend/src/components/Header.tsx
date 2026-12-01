@@ -285,9 +285,6 @@ export function Header({
       <button className="btn sm icon" title="Settings" onClick={onOpenSettings}>
         <Icon name="settings" size={13} />
       </button>
-      <button className="btn primary sm" onClick={onOpenExport}>
-        <Icon name="download" size={12} /> Export <span className="kbd">⌘E</span>
-      </button>
     </header>
   );
 }
