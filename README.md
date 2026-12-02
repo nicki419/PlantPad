@@ -1,6 +1,6 @@
 # PlantPad
 
-A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed styles, AI-assisted authoring (Planty), multi-user collaboration, and exports to SVG / PNG / PDF / LaTeX.
+A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed styles, multi-user collaboration, and exports to SVG / PNG / PDF / LaTeX.
 
 ![status](https://img.shields.io/badge/status-self--hosted-22c55e)
 ![python](https://img.shields.io/badge/backend-FastAPI-009688)
@@ -16,7 +16,6 @@ A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed 
 | **Preview** | Free 2D pannable canvas (mouse drag), wheel-zoom around cursor, fit-to-pane, render cache invalidated by style/global changes. Optional manual-render mode. |
 | **Styles** | Live Style Studio with ~90 controls across 8 sections (Global / Sequence / Class / Activity / Component / State / Use Case / Notes). Color picker + hex input, swappable preview templates, optional auto-render. Built-in themes grouped by category (Serious / Stylish / Fun / Dark / Paper / Advanced). Fork any built-in into your own editable style. Per-file or **global** application, share via link or directly to a user. |
 | **Visual editor** | SVG canvases for sequence and class diagrams with parser + code-gen round-trip. |
-| **Planty (AI assistant)** | Streams from a local Ollama model. Docked sidebar or floating-draggable panel (resizable). Two modes: *Diagram* (output `@startuml`…`@enduml`) and *Q&A* (plain-text answers). One-click "Apply to editor" when a diagram is detected. Admin-controlled per-user. |
 | **Multi-user** | Email/password and Google OAuth. Admin invites either as email-only (recipient picks Google or sets a password on accept) or with a starter password. Pending-invite manager: copy link, resend, cancel. Per-project member roles (owner / editor / viewer) with collab notification emails. Per-user storage with admin-side storage panel. |
 | **Profile** | Gravatar avatar with optional custom URL. Create-password (for Google-only accounts), change-password, forgot-password (signed reset link, 30 min TTL). Sign-in-method chips. |
 | **Exports** | SVG, PNG (Cairo), PDF (XeTeX), and PGF/TikZ `.tex`. Global style is bundled into the exported source. |
@@ -66,10 +65,9 @@ plantpad/
 │   └── app/
 │       ├── main.py         FastAPI app + workspace/render/export endpoints
 │       ├── auth.py         JWT session cookies, login, Google OAuth, password reset
-│       ├── admin.py        admin invites, user list, Planty toggle, storage panel
+│       ├── admin.py        admin invites, user list, storage panel
 │       ├── projects.py     projects + members + auto-create personal project
 │       ├── styles.py       per-user style CRUD + share-by-link + share-with-user
-│       ├── planty.py       Ollama streaming bridge for the AI assistant
 │       ├── email.py        transactional emails (HTML templates)
 │       ├── workspace.py    per-project diagram tree, file CRUD, version history
 │       ├── renderer.py     PlantUML SVG rendering + sanitizer for deprecated skinparams
@@ -84,9 +82,9 @@ plantpad/
 │       ├── components/     Header, Sidebar, Tabs, EditorPane, PreviewPane, …
 │       │                   ProfileModal, LoginPage, AcceptInvitePage,
 │       │                   ResetPasswordPage, AdminStoragePanel, MemberModal,
-│       │                   PlantyPanel, StyleAssistant, StyleCreator,
+│       │                   StyleAssistant, StyleCreator,
 │       │                   StylePreviewPane, visual/{Sequence,Class}Canvas
-│       ├── api/client.ts   typed REST + streaming clients
+│       ├── api/client.ts   typed REST clients
 │       ├── contexts/AuthContext.tsx
 │       ├── editor/         CodeMirror language + snippets + built-in style presets
 │       ├── lib/            PlantUML parser/codegen + style property model

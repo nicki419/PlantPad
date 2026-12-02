@@ -49,6 +49,19 @@ curl -s http://127.0.0.1:13000/api/auth/config
 | `.env` (untracked) | host secrets, mode 600 — never commit |
 | `docs/`, `.hermes/` | fork-only notes |
 
+### Deliberate functional divergence
+
+This fork removes upstream's AI assistant panel and the provider plumbing behind
+it: the backend module and its `/api/planty*` routes, the per-user admin toggle
+and `planty_enabled` column, the admin BYOK settings endpoints, the frontend
+panel plus its header toggle and settings placement option, and the AI provider
+keys in `config.py`. Existing databases keep an unread `users.planty_enabled`
+column — SQLite has no drop-capable migration runner here, so leave it. A merge
+from `upstream/main` will bring all of that back, so re-apply the removal instead
+of resolving those files in upstream's favour. Keep `httpx` (Google OAuth in
+`auth.py` uses it) and keep the Style Studio components, which are unrelated to
+the assistant.
+
 Upstream's own `docker-compose.yml` targets Tokushiro's server
 (`plantuml.tokushiro.com`, `cloudflare-net`, `approved-google-users` group). Never
 run it on this host; use `docker-compose.host.yml`.
