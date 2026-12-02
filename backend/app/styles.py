@@ -1,17 +1,43 @@
+import json
+import logging
 import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from .auth import get_current_user
 from .database import get_db
-from .models import CreateStyleRequest, StyleRecord, UpdateStyleRequest
+from .models import CreateStyleRequest, StyleClass, StyleRecord, UpdateStyleRequest
+from .style_sheet import StyleClassesInvalid, compose_global_style, validate_classes
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/styles', tags=['styles'])
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def _row_to_record(row) -> StyleRecord:
+def _decode_classes(raw: str | None) -> list[StyleClass]:
+    if not raw:
+        return []
+    try:
+        payload = json.loads(raw)
+        if isinstance(payload, list):
+            return [StyleClass.model_validate(item) for item in payload]
+    except (ValueError, RecursionError, TypeError):
+        pass
+    logger.warning('Ignoring malformed stored style classes')
+    return []
+
+def _encode_classes(classes: list[StyleClass]) -> str | None:
+    return json.dumps([c.model_dump() for c in classes]) if classes else None
+
+def _validate_request_classes(classes: list[StyleClass] | None) -> tuple[list[StyleClass], list[str]]:
+    try:
+        return validate_classes(classes)
+    except StyleClassesInvalid as exc:
+        raise HTTPException(status_code=422, detail=exc.detail) from exc
+
+def _row_to_record(row, warnings: list[str] | None = None) -> StyleRecord:
+    classes = _decode_classes(row['classes'])
     return StyleRecord(
         id=row['id'],
         name=row['name'],
@@ -21,6 +47,9 @@ def _row_to_record(row) -> StyleRecord:
         share_token=row['share_token'],
         created_at=row['created_at'],
         updated_at=row['updated_at'],
+        classes=classes,
+        resolved_source=compose_global_style(classes, row['source']),
+        warnings=warnings or [],
     )
 
 @router.get('', response_model=list[StyleRecord])
@@ -34,15 +63,17 @@ def list_styles(user: dict = Depends(get_current_user)) -> list[StyleRecord]:
 
 @router.post('', response_model=StyleRecord, status_code=201)
 def create_style(payload: CreateStyleRequest, user: dict = Depends(get_current_user)) -> StyleRecord:
+    classes, warnings = _validate_request_classes(payload.classes)
     style_id = secrets.token_urlsafe(16)
     now = _now()
     with get_db() as conn:
         conn.execute(
-            'INSERT INTO styles (id, user_id, name, description, source, is_global, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
-            (style_id, user['id'], payload.name, payload.description, payload.source, now, now)
+            'INSERT INTO styles (id, user_id, name, description, source, classes, is_global, created_at, updated_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
+            (style_id, user['id'], payload.name, payload.description, payload.source, _encode_classes(classes), now, now),
         )
         row = conn.execute('SELECT * FROM styles WHERE id = ?', (style_id,)).fetchone()
-    return _row_to_record(row)
+    return _row_to_record(row, warnings)
 
 # IMPORTANT: shared/{token} and shared-with-me MUST be before /{style_id}
 @router.get('/shared/{token}', response_model=StyleRecord)
@@ -82,7 +113,12 @@ def update_style(style_id: str, payload: UpdateStyleRequest, user: dict = Depend
         ).fetchone()
     if not existing:
         raise HTTPException(status_code=404, detail='Style not found')
-    updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    updates = payload.model_dump(exclude_none=True)
+    updates.pop('classes', None)
+    warnings: list[str] = []
+    if payload.classes is not None:
+        classes, warnings = _validate_request_classes(payload.classes)
+        updates['classes'] = _encode_classes(classes)
     updates['updated_at'] = _now()
     set_clause = ', '.join(f'{k} = ?' for k in updates)
     with get_db() as conn:
@@ -91,7 +127,7 @@ def update_style(style_id: str, payload: UpdateStyleRequest, user: dict = Depend
             list(updates.values()) + [style_id]
         )
         row = conn.execute('SELECT * FROM styles WHERE id = ?', (style_id,)).fetchone()
-    return _row_to_record(row)
+    return _row_to_record(row, warnings)
 
 @router.delete('/{style_id}')
 def delete_style(style_id: str, user: dict = Depends(get_current_user)) -> dict:

@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS styles (
     user_id      INTEGER NOT NULL,
     name         TEXT NOT NULL,
     description  TEXT,
+    classes      TEXT,
     source       TEXT NOT NULL,
     is_global    INTEGER NOT NULL DEFAULT 0,
     share_token  TEXT UNIQUE,
@@ -160,6 +161,10 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
     project_cols = {row['name'] for row in conn.execute('PRAGMA table_info(projects)').fetchall()}
     if 'archived_at' not in project_cols:
         conn.execute('ALTER TABLE projects ADD COLUMN archived_at TEXT')
+
+    style_cols = {row['name'] for row in conn.execute('PRAGMA table_info(styles)').fetchall()}
+    if 'classes' not in style_cols:
+        conn.execute('ALTER TABLE styles ADD COLUMN classes TEXT')
 
 
 def _migrate_default_user_project(conn: sqlite3.Connection) -> None:

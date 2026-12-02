@@ -155,6 +155,18 @@ class AcceptInviteRequest(BaseModel):
     password: str
     display_name: str | None = None
 
+class StyleDeclaration(BaseModel):
+    property: str
+    value: str
+
+
+class StyleClass(BaseModel):
+    name: str
+    description: str | None = None
+    declarations: list[StyleDeclaration]
+    scopes: list[str] = []
+
+
 class StyleRecord(BaseModel):
     id: str
     name: str
@@ -164,14 +176,19 @@ class StyleRecord(BaseModel):
     share_token: str | None
     created_at: str
     updated_at: str
+    classes: list[StyleClass] = []
+    resolved_source: str = ''
+    warnings: list[str] = []
 
 class CreateStyleRequest(BaseModel):
     name: str
     source: str
     description: str | None = None
+    classes: list[StyleClass] | None = None
 
 class UpdateStyleRequest(BaseModel):
     name: str | None = None
     source: str | None = None
     description: str | None = None
     is_global: bool | None = None
+    classes: list[StyleClass] | None = None
