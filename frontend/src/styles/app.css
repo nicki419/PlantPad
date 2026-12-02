@@ -130,6 +130,11 @@ body.dark .code-editor .cm-editor .cm-searchMatch-selected { background: rgba(22
 .gutter { color: var(--text-3); text-align: right; padding: 14px 10px; user-select: none; background: #f5f1e8; border-right: 1px solid var(--border); }
 .static-editor pre { margin: 0; padding: 14px; color: #29261b; white-space: pre; }
 .preview-meta { color: var(--text-3); font-family: var(--font-mono); font-size: 11px; }
+/* Preview header labels are single-line content. The toolbar is a wrapping flex row,
+   so letting flex shrink these below their text width used to break "Preview pending"
+   and "PlantUML SVG" across two lines whenever the pane got tight. Pin them to their
+   content width instead: the toolbar wraps whole controls, never the words inside them. */
+.preview-toolbar .status-pill, .preview-toolbar .preview-meta { flex: 0 0 auto; white-space: nowrap; }
 .preview-canvas { overflow: hidden; background: #ebe7dc; position: relative; cursor: grab; user-select: none; }
 .preview-canvas:active { cursor: grabbing; }
 .rendered-svg-stage { position: absolute; top: 0; left: 0; will-change: transform; background: #fff; border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(31,29,25,.12); }
