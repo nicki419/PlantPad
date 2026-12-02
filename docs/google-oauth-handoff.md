@@ -146,3 +146,94 @@ you land inside PlantPad as admin. Two things about that first sign-in are norma
 
 If any precondition fails, the run stops and reports exactly which one instead of writing
 anything. No secret is ever printed, committed, or pasted into a card.
+
+## Rollback — turning Google sign-in off again
+
+Use this when the client secret has leaked, the Google side must be taken out of the picture,
+or sign-in has to be disabled while debugging.
+
+> **Warning: after this rollback nobody can sign in.** PlantPad keeps enforcing auth
+> (`auth_enabled` stays true because it derives from `PLANTPAD_JWT_SECRET`), and the only
+> account is the password-less admin `niklas.braun30419@gmail.com` — `password_hash IS NULL`,
+> and `google_id` is only filled by a successful Google sign-in. There is no working password
+> login and no second user, so the login form has nothing that can succeed.
+>
+> Before rolling back, sign in and use **Account → Create a password** so a password login
+> exists as a second way in. If you skip that, re-enabling Google is the only way back.
+
+Run these on the PlantPad host. As the `hermes` account they work as written; from your own
+account prefix the filesystem and docker commands with `sudo -u hermes` — the checkout lives
+under `/home/hermes` (mode 700) and Docker needs that user's group membership.
+
+1. Back up the auth database first (users, sessions and invites live in it):
+
+   ```bash
+   docker exec plantpad cp /data/auth.db "/data/auth.db.bak-$(date +%F-%H%M)"
+   ```
+
+2. Blank the two values in `.env`, leaving every other key untouched (the empty values make
+   the app treat Google as unconfigured; a missing line behaves the same):
+
+   ```bash
+   cd /home/hermes/projects/PlantPad
+   sed -i -E 's/^(PLANTPAD_GOOGLE_CLIENT_(ID|SECRET))=.*/\1=/' .env
+   stat -c '%a %U:%G %n' .env     # must stay 600 hermes:hermes
+   ```
+
+3. Recreate the container — no rebuild, a few seconds of downtime. Never add
+   `--remove-orphans`: this compose project also owns `plantpad-staging-1` and
+   `plantpad-staging-2`.
+
+   ```bash
+   docker compose -f docker-compose.host.yml up -d --force-recreate
+   ```
+
+4. Verify the rollback. These are the exact observed responses (rehearsed on the same image
+   with blank credentials before this section was written):
+
+   ```bash
+   curl -s http://127.0.0.1:13000/api/auth/config
+   # {"google_enabled":false,"auth_enabled":true}
+
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:13000/api/auth/google/url
+   # 503  ({"detail":"Google sign-in is not configured"})
+
+   curl -s -o /dev/null -D - 'http://127.0.0.1:13000/api/auth/google/callback'
+   # 307 → https://plantpad.dreamsasi.de/?auth_error=invalid_state
+   ```
+
+   A callback carrying a valid `state` issued before the rollback (within its 10-minute
+   window) lands on `auth_error=not_configured` instead. The login page shows the
+   email/password form with no Google button. API routes still answer 401 without a session —
+   rollback disables Google, it does not disable auth.
+
+5. Kill the credential itself, not just the app's use of it. Blanking `.env` only hides the
+   button; the id/secret stay valid at Google until deleted or reset:
+
+   ```bash
+   rm -f /home/hermes/.hermes/secrets/plantpad_google.env
+   ```
+
+   Then in Google Cloud → APIs & Services → Credentials → the PlantPad web client, either
+   **Reset secret** (if you want to re-enable with the same client later) or **Delete** (if
+   Google sign-in is going away for good). A reset makes the old secret dead immediately.
+
+6. What rollback does **not** do:
+
+   - It does not sign anyone out. Sessions are signed JWTs validated against
+     `PLANTPAD_JWT_SECRET`, not against the `sessions` table, so an existing cookie keeps
+     working for up to 30 days. To force everyone out, rotate `PLANTPAD_JWT_SECRET` to a new
+     value — do not blank it, because `auth_enabled` is defined as "a JWT secret exists".
+   - It does not revert the admin row's email. Re-enabling with `--account` re-points it, so
+     a manual revert is cosmetic only.
+
+7. To turn Google back on, write the handoff file again (Part 2 above) and re-run:
+
+   ```bash
+   cd /home/hermes/projects/PlantPad
+   scripts/enable-google-login.sh --account niklas.braun30419@gmail.com --apply
+   ```
+
+   `PLANTPAD_APP_URL` must remain exactly `https://plantpad.dreamsasi.de`; it is the sole
+   source of the `redirect_uri` Google checks.
+
