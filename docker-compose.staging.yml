@@ -1,0 +1,66 @@
+# Staging environments for PlantPad on dreamsasi.de (host deployment).
+#   docker compose -f docker-compose.staging.yml build          # plantpad:staging from the working tree
+#   docker compose -f docker-compose.staging.yml up -d
+#
+# Each staging env is a fully separate container, image tag and volume, so a
+# deploy here can never touch live (docker-compose.host.yml, 127.0.0.1:13000,
+# ./data, image plantpad:local).
+#
+#   staging-1   s1.plantpad.dreamsasi.de   127.0.0.1:13010   ./data-staging-1
+#   staging-2   s2.plantpad.dreamsasi.de   127.0.0.1:13011   ./data-staging-2
+services:
+  staging-1:
+    build: .
+    image: plantpad:staging
+    container_name: plantpad-staging-1
+    restart: unless-stopped
+    env_file:
+      - .env.staging-1
+    ports:
+      - "127.0.0.1:13010:3000"
+    volumes:
+      - ./data-staging-1:/data
+    environment:
+      - PLANTPAD_DATA_DIR=/data
+      - PLANTPAD_STATIC_DIR=/app/static
+      - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_JAVA_BINARY=java
+      - PLANTPAD_MAX_RENDER_SECONDS=20
+      - PLANTPAD_MAX_SOURCE_BYTES=1048576
+    labels:
+      - "dockflare.enable=true"
+      - "dockflare.hostname=s1.dreamsasi.de"
+      - "dockflare.service=http://plantpad-staging-1:3000"
+      - "dockflare.access.group=personal"
+    networks:
+      - cloudflare-net
+
+  staging-2:
+    build: .
+    image: plantpad:staging
+    container_name: plantpad-staging-2
+    restart: unless-stopped
+    env_file:
+      - .env.staging-2
+    ports:
+      - "127.0.0.1:13011:3000"
+    volumes:
+      - ./data-staging-2:/data
+    environment:
+      - PLANTPAD_DATA_DIR=/data
+      - PLANTPAD_STATIC_DIR=/app/static
+      - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_JAVA_BINARY=java
+      - PLANTPAD_MAX_RENDER_SECONDS=20
+      - PLANTPAD_MAX_SOURCE_BYTES=1048576
+    labels:
+      - "dockflare.enable=true"
+      - "dockflare.hostname=s2.dreamsasi.de"
+      - "dockflare.service=http://plantpad-staging-2:3000"
+      - "dockflare.access.group=personal"
+    networks:
+      - cloudflare-net
+
+networks:
+  cloudflare-net:
+    external: true

@@ -24,7 +24,7 @@ A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed 
 
 - **Backend**: Python 3.13, FastAPI, SQLite (auth + projects + styles), passlib + bcrypt, JWT cookies, Java + PlantUML jar for rendering, CairoSVG + XeTeX for export.
 - **Frontend**: React 19, TypeScript, Vite, CodeMirror 6.
-- **Deploy**: Docker Compose. Multi-stage Dockerfile builds the frontend with Node 20 then runs FastAPI on Python 3.13 slim. Designed to live behind Cloudflare via [DockFlare](https://github.com/dockflare) labels.
+- **Deploy**: Docker Compose. Multi-stage Dockerfile builds the frontend with Node 20 then runs FastAPI on Python 3.13 slim. Designed to live behind Cloudflare via [DockFlare](https://github.com/dockflare) labels. On the dreamsasi host it runs as live plus two staging environments — see [docs/environments.md](docs/environments.md).
 
 ## Quick start (Docker Compose)
 
