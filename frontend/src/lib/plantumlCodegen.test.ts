@@ -67,6 +67,25 @@ describe('class elements', () => {
     });
     expect(source).toContain('class "Service" <<Service>> <<pp-warn>> <<pp-muted>> #FF0000 {');
   });
+
+  it('serializes a document with a shared class and a per-element class', () => {
+    const source = generateClass_({
+      type: 'class',
+      classes: [
+        { id: 'c1', kind: 'class', name: 'Payment', classes: ['warn'], members: [] },
+        { id: 'c2', kind: 'class', name: 'Audit', classes: ['warn'], members: [] },
+        { id: 'c3', kind: 'class', name: 'Logger', classes: ['muted'], members: [] },
+        { id: 'c4', kind: 'class', name: 'Plain', members: [] },
+      ],
+      relationships: [],
+    });
+    expect(source).toContain('class "Payment" <<pp-warn>> {\n}');
+    expect(source).toContain('class "Audit" <<pp-warn>> {\n}');
+    expect(source).toContain('class "Logger" <<pp-muted>> {\n}');
+    expect(source).toContain('class "Plain" {\n}');
+    expect(source.split('\n').filter(line => line.includes('<<pp-warn>>'))).toHaveLength(2);
+    expect(source.split('\n').filter(line => line.includes('<<pp-muted>>'))).toHaveLength(1);
+  });
 });
 
 describe('component elements', () => {

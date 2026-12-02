@@ -1,0 +1,248 @@
+# Style classes: how to use them, and how to migrate
+
+A style no longer has to paint every element the same way. You can define named
+classes in a style and apply each one to the elements that need it — a yellow
+"needs attention" box here, a muted participant there, the rest untouched.
+
+This guide is task-oriented. The design rationale, probes and exact API shapes
+live in [`class-based-styles.md`](./class-based-styles.md).
+
+## Before and after
+
+**Before** — one global style, every element inherits it:
+
+```
+skinparam classBackgroundColor #FDE68A
+skinparam classBorderColor #B45309
+skinparam shadowing false
+```
+
+```plantuml
+@startuml
+class Payment
+class Logger
+@enduml
+```
+
+Both boxes are yellow and there is no way to exempt `Logger`.
+
+**After** — the same look becomes a class that only chosen elements use. The
+style text now carries a class definition:
+
+```
+' PlantPad classes: START
+hide <<pp-warn>> stereotype
+<style>
+.pp-warn {
+  BackgroundColor #FDE68A
+  LineColor #B45309
+  FontColor #7C2D12
+}
+</style>
+' PlantPad classes: END
+skinparam shadowing false
+```
+
+and the diagram marks the element:
+
+```plantuml
+@startuml
+class Payment <<pp-warn>>
+class Logger
+@enduml
+```
+
+`Payment` is yellow, `Logger` keeps the theme. The two marker lines are PlantUML
+comments: they are inert, and they let you see where PlantPad's block starts and
+ends. `hide <<pp-warn>> stereotype` is what keeps the `«pp-warn»` label out of
+the picture — without it PlantUML prints the token next to the element name.
+
+The server prints exactly that block from the structured class definition below,
+so the two routes produce the same text.
+
+## Define a class
+
+### In the app (works today)
+
+1. Open **Style Studio** and switch to **+ Create**.
+2. Toggle **Visual → Code**.
+3. Give the style a name and paste the class block above, keeping your existing
+   `skinparam …` lines after the end marker.
+4. **Save**, then in **Library** choose the style and either **Set global**
+   (every diagram in the project) or **Apply** (the current file — the block is
+   written into the document itself).
+5. Add the class token to an element (§ Apply a class to an element) and render.
+
+> The Style Studio does not have a dedicated **Classes** tab yet, and the
+> properties panel has no class chips yet. Until those ship, the **Code** tab is
+> the way to define classes in the UI; the visual editor still preserves tokens
+> you type (it parses `<<pp-…>>` back into each element, § Apply a class).
+>
+> **Set global** stores the style's text (`source`). A style created *only*
+> through the structured `classes` API field therefore renders correctly through
+> the API but is not yet picked up by that button — use the Code tab if you want
+> the in-app workflow, or use `resolved_source` when calling the render API.
+
+### Through the API (automation, and what the Classes tab will use)
+
+`POST /api/styles` accepts an optional `classes` list alongside the legacy
+`source` text. Authentication is the normal `plantpad_session` cookie.
+
+```json
+{
+  "name": "Review palette",
+  "source": "skinparam shadowing false",
+  "classes": [
+    {
+      "name": "warn",
+      "description": "needs attention",
+      "declarations": [
+        { "property": "BackgroundColor", "value": "#FDE68A" },
+        { "property": "LineColor", "value": "#B45309" },
+        { "property": "FontColor", "value": "#7C2D12" }
+      ],
+      "scopes": []
+    }
+  ]
+}
+```
+
+The response is the style record with the same `classes` plus
+`resolved_source`, the text to render with:
+
+```text
+' PlantPad classes: START
+hide <<pp-warn>> stereotype
+<style>
+.pp-warn {
+  BackgroundColor #FDE68A
+  LineColor #B45309
+  FontColor #7C2D12
+}
+</style>
+' PlantPad classes: END
+skinparam shadowing false
+```
+
+`PATCH /api/styles/{id}` with `classes` replaces the whole list; omit the field
+to leave it alone; send `[]` to clear it. Reads of older styles return
+`classes: []` and `resolved_source` equal to `source` — nothing to backfill.
+
+**Live preview without saving:** `POST /api/render/svg` accepts the same
+`classes` list (plus the legacy `global_style` string). The server composes
+them, so the browser never needs its own copy of the serializer:
+
+```json
+{
+  "source": "@startuml\nclass Payment <<pp-warn>>\nclass Logger\n@enduml",
+  "filename": "diagram.puml",
+  "global_style": "skinparam shadowing false",
+  "classes": [ { "name": "warn", "declarations": [ { "property": "BackgroundColor", "value": "#FDE68A" } ] } ]
+}
+```
+
+### Definition rules
+
+| Field | Rule |
+|---|---|
+| `name` | Trimmed and lowercased. Must match `^[a-z][a-z0-9-]{0,39}$`: lowercase letters, digits and hyphens, starting with a letter, 40 characters max. The token is `pp-<name>` and the selector is `.pp-<name>`. |
+| `name` duplicates | Two classes with the same name (after lowercasing) in one style are rejected. |
+| `declarations` | 1..n `{property, value}` entries, order preserved. |
+| `property` | `^[A-Za-z][A-Za-z0-9]{0,39}$`. Use one of the curated properties — `BackgroundColor, LineColor, FontColor, FontName, FontSize, LineThickness, RoundCorner, Padding, shadowing`; other identifiers are accepted with a warning because PlantUML ignores unknown properties silently. |
+| `value` | One line, ≤ 200 characters, no newline, carriage return, `{`, `}` or `;`. Examples: `#FDE68A`, `red`, `2`, `true`, `"IBM Plex Sans"`. |
+| repeated property | Last value wins; the declaration keeps its first position. |
+| `scopes` | `[]` (default) applies everywhere. Otherwise a subset of `classDiagram`, `sequenceDiagram`, `activityDiagram`, `componentDiagram`, `stateDiagram`, `usecase`. |
+
+The `pp-` prefix is PlantPad's namespace in stereotype space. That is why a
+class may be called `interface` or `actor` without colliding with PlantUML's
+own kinds or with a semantic stereotype such as `<<Service>>`. A hand-written
+stereotype that starts with `pp-` is reserved for classes.
+
+## Apply a class to an element
+
+Put the token after the element's name (and after any semantic stereotype),
+before an inline colour:
+
+```plantuml
+class Payment <<pp-warn>>
+class Service <<Service>> <<pp-warn>> #FF0000
+```
+
+- **Several classes:** list them in the order of precedence, e.g.
+  `class Audit <<pp-warn>> <<pp-muted>>`. The first one that declares a
+  property wins that property; non-conflicting properties from later classes
+  still apply.
+- **Where it works:** class, participant, component, action/activity node,
+  state, usecase and mindmap node. Gantt tasks and C4 macros cannot carry them.
+- **Editors:** in the text editor, type the token. In the visual editor it
+  survives round-trips — the parser reads `<<pp-…>>` into that element's
+  `classes` list and the code generator writes it back — but there is no chip
+  picker in the properties panel yet, so add it in the text editor.
+- A token with no matching definition is **not an error**: PlantUML renders it
+  harmlessly and the render API reports it in `RenderResponse.warnings` as
+  `unresolved style class 'typo' (no definition in the active style)`. The
+  status-bar/chip display of these warnings is still landing, so when an
+  element does not change colour, check the render response's `warnings`.
+
+## Naming and precedence rules
+
+Precedence, highest first:
+
+1. **Inline colour** on the element (`#FF0000`) wins the background colour over
+   every class. Properties the class sets that the element does not (e.g. line
+   colour) still apply.
+2. **Classes, in the order written on the element.** First class wins a
+   conflict; later classes fill in the rest. Stylesheet declaration order does
+   not matter.
+3. **Legacy global style text** (`skinparam …`) and PlantUML defaults.
+
+Inside one class, a repeated property uses its last value. A `<style>` block
+written inside the document sits below the injected sheet and therefore wins
+against a same-name selector — that is the escape hatch for one-off overrides.
+
+## Errors and warnings
+
+| Situation | Result |
+|---|---|
+| Bad name, duplicate name, empty declarations, bad property/value, unknown scope | `422` with `{"detail": {"error": "…", "field": "classes[0].name", "rule": "invalid-name"}}`; nothing is stored or rendered. |
+| Property outside the curated list | Saved and rendered; `warnings` contains `unknown style property 'Banana' in class 'warn'`. |
+| Element references an undefined class | Rendered; `warnings` contains `unresolved style class 'worn' (no definition in the active style)`. |
+| Class defined but unused | Emitted normally, no warning. |
+| Class renamed or deleted | Existing documents keep their old token and start warning as unresolved; nothing is rewritten behind your back. |
+
+## Migrating an existing style safely
+
+1. Leave the style's `source` text as it is. When no class is defined, the
+   composed text is **byte-identical** to the old text — no new markers, no
+   `hide` lines, same injection point, same exports. Existing styles and
+   documents keep rendering exactly as before. This is pinned by tests in
+   `backend/tests/test_style_classes_e2e.py` (`test_legacy_render_bytes_are_unchanged`,
+   and a real-render SVG byte comparison).
+2. Optionally move one rule at a time from `skinparam` text into a class:
+   define `.pp-<name>`, add the token to the elements that should keep that look,
+   and remove the now-redundant `skinparam` line. If a property should still
+   apply to everything, leave it in `skinparam`.
+3. Classes are additive across styles and sharing: `GET /api/styles`,
+   `GET /api/styles/{id}` and the shared-style endpoints all return `classes`
+   and `resolved_source`, so sharing a style carries its classes.
+
+Back-compat guarantees, in one place:
+
+- A style with `classes: []` (every existing row) composes to `source`
+  unchanged; `classes IS NULL` reads as `[]`.
+- Elements without tokens generate identical PlantUML text; no `hide` line is
+  added when no class exists, so semantic stereotypes stay visible.
+- `POST /api/export/*` is unchanged — it still takes already-composed text.
+- `POST /api/render/svg` without `classes` behaves as before; the new
+  `classes` field is additive and validated before PlantUML runs.
+- Older clients that ignore `classes` / `resolved_source` keep working.
+
+## Known limitations
+
+- The Style Studio **Classes** tab and the properties-panel class chips are not
+  in this release (rollout steps 4–5 of the spec). Use the Code tab or the API.
+- No `:hover`, `@media` or per-element CSS: a render is a static SVG. `scopes`
+  models diagram sections only.
+- Applying a class by hand means writing the `hide <<pp-…>> stereotype` line
+  too if you author the `<style>` block yourself; the structured `classes`
+  route emits it for you.

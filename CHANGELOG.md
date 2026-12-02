@@ -5,6 +5,19 @@ Newest first.
 
 ## Unreleased
 
+### Added
+
+- **Named style classes** — a style can now define reusable classes
+  (`BackgroundColor`, `LineColor`, `FontColor`, scopes, …) and elements opt in
+  with a `<<pp-name>>` token, instead of every element inheriting one global
+  style. Classes are stored per style (`classes`), composed server-side into the
+  existing `<style>` injection, and reported as `resolved_source`; the render
+  endpoint accepts unsaved classes for live preview and reports unresolved
+  references as warnings. Documents and styles that use no classes render
+  byte-identically to before. Design: `docs/class-based-styles.md`; usage and
+  migration: `docs/style-classes-guide.md`. The Style Studio classes tab and
+  properties-panel chips are still to come.
+
 ### Removed
 
 - **AI assistant ("Planty")** — the whole feature is gone: the sidebar panel and
