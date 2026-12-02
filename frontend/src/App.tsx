@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
@@ -70,6 +70,9 @@ function collectFolderPaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'folder' ? [n.path, ...collectFolderPaths(n.children ?? [])] : []);
 }
 
+type WorkspaceVisit = { projectId: number; treeRequest: number };
+type PendingSave = { visit: WorkspaceVisit; path: string; content: string };
+
 export function App() {
   const [settings, setSettings] = useState<PlantPadSettings>(() => loadSettings());
   const [renderMode, setRenderMode] = useState<RenderMode>(() => loadSettings().renderMode);
@@ -87,10 +90,16 @@ export function App() {
   const workspaceId = route.kind === 'workspace' ? route.id : null;
   const activeProject = workspaceId != null ? projects.find(p => p.id === workspaceId) ?? null : null;
 
+  // Workspace caches belong to a single visit, even when returning to the same project.
+  const [workspaceProjectId, setWorkspaceProjectId] = useState<number>();
+  const workspaceVisitRef = useRef<WorkspaceVisit | null>(null);
+
   // Tabs
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const activeTab = openTabs.find(t => t.id === activeTabId) ?? null;
+  const activeTab = workspaceProjectId === activeProject?.id
+    ? openTabs.find(t => t.id === activeTabId) ?? null
+    : null;
   const tabStripRef = useRef<HTMLDivElement | null>(null);
 
   // The tab strip scrolls horizontally once the tabs outgrow the pane; keep the
@@ -109,6 +118,8 @@ export function App() {
   // Documents cache: path -> content
   const [documents, setDocuments] = useState<Record<string, string>>({});
   const [savedDocuments, setSavedDocuments] = useState<Record<string, string>>({});
+  const pendingSaveRef = useRef<PendingSave | null>(null);
+  const savingRef = useRef(new Map<string, { content: string; done: Promise<void> }>());
 
   // File tree
   const [tree, setTree] = useState<FileNode[]>([]);
@@ -276,29 +287,35 @@ export function App() {
   const handleRetryProjects = loadProjects;
 
   // --- Tree ---
-  async function refreshTree(projectId = activeProject?.id): Promise<FileNode[]> {
-    if (!projectId) {
-      setTree([]);
-      return [];
-    }
-    const nodes = await fetchWorkspaceTree(projectId);
-    setTree(nodes);
-    return nodes;
+  async function refreshTree(projectId = activeProject?.id): Promise<void> {
+    const visit = workspaceVisitRef.current;
+    if (!visit || visit.projectId !== projectId) return;
+    const request = ++visit.treeRequest;
+    const nodes = await fetchWorkspaceTree(visit.projectId);
+    if (workspaceVisitRef.current === visit && visit.treeRequest === request) setTree(nodes);
   }
 
-  useEffect(() => {
-    if (!activeProject) {
-      setTree([]);
-      return;
-    }
+  // Reset the workspace before painting the new project.
+  useLayoutEffect(() => {
+    setTree([]);
     setOpenTabs([]);
     setActiveTabId(null);
     setDocuments({});
     setSavedDocuments({});
     renderCacheRef.current = {};
-    refreshTree(activeProject.id)
-      .then(() => setStatusMessage(`project: ${activeProject.name}`))
-      .catch(() => setStatusMessage('backend offline'));
+    setWorkspaceProjectId(activeProject?.id);
+    if (!activeProject) return;
+
+    const visit = { projectId: activeProject.id, treeRequest: 0 };
+    workspaceVisitRef.current = visit;
+    refreshTree(visit.projectId)
+      .then(() => {
+        if (workspaceVisitRef.current === visit) setStatusMessage(`project: ${activeProject.name}`);
+      })
+      .catch(() => {
+        if (workspaceVisitRef.current === visit) setStatusMessage('backend offline');
+      });
+    return () => { workspaceVisitRef.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProject?.id]);
 
@@ -354,7 +371,8 @@ export function App() {
   }, [activeTabId]);
 
   // --- Tab management ---
-  const source = documents[activeTab?.path ?? ''] ?? '';
+  const activeContent = activeTab ? documents[activeTab.path] : undefined;
+  const source = activeContent ?? '';
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
 
   function openTab(path: string, content: string) {
@@ -383,29 +401,60 @@ export function App() {
   }
 
   // --- File operations ---
+  const persistDocument = useCallback(({ visit, path, content }: PendingSave) => {
+    const pending = pendingSaveRef.current;
+    if (pending?.visit === visit && pending.path === path && pending.content === content) {
+      pendingSaveRef.current = null;
+    }
+
+    const key = `${visit.projectId}:${path}`;
+    const saves = savingRef.current;
+    const previous = saves.get(key);
+    // Keep writes to one file ordered, and reuse an identical save already in flight.
+    const write = previous?.content === content ? previous.done
+      : previous ? previous.done.catch(() => {}).then(() => saveFile(path, content, visit.projectId))
+      : saveFile(path, content, visit.projectId);
+    const done = write.then(() => {
+      if (workspaceVisitRef.current === visit) setSavedDocuments(s => ({ ...s, [path]: content }));
+    }).finally(() => {
+      if (saves.get(key)?.done === done) saves.delete(key);
+    });
+    saves.set(key, { content, done });
+    return done;
+  }, []);
+
   const handleOpenPath = async (path: string) => {
-    if (!activeProject) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeProject || visit?.projectId !== activeProject.id) return;
     if (documents[path] !== undefined) {
       openTab(path, documents[path]);
       return;
     }
     try {
-      const content = await openFile(path, activeProject.id);
+      // A quick return to a project must not read before its departure save lands.
+      await savingRef.current.get(`${visit.projectId}:${path}`)?.done.catch(() => {});
+      if (workspaceVisitRef.current !== visit) return;
+      const content = await openFile(path, visit.projectId);
+      if (workspaceVisitRef.current !== visit) return;
       openTab(path, content);
       setStatusMessage(`opened ${path}`);
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'failed to open file');
+      if (workspaceVisitRef.current === visit) {
+        setStatusMessage(error instanceof Error ? error.message : 'failed to open file');
+      }
     }
   };
 
   const handleSave = async () => {
-    if (!activeTab || !activeProject) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeTab || !activeProject || visit?.projectId !== activeProject.id) return;
     try {
-      await saveFile(activeTab.path, source, activeProject.id);
-      setSavedDocuments(s => ({ ...s, [activeTab.path]: source }));
-      setStatusMessage(`saved ${activeTab.path}`);
+      await persistDocument({ visit, path: activeTab.path, content: source });
+      if (workspaceVisitRef.current === visit) setStatusMessage(`saved ${activeTab.path}`);
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'save failed');
+      if (workspaceVisitRef.current === visit) {
+        setStatusMessage(error instanceof Error ? error.message : 'save failed');
+      }
     }
   };
 
@@ -430,26 +479,48 @@ export function App() {
     setStatusMessage(`formatted${bits.length ? ` · ${bits.join(', ')}` : ''}`);
   };
 
-  // Autosave: debounce 1.5s after the latest edit, persist per-user via the project.
-  useEffect(() => {
-    if (!activeTab || !activeProject) return;
-    const path = activeTab.path;
-    const current = documents[path];
-    if (current === undefined) return;
-    if (savedDocuments[path] === current) return;
-    const timer = window.setTimeout(() => {
-      saveFile(path, current, activeProject.id)
-        .then(() => {
-          setSavedDocuments(s => ({ ...s, [path]: current }));
-          setStatusMessage('autosaved');
-        })
-        .catch(err => {
+  function runAutosave(pending: PendingSave) {
+    if (pendingSaveRef.current !== pending) return;
+    void persistDocument(pending)
+      .then(() => {
+        if (workspaceVisitRef.current === pending.visit) setStatusMessage('autosaved');
+      })
+      .catch(err => {
+        if (workspaceVisitRef.current === pending.visit) {
           setStatusMessage(err instanceof Error ? `autosave failed: ${err.message}` : 'autosave failed');
-        });
-    }, 1500);
+        }
+      });
+  }
+
+  // Flush only when the project/tab is left, not when an edit resets the debounce.
+  useEffect(() => {
+    const visit = workspaceVisitRef.current;
+    const path = activeTab?.path;
+    if (!visit || path === undefined) return;
+    return () => {
+      const pending = pendingSaveRef.current;
+      if (pending?.visit === visit && pending.path === path) runAutosave(pending);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProject?.id, activeTab?.path]);
+
+  // A save already queued for this file is the next baseline. In particular,
+  // undoing back to the last saved text while a newer write is in flight needs a save.
+  useEffect(() => {
+    const visit = workspaceVisitRef.current;
+    if (!activeTab || !activeProject || visit?.projectId !== activeProject.id || activeContent === undefined) return;
+    const path = activeTab.path;
+    const baseline = savingRef.current.get(`${visit.projectId}:${path}`)?.content ?? savedDocuments[path];
+    if (baseline === activeContent) {
+      pendingSaveRef.current = null;
+      return;
+    }
+    const pending = { visit, path, content: activeContent };
+    pendingSaveRef.current = pending;
+    const timer = window.setTimeout(() => runAutosave(pending), 1500);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documents, activeTab?.path, activeProject?.id]);
+  }, [activeProject?.id, activeTab?.path, activeContent]);
 
   const handleManualRender = () => {
     if (!activeTab || !activeProject) return;
@@ -497,6 +568,14 @@ export function App() {
     }
   };
 
+  // A file mutation that already succeeded must not flush to its old path.
+  function discardPendingSave(projectId: number, path: string, folder = false) {
+    const pending = pendingSaveRef.current;
+    if (pending?.visit.projectId === projectId && (folder ? pending.path.startsWith(path + '/') : pending.path === path)) {
+      pendingSaveRef.current = null;
+    }
+  }
+
   const handleRename = async (node: FileNode) => {
     if (node.type !== 'file' || !activeProject) return;
     let requestedPath: string;
@@ -506,6 +585,7 @@ export function App() {
     if (!newPath || newPath === node.path) return;
     try {
       const payload = await renameFile(node.path, newPath, activeProject.id);
+      discardPendingSave(activeProject.id, node.path);
       const renamedPath = payload.path;
       setDocuments(d => { const n = { ...d }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
@@ -547,6 +627,7 @@ export function App() {
     catch { return; }
     try {
       await deleteFile(node.path, activeProject.id);
+      discardPendingSave(activeProject.id, node.path);
       setDocuments(d => { const n = { ...d }; delete n[node.path]; return n; });
       setSavedDocuments(s => { const n = { ...s }; delete n[node.path]; return n; });
       delete renderCacheRef.current[node.path];
@@ -564,6 +645,7 @@ export function App() {
     catch { return; }
     try {
       await deleteFolder(node.path, activeProject.id);
+      discardPendingSave(activeProject.id, node.path, true);
       const folderPrefix = node.path + '/';
       setOpenTabs(tabs => tabs.filter(t => !t.path.startsWith(folderPrefix)));
       setDocuments(d => { const n = { ...d }; for (const k of Object.keys(n)) if (k.startsWith(folderPrefix)) delete n[k]; return n; });
@@ -585,6 +667,7 @@ export function App() {
     if (newPath === sourcePath) return;
     try {
       const payload = await renameFile(sourcePath, newPath, activeProject.id);
+      discardPendingSave(activeProject.id, sourcePath);
       setDocuments(d => { const n = { ...d }; if (sourcePath in n) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (sourcePath in s) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       if (sourcePath in renderCacheRef.current) {
@@ -633,7 +716,8 @@ export function App() {
   };
 
   const handleDownloadFile = () => {
-    if (!activeProject || !activeTab || downloadingKey) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeProject || !activeTab || downloadingKey || visit?.projectId !== activeProject.id) return;
     const path = activeTab.path;
     const content = documents[path] ?? '';
     void runDownload(
@@ -642,9 +726,12 @@ export function App() {
       `downloaded ${path}`,
       // Download what the editor shows, not a stale copy on disk.
       async () => {
-        if (savedDocuments[path] === content) return;
-        await saveFile(path, content, activeProject.id);
-        setSavedDocuments((s: Record<string, string>) => ({ ...s, [path]: content }));
+        const saving = savingRef.current.get(`${visit.projectId}:${path}`);
+        if ((saving?.content ?? savedDocuments[path]) !== content) {
+          await persistDocument({ visit, path, content });
+        } else {
+          await saving?.done;
+        }
       }
     );
   };
