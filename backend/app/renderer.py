@@ -8,8 +8,9 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from . import style_sheet
 from .config import settings
-from .models import RenderResponse
+from .models import RenderResponse, StyleClass
 
 _WIDTH_RE = re.compile(r'<svg\b[^>]*\bwidth="(?P<value>\d+)', re.IGNORECASE)
 _HEIGHT_RE = re.compile(r'<svg\b[^>]*\bheight="(?P<value>\d+)', re.IGNORECASE)
@@ -79,7 +80,12 @@ def _extract_error_message(svg: str | None) -> str | None:
     return matches[-1].strip() or None
 
 
-def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | None = None) -> RenderResponse:
+def render_svg(
+    source: str,
+    filename: str = 'diagram.puml',
+    global_style: str | None = None,
+    classes: list[StyleClass] | None = None,
+) -> RenderResponse:
     if len(source.encode('utf-8')) > settings.max_source_bytes:
         raise HTTPException(status_code=413, detail='PlantUML source exceeds maximum size')
 
@@ -87,15 +93,24 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
     if not safe_name.endswith(('.puml', '.plantuml', '.iuml')):
         safe_name = f'{safe_name}.puml'
 
-    # Inject global_style after @startuml if provided
+    try:
+        normalized, class_warnings = style_sheet.validate_classes(classes)
+    except style_sheet.StyleClassesInvalid as exc:
+        raise HTTPException(status_code=422, detail=exc.detail) from exc
+
+    composed = style_sheet.compose_global_style(normalized, global_style)
+    reference_warnings = style_sheet.unresolved_references(source, normalized, composed)
+    pre_warnings = class_warnings + reference_warnings
+
+    # Inject the composed style after @startuml if provided.
     effective_source = source
-    if global_style:
+    if composed:
         lines = source.split('\n')
         insert_at = next(
             (i + 1 for i, line in enumerate(lines) if line.strip().startswith('@startuml')),
             0
         )
-        lines.insert(insert_at, global_style)
+        lines.insert(insert_at, composed)
         effective_source = '\n'.join(lines)
     effective_source = _sanitize_source(effective_source)
 
@@ -121,9 +136,12 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
                 check=False,
             )
         except subprocess.TimeoutExpired:
-            return RenderResponse(ok=False, error='PlantUML render timed out', details=f'Timeout after {settings.max_render_seconds}s')
+            return RenderResponse(
+                ok=False, error='PlantUML render timed out',
+                details=f'Timeout after {settings.max_render_seconds}s', warnings=pre_warnings,
+            )
         except FileNotFoundError as exc:
-            return RenderResponse(ok=False, error='PlantUML runtime not available', details=str(exc))
+            return RenderResponse(ok=False, error='PlantUML runtime not available', details=str(exc), warnings=pre_warnings)
 
         output_path = input_path.with_suffix('.svg')
         elapsed_ms = int((time.perf_counter() - start) * 1000)
@@ -157,9 +175,10 @@ def render_svg(source: str, filename: str = 'diagram.puml', global_style: str | 
                 line=_extract_error_line(details_text) or _extract_error_line(error_svg or ''),
                 details=display_details,
                 render_ms=elapsed_ms,
+                warnings=pre_warnings,
             )
 
         svg = error_svg or ''
         width, height = _extract_svg_dimensions(svg)
-        warnings = [details_text] if details_text else []
+        warnings = pre_warnings + ([details_text] if details_text else [])
         return RenderResponse(ok=True, svg=svg, width=width, height=height, render_ms=elapsed_ms, warnings=warnings)

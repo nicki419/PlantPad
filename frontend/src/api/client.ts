@@ -84,11 +84,24 @@ export async function saveFile(path: string, content: string, projectId: number)
   });
 }
 
+export interface StyleDeclaration {
+  property: string;
+  value: string;
+}
+
+export interface StyleClass {
+  name: string;
+  description?: string;
+  declarations: StyleDeclaration[];
+  scopes?: string[];
+}
+
 export async function renderSvg(
   source: string,
   filename?: string,
   globalStyle?: string,
-  projectId?: number
+  projectId?: number,
+  classes?: StyleClass[],
 ): Promise<RenderResult> {
   return request<RenderResult>(`/api/render/svg${projectId ? `?${projectQuery(projectId)}` : ''}`, {
     method: 'POST',
@@ -96,6 +109,7 @@ export async function renderSvg(
       source,
       filename: filename ?? 'diagram.puml',
       global_style: globalStyle ?? null,
+      classes: classes ?? null,
     }),
   });
 }

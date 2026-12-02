@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -59,6 +61,7 @@ class RenderRequest(BaseModel):
     source: str
     filename: str = 'diagram.puml'
     global_style: str | None = None
+    classes: list[StyleClass] | None = None
 
 
 class ExportOptions(BaseModel):

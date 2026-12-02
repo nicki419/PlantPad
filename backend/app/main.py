@@ -128,7 +128,7 @@ def render_svg(
     # Style Studio previews etc. don't have a project, but still require auth.
     if project is not None:
         require_project_access(project, current_user, 'viewer')
-    return renderer.render_svg(payload.source, payload.filename, payload.global_style)
+    return renderer.render_svg(payload.source, payload.filename, payload.global_style, payload.classes)
 
 
 @app.post('/api/export/{export_kind}')
