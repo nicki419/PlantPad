@@ -926,9 +926,12 @@ export function App() {
   }
   if (!activeProject) return <div className="app-loading">Loading…</div>;
 
-  const splitStyle = paneMode === 'editor' ? { gridTemplateColumns: '1fr 0px 0px' }
-    : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
-    : { gridTemplateColumns: `${splitPercent}fr 6px ${100 - splitPercent}fr` };
+  // minmax(0, …) keeps each track shrinkable: bare `fr` tracks take their automatic
+  // minimum from the pane's min-content, which let a wide preview toolbar force the
+  // split (and the whole page) wider than the viewport below ~1160px.
+  const splitStyle = paneMode === 'editor' ? { gridTemplateColumns: 'minmax(0, 1fr) 0px 0px' }
+    : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px minmax(0, 1fr)' }
+    : { gridTemplateColumns: `minmax(0, ${splitPercent}fr) 6px minmax(0, ${100 - splitPercent}fr)` };
 
   const downloadingProjectId = downloadingKey?.startsWith('project:')
     ? Number(downloadingKey.slice('project:'.length))

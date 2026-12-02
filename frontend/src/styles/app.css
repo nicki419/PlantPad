@@ -10,8 +10,10 @@
 body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); overflow: hidden; }
 button, input { font: inherit; }
 button { cursor: pointer; }
-.app { height: 100vh; display: grid; grid-template-rows: 46px 1fr 26px; }
-.hdr { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: rgba(251,250,246,.92); }
+.app { height: 100vh; display: grid; grid-template-rows: auto 1fr 26px; grid-template-columns: minmax(0, 1fr); }
+/* min-height keeps the 46px single-row look; flex-wrap lets the header reflow into a
+   second row instead of pushing the whole page wider than the viewport. */
+.hdr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; row-gap: 6px; min-height: 46px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: rgba(251,250,246,.92); }
 .hdr-brand { display: flex; align-items: center; gap: 9px; min-width: 172px; }
 .hdr-logo { width: 27px; height: 27px; border-radius: 7px; display: grid; place-items: center; background: var(--accent); color: white; font-weight: 800; }
 .hdr-name { font-weight: 700; line-height: 1; } .hdr-name small { display: block; color: var(--text-3); font-size: 10px; font-weight: 500; margin-top: 3px; }
@@ -23,7 +25,7 @@ button { cursor: pointer; }
 .kbd { font-family: var(--font-mono); font-size: 10px; opacity: .72; }
 .status-pill { border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; font-size: 12px; }
 .status-pill.live { color: var(--green); border-color: rgba(21,128,61,.25); background: rgba(21,128,61,.08); } .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
-.workspace { display: grid; grid-template-columns: 260px 1fr; min-height: 0; }
+.workspace { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 0; }
 .sidebar { border-right: 1px solid var(--border); background: #f4f0e6; padding: 12px; display: flex; flex-direction: column; min-height: 0; gap: 10px; }
 .side-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--text-3); } .side-actions { display: flex; gap: 6px; }
 .searchbox { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 7px 9px; }
@@ -49,10 +51,16 @@ button { cursor: pointer; }
 .tab { flex: 0 0 200px; width: 200px; min-width: 0; max-width: 200px; display: flex; align-items: center; padding: 10px 13px 9px; color: var(--text-3); border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; font-size: 12px; white-space: nowrap; overflow: hidden; cursor: pointer; }
 .tab-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab.active { background: var(--panel); border-color: var(--border); color: var(--text); } .dirty { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
-.split { display: grid; grid-template-columns: minmax(360px, 50%) 6px minmax(360px, 50%); min-height: 0; }
+/* Split columns are set inline from splitStyle (App.tsx); keep this fallback shrinkable too. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 6px minmax(0, 1fr); min-height: 0; }
 .split-handle { background: linear-gradient(90deg, transparent, var(--border), transparent); cursor: col-resize; }
-.editor-pane, .preview-pane { min-width: 0; min-height: 0; display: grid; grid-template-rows: 35px 1fr; background: var(--panel); }
-.pane-toolbar, .preview-toolbar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 12px; }
+/* The pane bodies are a two-row grid whose only column must track the pane width:
+   minmax(0, 1fr) stops a wide toolbar/canvas from stretching the implicit column past
+   the split track (which used to push the page wider than the viewport). */
+.editor-pane, .preview-pane { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: var(--panel); }
+.pane-toolbar, .preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; min-height: 35px; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 12px; }
+.pane-toolbar { min-width: 0; }
+.pane-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-editor { min-height: 0; overflow: hidden; background: var(--editor-bg); }
 .code-editor .cm-editor { height: 100%; }
 .code-editor .cm-focused { outline: none; }

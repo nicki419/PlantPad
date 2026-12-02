@@ -125,7 +125,9 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
     return (
       <section className={`editor-pane${maximized ? ' maximized' : ''}`}>
         <div className="pane-toolbar">
-          <strong>{path.split('/').slice(0, -1).join(' / ') || 'workspace'}</strong> / {path.split('/').pop() || '—'}{dirty && <span className="accent"> ●</span>}
+          <span className="pane-path">
+            <strong>{path.split('/').slice(0, -1).join(' / ') || 'workspace'}</strong> / {path.split('/').pop() || '—'}{dirty && <span className="accent"> ●</span>}
+          </span>
           <span style={{ flex: 1 }} />
           <button className="btn sm icon" title={maximized ? 'Restore split' : 'Maximize editor'} onClick={onMaximize}>⤢</button>
         </div>
