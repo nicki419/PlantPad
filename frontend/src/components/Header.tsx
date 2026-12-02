@@ -5,7 +5,7 @@ import type { RenderMode } from '../types';
 import type { ExportFormat } from '../api/client';
 import { FORMATS as EXPORT_FORMATS } from './ExportModal';
 
-type MenuItemDef =
+export type MenuItemDef =
   | { sep: true }
   | {
       sep?: false;
@@ -18,7 +18,7 @@ type MenuItemDef =
       submenu?: MenuItemDef[];
     };
 
-function MenuDropdown({
+export function MenuDropdown({
   items,
   onClose,
   label,
