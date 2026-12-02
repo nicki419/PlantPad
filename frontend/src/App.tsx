@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
@@ -23,11 +23,13 @@ import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { ProjectSettingsDialog } from './components/projects/ProjectSettingsDialog';
+import { ProjectsLanding } from './components/projects/ProjectsLanding';
 import { VisualEditor } from './components/VisualEditor';
 import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
+import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -68,6 +70,9 @@ function collectFolderPaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'folder' ? [n.path, ...collectFolderPaths(n.children ?? [])] : []);
 }
 
+type WorkspaceVisit = { projectId: number; treeRequest: number };
+type PendingSave = { visit: WorkspaceVisit; path: string; content: string };
+
 export function App() {
   const [settings, setSettings] = useState<PlantPadSettings>(() => loadSettings());
   const [renderMode, setRenderMode] = useState<RenderMode>(() => loadSettings().renderMode);
@@ -78,12 +83,23 @@ export function App() {
   const [splitPercent, setSplitPercent] = useState<number>(() => (loadSettings() as any).splitPercent ?? 50);
 
   const [projects, setProjects] = useState<Project[]>([]);
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [projectsStatus, setProjectsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [routeNotice, setRouteNotice] = useState<string | null>(null);
+  const route = useRoute();
+  const workspaceId = route.kind === 'workspace' ? route.id : null;
+  const activeProject = workspaceId != null ? projects.find(p => p.id === workspaceId) ?? null : null;
+
+  // Workspace caches belong to a single visit, even when returning to the same project.
+  const [workspaceProjectId, setWorkspaceProjectId] = useState<number>();
+  const workspaceVisitRef = useRef<WorkspaceVisit | null>(null);
 
   // Tabs
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const activeTab = openTabs.find(t => t.id === activeTabId) ?? null;
+  const activeTab = workspaceProjectId === activeProject?.id
+    ? openTabs.find(t => t.id === activeTabId) ?? null
+    : null;
   const tabStripRef = useRef<HTMLDivElement | null>(null);
 
   // The tab strip scrolls horizontally once the tabs outgrow the pane; keep the
@@ -102,6 +118,8 @@ export function App() {
   // Documents cache: path -> content
   const [documents, setDocuments] = useState<Record<string, string>>({});
   const [savedDocuments, setSavedDocuments] = useState<Record<string, string>>({});
+  const pendingSaveRef = useRef<PendingSave | null>(null);
+  const savingRef = useRef(new Map<string, { content: string; done: Promise<void> }>());
 
   // File tree
   const [tree, setTree] = useState<FileNode[]>([]);
@@ -200,72 +218,112 @@ export function App() {
     });
   }
 
+  const loadProjects = useCallback(async () => {
+    setProjectsStatus('loading');
+    setProjectsError(null);
+    try {
+      const loaded = await projectsApi.list({ includeArchived: true });
+      setProjects(loaded);
+      setProjectsStatus('ready');
+      return true;
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : 'Failed to load projects.');
+      setProjectsStatus('error');
+      return false;
+    }
+  }, []);
+
   useEffect(() => {
     if (authEnabled && !user) return;
-    projectsApi.list()
-      .then(loaded => {
-        setProjects(loaded);
-        setActiveProject(current => current ?? loaded[0] ?? null);
-        if (loaded.length === 0) setStatusMessage('No projects yet. Create one from the project switcher.');
-      })
-      .catch(error => setStatusMessage(error instanceof Error ? error.message : 'failed to load projects'));
-  }, [authEnabled, user]);
-
-  // --- Project management (the switcher itself is navigation-only) ---
-  const handleCreateProject = async (name: string) => {
-    const created = await projectsApi.create(name);
-    const loaded = await projectsApi.list();
-    setProjects(loaded);
-    const fresh = loaded.find(project => project.id === created.id) ?? created;
-    setActiveProject(fresh);
-    setStatusMessage(`created project: ${fresh.name}`);
-  };
-
-  const handleRenameProject = async (project: Project, name: string) => {
-    await projectsApi.rename(project.id, name);
-    const loaded = await projectsApi.list();
-    setProjects(loaded);
-    setActiveProject(current => (
-      current && current.id === project.id
-        ? loaded.find(p => p.id === project.id) ?? { ...current, name }
-        : current
-    ));
-    setStatusMessage(`renamed project to ${name}`);
-  };
-
-  const handleDeleteProject = async (project: Project) => {
-    await projectsApi.remove(project.id);
-    const loaded = await projectsApi.list();
-    setProjects(loaded);
-    setActiveProject(current => (current && current.id === project.id ? loaded[0] ?? null : current));
-    setShowProjectSettings(false);
-    setStatusMessage(`deleted project: ${project.name}`);
-  };
-
-  // --- Tree ---
-  async function refreshTree(projectId = activeProject?.id): Promise<FileNode[]> {
-    if (!projectId) {
-      setTree([]);
-      return [];
-    }
-    const nodes = await fetchWorkspaceTree(projectId);
-    setTree(nodes);
-    return nodes;
-  }
+    void loadProjects();
+  }, [authEnabled, user, loadProjects]);
 
   useEffect(() => {
-    if (!activeProject) {
-      setTree([]);
-      return;
+    if (window.location.pathname === '/') navigate(OVERVIEW_PATH, { replace: true });
+  }, []);
+
+  useEffect(() => {
+    if (route.kind === 'notfound') {
+      navigate(OVERVIEW_PATH, { replace: true });
+    } else if (route.kind === 'workspace' && projectsStatus === 'ready' && !activeProject) {
+      setRouteNotice('Project not found or you no longer have access.');
+      navigate(OVERVIEW_PATH, { replace: true });
+    } else if (route.kind !== 'overview') {
+      setRouteNotice(null);
     }
+  }, [route.kind, projectsStatus, activeProject]);
+
+  useEffect(() => { setShowProjectSettings(false); }, [workspaceId]);
+
+  // --- Project management (the switcher itself is navigation-only) ---
+  const handleOpenProject = (id: number) => {
+    setRouteNotice(null);
+    navigate(projectPath(id));
+  };
+
+  const handleCreateProject = async (name: string) => {
+    const created = await projectsApi.create(name);
+    if (!await loadProjects()) setProjects(current => [...current, created]);
+    setStatusMessage(`created project: ${created.name}`);
+    handleOpenProject(created.id);
+  };
+
+  const handleRenameProjectById = async (id: number, name: string) => {
+    const renamed = await projectsApi.rename(id, name);
+    if (!await loadProjects()) setProjects(current => current.map(p => p.id === id ? renamed : p));
+    setStatusMessage(`renamed project to ${name}`);
+  };
+  const handleRenameProject = (project: Project, name: string) => handleRenameProjectById(project.id, name);
+
+  const handleDeleteProjectById = async (id: number) => {
+    const project = projects.find(p => p.id === id);
+    await projectsApi.remove(id);
+    const refreshed = await loadProjects();
+    setShowProjectSettings(false);
+    if (id === workspaceId) navigate(OVERVIEW_PATH);
+    if (!refreshed) setProjects(current => current.filter(p => p.id !== id));
+    setStatusMessage(project ? `deleted project: ${project.name}` : 'deleted project');
+  };
+  const handleDeleteProject = (project: Project) => handleDeleteProjectById(project.id);
+
+  const handleArchiveProject = async (project: Project | number, archived: boolean) => {
+    const id = typeof project === 'number' ? project : project.id;
+    const updated = await projectsApi.archive(id, archived);
+    if (!await loadProjects()) setProjects(current => current.map(p => p.id === id ? updated : p));
+    if (archived && id === workspaceId) navigate(OVERVIEW_PATH);
+  };
+  const handleRetryProjects = loadProjects;
+
+  // --- Tree ---
+  async function refreshTree(projectId = activeProject?.id): Promise<void> {
+    const visit = workspaceVisitRef.current;
+    if (!visit || visit.projectId !== projectId) return;
+    const request = ++visit.treeRequest;
+    const nodes = await fetchWorkspaceTree(visit.projectId);
+    if (workspaceVisitRef.current === visit && visit.treeRequest === request) setTree(nodes);
+  }
+
+  // Reset the workspace before painting the new project.
+  useLayoutEffect(() => {
+    setTree([]);
     setOpenTabs([]);
     setActiveTabId(null);
     setDocuments({});
     setSavedDocuments({});
     renderCacheRef.current = {};
-    refreshTree(activeProject.id)
-      .then(() => setStatusMessage(`project: ${activeProject.name}`))
-      .catch(() => setStatusMessage('backend offline'));
+    setWorkspaceProjectId(activeProject?.id);
+    if (!activeProject) return;
+
+    const visit = { projectId: activeProject.id, treeRequest: 0 };
+    workspaceVisitRef.current = visit;
+    refreshTree(visit.projectId)
+      .then(() => {
+        if (workspaceVisitRef.current === visit) setStatusMessage(`project: ${activeProject.name}`);
+      })
+      .catch(() => {
+        if (workspaceVisitRef.current === visit) setStatusMessage('backend offline');
+      });
+    return () => { workspaceVisitRef.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProject?.id]);
 
@@ -322,7 +380,8 @@ export function App() {
   }, [activeTabId]);
 
   // --- Tab management ---
-  const source = documents[activeTab?.path ?? ''] ?? '';
+  const activeContent = activeTab ? documents[activeTab.path] : undefined;
+  const source = activeContent ?? '';
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
 
   function openTab(path: string, content: string) {
@@ -351,29 +410,60 @@ export function App() {
   }
 
   // --- File operations ---
+  const persistDocument = useCallback(({ visit, path, content }: PendingSave) => {
+    const pending = pendingSaveRef.current;
+    if (pending?.visit === visit && pending.path === path && pending.content === content) {
+      pendingSaveRef.current = null;
+    }
+
+    const key = `${visit.projectId}:${path}`;
+    const saves = savingRef.current;
+    const previous = saves.get(key);
+    // Keep writes to one file ordered, and reuse an identical save already in flight.
+    const write = previous?.content === content ? previous.done
+      : previous ? previous.done.catch(() => {}).then(() => saveFile(path, content, visit.projectId))
+      : saveFile(path, content, visit.projectId);
+    const done = write.then(() => {
+      if (workspaceVisitRef.current === visit) setSavedDocuments(s => ({ ...s, [path]: content }));
+    }).finally(() => {
+      if (saves.get(key)?.done === done) saves.delete(key);
+    });
+    saves.set(key, { content, done });
+    return done;
+  }, []);
+
   const handleOpenPath = async (path: string) => {
-    if (!activeProject) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeProject || visit?.projectId !== activeProject.id) return;
     if (documents[path] !== undefined) {
       openTab(path, documents[path]);
       return;
     }
     try {
-      const content = await openFile(path, activeProject.id);
+      // A quick return to a project must not read before its departure save lands.
+      await savingRef.current.get(`${visit.projectId}:${path}`)?.done.catch(() => {});
+      if (workspaceVisitRef.current !== visit) return;
+      const content = await openFile(path, visit.projectId);
+      if (workspaceVisitRef.current !== visit) return;
       openTab(path, content);
       setStatusMessage(`opened ${path}`);
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'failed to open file');
+      if (workspaceVisitRef.current === visit) {
+        setStatusMessage(error instanceof Error ? error.message : 'failed to open file');
+      }
     }
   };
 
   const handleSave = async () => {
-    if (!activeTab || !activeProject) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeTab || !activeProject || visit?.projectId !== activeProject.id) return;
     try {
-      await saveFile(activeTab.path, source, activeProject.id);
-      setSavedDocuments(s => ({ ...s, [activeTab.path]: source }));
-      setStatusMessage(`saved ${activeTab.path}`);
+      await persistDocument({ visit, path: activeTab.path, content: source });
+      if (workspaceVisitRef.current === visit) setStatusMessage(`saved ${activeTab.path}`);
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'save failed');
+      if (workspaceVisitRef.current === visit) {
+        setStatusMessage(error instanceof Error ? error.message : 'save failed');
+      }
     }
   };
 
@@ -398,26 +488,48 @@ export function App() {
     setStatusMessage(`formatted${bits.length ? ` · ${bits.join(', ')}` : ''}`);
   };
 
-  // Autosave: debounce 1.5s after the latest edit, persist per-user via the project.
-  useEffect(() => {
-    if (!activeTab || !activeProject) return;
-    const path = activeTab.path;
-    const current = documents[path];
-    if (current === undefined) return;
-    if (savedDocuments[path] === current) return;
-    const timer = window.setTimeout(() => {
-      saveFile(path, current, activeProject.id)
-        .then(() => {
-          setSavedDocuments(s => ({ ...s, [path]: current }));
-          setStatusMessage('autosaved');
-        })
-        .catch(err => {
+  function runAutosave(pending: PendingSave) {
+    if (pendingSaveRef.current !== pending) return;
+    void persistDocument(pending)
+      .then(() => {
+        if (workspaceVisitRef.current === pending.visit) setStatusMessage('autosaved');
+      })
+      .catch(err => {
+        if (workspaceVisitRef.current === pending.visit) {
           setStatusMessage(err instanceof Error ? `autosave failed: ${err.message}` : 'autosave failed');
-        });
-    }, 1500);
+        }
+      });
+  }
+
+  // Flush only when the project/tab is left, not when an edit resets the debounce.
+  useEffect(() => {
+    const visit = workspaceVisitRef.current;
+    const path = activeTab?.path;
+    if (!visit || path === undefined) return;
+    return () => {
+      const pending = pendingSaveRef.current;
+      if (pending?.visit === visit && pending.path === path) runAutosave(pending);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProject?.id, activeTab?.path]);
+
+  // A save already queued for this file is the next baseline. In particular,
+  // undoing back to the last saved text while a newer write is in flight needs a save.
+  useEffect(() => {
+    const visit = workspaceVisitRef.current;
+    if (!activeTab || !activeProject || visit?.projectId !== activeProject.id || activeContent === undefined) return;
+    const path = activeTab.path;
+    const baseline = savingRef.current.get(`${visit.projectId}:${path}`)?.content ?? savedDocuments[path];
+    if (baseline === activeContent) {
+      pendingSaveRef.current = null;
+      return;
+    }
+    const pending = { visit, path, content: activeContent };
+    pendingSaveRef.current = pending;
+    const timer = window.setTimeout(() => runAutosave(pending), 1500);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documents, activeTab?.path, activeProject?.id]);
+  }, [activeProject?.id, activeTab?.path, activeContent]);
 
   const handleManualRender = () => {
     if (!activeTab || !activeProject) return;
@@ -465,6 +577,14 @@ export function App() {
     }
   };
 
+  // A file mutation that already succeeded must not flush to its old path.
+  function discardPendingSave(projectId: number, path: string, folder = false) {
+    const pending = pendingSaveRef.current;
+    if (pending?.visit.projectId === projectId && (folder ? pending.path.startsWith(path + '/') : pending.path === path)) {
+      pendingSaveRef.current = null;
+    }
+  }
+
   const handleRename = async (node: FileNode) => {
     if (node.type !== 'file' || !activeProject) return;
     let requestedPath: string;
@@ -474,6 +594,7 @@ export function App() {
     if (!newPath || newPath === node.path) return;
     try {
       const payload = await renameFile(node.path, newPath, activeProject.id);
+      discardPendingSave(activeProject.id, node.path);
       const renamedPath = payload.path;
       setDocuments(d => { const n = { ...d }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (node.path in n) { n[renamedPath] = n[node.path]; delete n[node.path]; } return n; });
@@ -515,6 +636,7 @@ export function App() {
     catch { return; }
     try {
       await deleteFile(node.path, activeProject.id);
+      discardPendingSave(activeProject.id, node.path);
       setDocuments(d => { const n = { ...d }; delete n[node.path]; return n; });
       setSavedDocuments(s => { const n = { ...s }; delete n[node.path]; return n; });
       delete renderCacheRef.current[node.path];
@@ -532,6 +654,7 @@ export function App() {
     catch { return; }
     try {
       await deleteFolder(node.path, activeProject.id);
+      discardPendingSave(activeProject.id, node.path, true);
       const folderPrefix = node.path + '/';
       setOpenTabs(tabs => tabs.filter(t => !t.path.startsWith(folderPrefix)));
       setDocuments(d => { const n = { ...d }; for (const k of Object.keys(n)) if (k.startsWith(folderPrefix)) delete n[k]; return n; });
@@ -553,6 +676,7 @@ export function App() {
     if (newPath === sourcePath) return;
     try {
       const payload = await renameFile(sourcePath, newPath, activeProject.id);
+      discardPendingSave(activeProject.id, sourcePath);
       setDocuments(d => { const n = { ...d }; if (sourcePath in n) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       setSavedDocuments(s => { const n = { ...s }; if (sourcePath in s) { n[payload.path] = n[sourcePath]; delete n[sourcePath]; } return n; });
       if (sourcePath in renderCacheRef.current) {
@@ -601,7 +725,8 @@ export function App() {
   };
 
   const handleDownloadFile = () => {
-    if (!activeProject || !activeTab || downloadingKey) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeProject || !activeTab || downloadingKey || visit?.projectId !== activeProject.id) return;
     const path = activeTab.path;
     const content = documents[path] ?? '';
     void runDownload(
@@ -610,9 +735,12 @@ export function App() {
       `downloaded ${path}`,
       // Download what the editor shows, not a stale copy on disk.
       async () => {
-        if (savedDocuments[path] === content) return;
-        await saveFile(path, content, activeProject.id);
-        setSavedDocuments((s: Record<string, string>) => ({ ...s, [path]: content }));
+        const saving = savingRef.current.get(`${visit.projectId}:${path}`);
+        if ((saving?.content ?? savedDocuments[path]) !== content) {
+          await persistDocument({ visit, path, content });
+        } else {
+          await saving?.done;
+        }
       }
     );
   };
@@ -750,16 +878,34 @@ export function App() {
   };
 
   // --- Auth guard (after ALL hooks) ---
-  // Invite route detection
-  const params = new URLSearchParams(window.location.search);
-  const inviteToken = params.get('token');
-  const isAcceptInvite = window.location.pathname === '/accept-invite' && !!inviteToken;
-  if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
-  const isResetPassword = window.location.pathname === '/reset-password' && !!params.get('token');
-  if (isResetPassword) return <ResetPasswordPage token={params.get('token')!} />;
+  const token = new URLSearchParams(window.location.search).get('token');
+  if (route.kind === 'invite' && token) return <AcceptInvitePage token={token} />;
+  if (route.kind === 'reset' && token) return <ResetPasswordPage token={token} />;
 
   if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
   if (authEnabled && !user) return <LoginPage />;
+
+  if (route.kind !== 'workspace') {
+    return (
+      <ProjectsLanding
+        projects={projects}
+        status={projectsStatus}
+        error={projectsError}
+        notice={routeNotice}
+        settings={settings}
+        darkMode={darkMode}
+        onToggleDark={() => setDarkMode(d => !d)}
+        onSettingsChange={handleSettingsChange}
+        onRetry={handleRetryProjects}
+        onOpen={handleOpenProject}
+        onCreate={handleCreateProject}
+        onRename={handleRenameProjectById}
+        onDelete={handleDeleteProjectById}
+        onArchive={handleArchiveProject}
+      />
+    );
+  }
+  if (!activeProject) return <div className="app-loading">Loading…</div>;
 
   const splitStyle = paneMode === 'editor' ? { gridTemplateColumns: '1fr 0px 0px' }
     : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
@@ -832,10 +978,10 @@ export function App() {
           downloadingKey={downloadingKey}
           onMoveFile={handleMoveFile}
           activeProject={activeProject}
-          projects={projects}
-          onProjectSwitch={setActiveProject}
+          projects={projects.filter(p => !p.archived_at)}
+          onProjectSwitch={project => navigate(projectPath(project.id))}
           onCreateProject={handleCreateProject}
-          onOpenProjects={undefined}
+          onOpenProjects={() => navigate(OVERVIEW_PATH)}
         />
         <main className="main">
           <div
@@ -904,10 +1050,12 @@ export function App() {
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
       {showProjectSettings && activeProject && (
         <ProjectSettingsDialog
-          project={projects.find(p => p.id === activeProject.id) ?? activeProject}
+          project={activeProject}
           onClose={() => setShowProjectSettings(false)}
           onRename={handleRenameProject}
           onDelete={handleDeleteProject}
+          archiveSupported={true}
+          onArchive={handleArchiveProject}
         />
       )}
       {showAdminStorage && user?.role === 'admin' && (

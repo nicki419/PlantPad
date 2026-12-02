@@ -120,7 +120,7 @@ Rules:
 ```
 
 - Header: brand + dark-mode toggle + avatar menu + settings only. **No File / Edit / Help menus** —
-  they are workspace-scoped. (`Templates`, `Style`, Planty belong to the workspace.)
+  they are workspace-scoped. (`Templates` and `Style` belong to the workspace.)
 - Page head: `Projects` (22 px/700) + muted count; primary `+ New project` on the right.
 - Toolbar: search (240–320 px), filter select, sort select, segmented grid/list toggle (persisted in
   `localStorage: plantpad_projects_view`, default grid).

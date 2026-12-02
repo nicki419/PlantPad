@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS projects (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
     owner_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    archived_at TEXT
 );
 CREATE TABLE IF NOT EXISTS project_members (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -155,6 +156,10 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
     session_cols = {row['name'] for row in conn.execute('PRAGMA table_info(sessions)').fetchall()}
     if 'created_at' not in session_cols:
         conn.execute('ALTER TABLE sessions ADD COLUMN created_at TEXT')
+
+    project_cols = {row['name'] for row in conn.execute('PRAGMA table_info(projects)').fetchall()}
+    if 'archived_at' not in project_cols:
+        conn.execute('ALTER TABLE projects ADD COLUMN archived_at TEXT')
 
 
 def _migrate_default_user_project(conn: sqlite3.Connection) -> None:

@@ -1,3 +1,4 @@
+import os
 import shutil
 from datetime import datetime, timezone
 from typing import Literal
@@ -20,10 +21,18 @@ class ProjectOut(BaseModel):
     name: str
     owner_id: int
     role: ProjectRole
+    created_at: str | None = None
+    updated_at: str | None = None
+    file_count: int = 0
+    archived_at: str | None = None
 
 
 class ProjectRequest(BaseModel):
     name: str
+
+
+class ArchiveRequest(BaseModel):
+    archived: bool = True
 
 
 class MemberRequest(BaseModel):
@@ -97,25 +106,67 @@ def _ensure_personal_project(user: dict) -> None:
     settings.projects_diagrams_dir(project_id).mkdir(parents=True, exist_ok=True)
 
 
+def _project_stats(project_id: int) -> tuple[int, str | None]:
+    """Count .puml files and the newest file mtime in the project directory.
+
+    Cheap enough to run per list request (one stat walk per project) and it keeps
+    "n files · edited 2 h ago" honest without a new column.
+    """
+    root = settings.projects_diagrams_dir(project_id)
+    if not root.exists():
+        return 0, None
+    count = 0
+    newest = 0.0
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for filename in filenames:
+            if filename.endswith('.puml'):
+                count += 1
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(dirpath, filename)))
+            except OSError:
+                continue
+    updated_at = datetime.fromtimestamp(newest, tz=timezone.utc).isoformat() if newest else None
+    return count, updated_at
+
+
+def _project_out(row, role: str) -> ProjectOut:
+    file_count, updated_at = _project_stats(row['id'])
+    return ProjectOut(
+        id=row['id'],
+        name=row['name'],
+        owner_id=row['owner_id'],
+        role=role,  # type: ignore[arg-type]
+        created_at=row['created_at'],
+        updated_at=updated_at,
+        file_count=file_count,
+        archived_at=row['archived_at'],
+    )
+
+
+def _select_project(conn, project_id: int):
+    return conn.execute(
+        'SELECT id, name, owner_id, created_at, archived_at FROM projects WHERE id = ?',
+        (project_id,),
+    ).fetchone()
+
+
 @router.get('', response_model=list[ProjectOut])
-def list_projects(user: dict = Depends(get_current_user)) -> list[ProjectOut]:
+def list_projects(include_archived: bool = False, user: dict = Depends(get_current_user)) -> list[ProjectOut]:
     _ensure_personal_project(user)
     with get_db() as conn:
         rows = conn.execute(
             '''
-            SELECT id, name, owner_id, 'owner' AS role
-            FROM projects
-            WHERE owner_id = ?
-            UNION
-            SELECT p.id, p.name, p.owner_id, pm.role
+            SELECT p.id, p.name, p.owner_id, p.created_at, p.archived_at,
+                   CASE WHEN p.owner_id = ? THEN 'owner' ELSE pm.role END AS role
             FROM projects p
-            JOIN project_members pm ON pm.project_id = p.id
-            WHERE pm.user_id = ?
-            ORDER BY id
+            LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ?
+            WHERE (p.owner_id = ? OR pm.user_id = ?)
+              AND (? = 1 OR p.archived_at IS NULL)
+            ORDER BY p.id
             ''',
-            (user['id'], user['id']),
+            (user['id'], user['id'], user['id'], user['id'], 1 if include_archived else 0),
         ).fetchall()
-    return [ProjectOut(**dict(row)) for row in rows]
+    return [_project_out(row, row['role']) for row in rows]
 
 
 @router.post('', response_model=ProjectOut, status_code=201)
@@ -128,8 +179,9 @@ def create_project(payload: ProjectRequest, user: dict = Depends(get_current_use
             (name, user['id'], now),
         )
         project_id = conn.execute('SELECT last_insert_rowid() AS id').fetchone()['id']
+        row = _select_project(conn, project_id)
     settings.projects_diagrams_dir(project_id).mkdir(parents=True, exist_ok=True)
-    return ProjectOut(id=project_id, name=name, owner_id=user['id'], role='owner')
+    return _project_out(row, 'owner')
 
 
 @router.patch('/{project_id}', response_model=ProjectOut)
@@ -138,8 +190,21 @@ def rename_project(project_id: int, payload: ProjectRequest, user: dict = Depend
     name = _normalize_name(payload.name)
     with get_db() as conn:
         conn.execute('UPDATE projects SET name = ? WHERE id = ?', (name, project_id))
-        row = conn.execute('SELECT id, name, owner_id FROM projects WHERE id = ?', (project_id,)).fetchone()
-    return ProjectOut(**dict(row), role='owner')
+        row = _select_project(conn, project_id)
+    return _project_out(row, 'owner')
+
+
+@router.patch('/{project_id}/archive', response_model=ProjectOut)
+def archive_project(project_id: int, payload: ArchiveRequest, user: dict = Depends(get_current_user)) -> ProjectOut:
+    """Archive (hide) or restore a project. Archive is non-destructive; delete is separate."""
+    require_project_access(project_id, user, 'owner')
+    archived_at = datetime.now(timezone.utc).isoformat() if payload.archived else None
+    with get_db() as conn:
+        conn.execute('UPDATE projects SET archived_at = ? WHERE id = ?', (archived_at, project_id))
+        row = _select_project(conn, project_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail='Project not found')
+    return _project_out(row, 'owner')
 
 
 @router.delete('/{project_id}')
