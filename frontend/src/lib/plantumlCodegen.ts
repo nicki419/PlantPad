@@ -3,8 +3,19 @@ import type {
   SequenceDiagram, ClassDiagram, VisualDiagram, SequenceParticipant, ClassElement, ClassRelationship,
   ComponentDiagram, ComponentElement, ComponentLink,
   ActivityDiagram, StateDiagram, UseCaseDiagram,
-  MindmapDiagram, GanttDiagram,
+  MindmapDiagram, GanttDiagram, ClassCarrier,
 } from './visualModel';
+import { emittableClassNames } from './visualModel';
+
+/**
+ * Class-reference tokens for one element: ` <<pp-a>> <<pp-b>>` in list order,
+ * or '' when the element has no (valid) classes. Emitted after the kind/alias
+ * and semantic stereotype and before the inline colour, so the documented
+ * precedence holds: inline colour > first class on the element > skinparam.
+ */
+export function classRefs(el: ClassCarrier): string {
+  return emittableClassNames(el).map((name) => ` <<pp-${name}>>`).join('');
+}
 
 const RELATIONSHIP_SYMBOLS: Record<string, string> = {
   extends: '<|--',
@@ -21,14 +32,14 @@ function generateParticipant(p: SequenceParticipant): string {
   const displayPart = `"${p.name}"`;
   const aliasPart = hasAlias ? ` as ${p.alias}` : '';
   const color = p.color ? ` #${p.color.replace('#', '')}` : '';
-  return `${p.kind} ${displayPart}${aliasPart}${color}`;
+  return `${p.kind} ${displayPart}${aliasPart}${classRefs(p)}${color}`;
 }
 
 function generateClass(c: ClassElement): string {
   const lines: string[] = [];
   const stereotype = c.stereotype ? ` <<${c.stereotype}>>` : '';
   const color = c.color ? ` #${c.color.replace('#', '')}` : '';
-  lines.push(`${c.kind} "${c.name}"${stereotype}${color} {`);
+  lines.push(`${c.kind} "${c.name}"${stereotype}${classRefs(c)}${color} {`);
   for (const m of c.members) {
     const static_ = m.isStatic ? '{static} ' : '';
     const abstract_ = m.isAbstract ? '{abstract} ' : '';
@@ -119,9 +130,10 @@ function generateComponentElement(e: ComponentElement): string {
   }
   const aliasPart = e.alias && e.alias !== e.name ? ` as ${e.alias}` : '';
   const colorPart = e.color ? ` #${e.color.replace('#', '')}` : '';
-  if (e.kind === 'component') return `[${e.name}]${aliasPart}${colorPart}`;
-  if (e.kind === 'actor') return `actor "${e.name}"${aliasPart}${colorPart}`;
-  return `${e.kind} "${e.name}"${aliasPart}${colorPart}`;
+  const refs = classRefs(e);
+  if (e.kind === 'component') return `[${e.name}]${aliasPart}${refs}${colorPart}`;
+  if (e.kind === 'actor') return `actor "${e.name}"${aliasPart}${refs}${colorPart}`;
+  return `${e.kind} "${e.name}"${aliasPart}${refs}${colorPart}`;
 }
 
 function generateComponentLink(l: ComponentLink, elements: ComponentElement[]): string {
@@ -163,7 +175,7 @@ export function generateComponent(diagram: ComponentDiagram): string {
 
   for (const e of topLevel) {
     if (e.kind === 'package' && (childrenOf[e.id]?.length ?? 0) > 0) {
-      lines.push(`package "${e.name}" {`);
+      lines.push(`package "${e.name}"${classRefs(e)} {`);
       for (const child of childrenOf[e.id]) emitElement(child, '  ');
       lines.push('}');
     } else {
@@ -213,7 +225,7 @@ export function generateActivity(diagram: ActivityDiagram): string {
 
     if (node.kind === 'start') lines.push(`${indent}start`);
     else if (node.kind === 'stop') { lines.push(`${indent}stop`); return true; }
-    else if (node.kind === 'action') lines.push(`${indent}:${node.label};`);
+    else if (node.kind === 'action') lines.push(`${indent}:${node.label};${classRefs(node)}`);
     else if (node.kind === 'note') lines.push(`${indent}note right\n${indent}  ${node.label}\n${indent}end note`);
     else if (node.kind === 'merge') { /* implicit merge; no syntax */ }
     else if (node.kind === 'decision') {
@@ -238,7 +250,7 @@ export function generateActivity(diagram: ActivityDiagram): string {
   } else {
     // No start node — just dump actions in a list
     for (const n of diagram.nodes) {
-      if (n.kind === 'action') lines.push(`:${n.label};`);
+      if (n.kind === 'action') lines.push(`:${n.label};${classRefs(n)}`);
       else if (n.kind === 'stop') lines.push('stop');
     }
   }
@@ -281,7 +293,7 @@ export function generateState(diagram: StateDiagram): string {
     if (node.kind === 'start' || node.kind === 'stop') continue;
     const a = aliasFor(node.id);
     const stereo = node.kind === 'choice' ? ' <<choice>>' : node.kind === 'fork' ? ' <<fork>>' : node.kind === 'join' ? ' <<join>>' : '';
-    lines.push(`state "${node.label || a}" as ${a}${stereo}`);
+    lines.push(`state "${node.label || a}" as ${a}${stereo}${classRefs(node)}`);
   }
   if (diagram.nodes.length > 0) lines.push('');
   for (const t of diagram.transitions) {
@@ -306,9 +318,32 @@ export function generateUseCase(diagram: UseCaseDiagram): string {
   }
   lines.push('');
 
+  // Every node with classes needs a declaration line to carry the stereotype
+  // token. Nodes that already have an alias keep it; the rest get a generated
+  // one so the ref survives a round trip.
+  const aliasOf = new Map<string, string>();
+  const usedAliases = new Set<string>();
+  for (const node of diagram.nodes) {
+    if (node.kind === 'boundary' || !node.alias) continue;
+    aliasOf.set(node.id, node.alias);
+    usedAliases.add(node.alias);
+  }
+  let actorN = 0;
+  let usecaseN = 0;
+  for (const node of diagram.nodes) {
+    if (node.kind === 'boundary' || aliasOf.has(node.id) || classRefs(node) === '') continue;
+    let alias = '';
+    do {
+      alias = node.kind === 'actor' ? `a${++actorN}` : `u${++usecaseN}`;
+    } while (usedAliases.has(alias));
+    usedAliases.add(alias);
+    aliasOf.set(node.id, alias);
+  }
+
   function renderRef(node: { id: string; kind: string; label: string; alias?: string } | undefined): string {
     if (!node) return '?';
-    if (node.alias) return node.alias;
+    const alias = aliasOf.get(node.id);
+    if (alias) return alias;
     if (node.kind === 'actor') return `:${node.label}:`;
     if (node.kind === 'usecase') return `(${node.label})`;
     return `"${node.label}"`;
@@ -320,9 +355,10 @@ export function generateUseCase(diagram: UseCaseDiagram): string {
   // Declare aliased actors/usecases first so refs are unambiguous.
   for (const node of diagram.nodes) {
     if (node.kind === 'boundary') continue;
-    if (node.alias) {
-      if (node.kind === 'actor')   lines.push(`actor "${node.label}" as ${node.alias}`);
-      else if (node.kind === 'usecase') lines.push(`usecase "${node.label}" as ${node.alias}`);
+    const alias = aliasOf.get(node.id);
+    if (alias) {
+      if (node.kind === 'actor')   lines.push(`actor "${node.label}" as ${alias}${classRefs(node)}`);
+      else if (node.kind === 'usecase') lines.push(`usecase "${node.label}" as ${alias}${classRefs(node)}`);
     }
   }
 
@@ -371,13 +407,13 @@ export function generateMindmap(diagram: MindmapDiagram): string {
       const stars = '*'.repeat(n.depth + 1);
       const sideMark = n.side === 'left' ? '_' : '';
       const color = n.color ? ` [#${n.color.replace('#', '')}]` : '';
-      lines.push(`${stars}${sideMark}${color} ${n.label}`);
+      lines.push(`${stars}${sideMark}${color} ${n.label}${classRefs(n)}`);
       emit(n.id);
     }
   }
   const root = diagram.nodes.find(n => n.parent === null);
   if (root) {
-    lines.push(`* ${root.label}`);
+    lines.push(`* ${root.label}${classRefs(root)}`);
     emit(root.id);
   }
   lines.push('');

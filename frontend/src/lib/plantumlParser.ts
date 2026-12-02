@@ -1,14 +1,14 @@
 // packages/plantpad/frontend/src/lib/plantumlParser.ts
 import {
   type SequenceDiagram, type ClassDiagram, type VisualDiagram,
-  type ClassElement,
+  type ClassElement, type SequenceParticipant,
   type ParticipantKind, type ClassKind, type ArrowStyle, type RelationshipType,
   type Visibility,
   type ComponentDiagram, type ComponentElement, type ComponentKind, type ComponentLinkStyle,
-  type ActivityDiagram, type ActivityNodeKind,
-  type StateDiagram, type StateNodeKind,
-  type UseCaseDiagram, type UseCaseNodeKind, type UseCaseLinkKind,
-  type MindmapDiagram, type MindmapSide,
+  type ActivityDiagram, type ActivityNode, type ActivityNodeKind,
+  type StateDiagram, type StateNode, type StateNodeKind,
+  type UseCaseDiagram, type UseCaseNode, type UseCaseNodeKind, type UseCaseLinkKind,
+  type MindmapDiagram, type MindmapNode, type MindmapSide,
   type GanttDiagram, type GanttTask,
   emptySequenceDiagram, emptyClassDiagram, emptyComponentDiagram,
   emptyActivityDiagram, emptyStateDiagram, emptyUseCaseDiagram,
@@ -17,6 +17,35 @@ import {
 } from './visualModel';
 
 const PARTICIPANT_KINDS: ParticipantKind[] = ['actor', 'boundary', 'control', 'entity', 'database', 'queue', 'collections', 'participant'];
+
+/** Split a captured run of `<<a>> <<b>>` tokens into bare token strings. */
+export function stereotypeTokens(group: string | undefined): string[] {
+  if (!group) return [];
+  return Array.from(group.matchAll(/<<([^>]*)>>/g), (m) => m[1].trim()).filter(Boolean);
+}
+
+/**
+ * Split stereotype tokens into style-class references and one semantic
+ * stereotype. Tokens prefixed `pp-` (case-insensitive) are class references,
+ * emitted in order with the prefix stripped and lowercased. The first other
+ * token keeps its existing meaning as the element's semantic stereotype.
+ */
+export function extractClassRefs(tokens: readonly string[]): { stereotype?: string; classes: string[] } {
+  let stereotype: string | undefined;
+  const classes: string[] = [];
+  for (const token of tokens) {
+    const bare = token.trim();
+    if (!bare) continue;
+    if (/^pp-/i.test(bare)) {
+      const name = bare.slice(3).trim().toLowerCase();
+      if (name && !classes.includes(name)) classes.push(name);
+    } else if (stereotype === undefined) {
+      stereotype = bare;
+    }
+  }
+  return stereotype === undefined ? { classes } : { stereotype, classes };
+}
+
 
 function parseSequence(lines: string[]): SequenceDiagram {
   const diagram = emptySequenceDiagram();
@@ -37,12 +66,15 @@ function parseSequence(lines: string[]): SequenceDiagram {
 
     // participant / actor / etc.
     for (const kind of PARTICIPANT_KINDS) {
-      const m = line.match(new RegExp(`^${kind}\\s+"?([^"\\n]+?)"?(?:\\s+as\\s+"?([^"\\n]+?)"?)?(?:\\s+#[\\w]+)?$`, 'i'));
+      const m = line.match(new RegExp(`^${kind}\\s+"?([^"\\n]+?)"?(?:\\s+as\\s+"?([^"\\n]+?)"?)?((?:\\s*<<[^>]+>>)*)(?:\\s+#[\\w]+)?$`, 'i'));
       if (m) {
         const displayName = m[1].trim();
         const alias = m[2]?.trim();
+        const classes = extractClassRefs(stereotypeTokens(m[3])).classes;
         const id = makeId();
-        diagram.participants.push({ id, kind: kind as ParticipantKind, name: displayName, alias });
+        const participant: SequenceParticipant = { id, kind: kind as ParticipantKind, name: displayName, alias };
+        if (classes.length > 0) participant.classes = classes;
+        diagram.participants.push(participant);
         participantIndex[displayName] = id;
         if (alias) participantIndex[alias] = id;
         break;
@@ -79,16 +111,18 @@ function parseClass(lines: string[]): ClassDiagram {
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
 
     // class / interface / abstract class / enum
-    const classMatch = line.match(/^(abstract\s+class|class|interface|enum)\s+"?(\w+)"?(?:\s+<<(.+?)>>)?(?:\s+#([\w]+))?(?:\s*\{)?$/i);
+    const classMatch = line.match(/^(abstract\s+class|class|interface|enum)\s+"?(\w+)"?((?:\s*<<[^>]+>>)*)(?:\s+#([\w]+))?(?:\s*\{)?$/i);
     if (classMatch) {
+      const parsed = extractClassRefs(stereotypeTokens(classMatch[3]));
       current = {
         id: makeId(),
         kind: classMatch[1].toLowerCase() as ClassKind,
         name: classMatch[2],
-        stereotype: classMatch[3],
+        stereotype: parsed.stereotype,
         color: classMatch[4] ? `#${classMatch[4]}` : undefined,
         members: [],
       };
+      if (parsed.classes.length > 0) current.classes = parsed.classes;
       diagram.classes.push(current);
       continue;
     }
@@ -267,10 +301,13 @@ function parseComponent(lines: string[]): ComponentDiagram {
     }
 
     // package "X" { ... }
-    const pkgStart = line.match(/^package\s+"?([^"]+?)"?\s*\{\s*$/i);
+    const pkgStart = line.match(/^package\s+"?([^"]+?)"?((?:\s*<<[^>]+>>)*)\s*\{\s*$/i);
     if (pkgStart) {
+      const parsed = extractClassRefs(stereotypeTokens(pkgStart[2]));
       const id = makeId();
-      diagram.elements.push({ id, kind: 'package', name: pkgStart[1] });
+      const element: ComponentElement = { id, kind: 'package', name: pkgStart[1] };
+      if (parsed.classes.length > 0) element.classes = parsed.classes;
+      diagram.elements.push(element);
       refIndex[pkgStart[1]] = id;
       currentPackage = id;
       continue;
@@ -281,16 +318,19 @@ function parseComponent(lines: string[]): ComponentDiagram {
     }
 
     // [Name] or [Name] as Alias
-    const bracket = line.match(/^\[([^\]]+)\](?:\s+as\s+(\w+))?(?:\s+#(\w+))?$/);
+    const bracket = line.match(/^\[([^\]]+)\](?:\s+as\s+(\w+))?((?:\s*<<[^>]+>>)*)(?:\s+#(\w+))?$/);
     if (bracket) {
       const name = bracket[1].trim();
       const alias = bracket[2];
+      const parsed = extractClassRefs(stereotypeTokens(bracket[3]));
       const id = makeId();
-      diagram.elements.push({
+      const element: ComponentElement = {
         id, kind: 'component', name, alias,
-        color: bracket[3] ? `#${bracket[3]}` : undefined,
+        color: bracket[4] ? `#${bracket[4]}` : undefined,
         parent: currentPackage ?? undefined,
-      });
+      };
+      if (parsed.classes.length > 0) element.classes = parsed.classes;
+      diagram.elements.push(element);
       refIndex[name] = id;
       if (alias) refIndex[alias] = id;
       continue;
@@ -299,16 +339,19 @@ function parseComponent(lines: string[]): ComponentDiagram {
     // component "X" / database "X" / cloud "X" / etc.
     let matched = false;
     for (const kind of COMPONENT_KINDS) {
-      const r = line.match(new RegExp(`^${kind}\\s+"?([^"\\n]+?)"?(?:\\s+as\\s+(\\w+))?(?:\\s+#(\\w+))?$`, 'i'));
+      const r = line.match(new RegExp(`^${kind}\\s+"?([^"\\n]+?)"?(?:\\s+as\\s+(\\w+))?((?:\\s*<<[^>]+>>)*)(?:\\s+#(\\w+))?$`, 'i'));
       if (r) {
         const name = r[1].trim();
         const alias = r[2];
+        const parsed = extractClassRefs(stereotypeTokens(r[3]));
         const id = makeId();
-        diagram.elements.push({
+        const element: ComponentElement = {
           id, kind, name, alias,
-          color: r[3] ? `#${r[3]}` : undefined,
+          color: r[4] ? `#${r[4]}` : undefined,
           parent: currentPackage ?? undefined,
-        });
+        };
+        if (parsed.classes.length > 0) element.classes = parsed.classes;
+        diagram.elements.push(element);
         refIndex[name] = id;
         if (alias) refIndex[alias] = id;
         matched = true;
@@ -357,9 +400,11 @@ function parseActivity(lines: string[]): ActivityDiagram {
   // Track nested if/then/else stack: each frame remembers the decision id + remembered prev when entering.
   const ifStack: { decisionId: string; thenLabel: string; elseLabel?: string; thenEndId?: string; elseEndId?: string; branch: 'then' | 'else'; preDecisionPrev: string | null }[] = [];
 
-  function addNode(kind: ActivityNodeKind, label: string): string {
+  function addNode(kind: ActivityNodeKind, label: string, classes?: string[]): string {
     const id = makeId();
-    d.nodes.push({ id, kind, label });
+    const node: ActivityNode = { id, kind, label };
+    if (classes && classes.length > 0) node.classes = classes;
+    d.nodes.push(node);
     if (prev) d.edges.push({ id: makeId(), from: prev, to: id });
     prev = id;
     return id;
@@ -377,9 +422,13 @@ function parseActivity(lines: string[]): ActivityDiagram {
     if (/^start\s*$/i.test(line))  { prev = null; addNode('start', ''); continue; }
     if (/^stop\s*$/i.test(line) || /^end\s*$/i.test(line)) { addNode('stop', ''); prev = null; continue; }
 
-    // :action;
-    const act = line.match(/^:(.+?);$/);
-    if (act) { addNode('action', act[1].trim()); continue; }
+    // :action;  (class references may follow the semicolon)
+    const act = line.match(/^:(.+?);((?:\s*<<[^>]+>>)*)$/);
+    if (act) {
+      const classes = extractClassRefs(stereotypeTokens(act[2])).classes;
+      addNode('action', act[1].trim(), classes);
+      continue;
+    }
 
     // if (cond) then (label)
     const ifLine = line.match(/^if\s*\((.+?)\)\s*(?:then\s*(?:\((.+?)\))?)?\s*$/i);
@@ -474,15 +523,18 @@ function parseState(lines: string[]): StateDiagram {
     const t = line.match(/^title\s+(.+)$/i);
     if (t) { d.title = t[1]; continue; }
 
-    // state declaration: `state "Name" as alias` / `state Name <<choice>>`
-    const stateDecl = line.match(/^state\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?(?:\s+<<(choice|fork|join)>>)?\s*$/i);
+    // state declaration: `state "Name" as alias` / `state Name <<choice>> <<pp-warn>>`
+    const stateDecl = line.match(/^state\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?((?:\s*<<[^>]+>>)*)\s*$/i);
     if (stateDecl) {
       const name = stateDecl[1] || stateDecl[2];
       const alias = stateDecl[3];
-      const stereo = stateDecl[4];
+      const parsed = extractClassRefs(stereotypeTokens(stateDecl[4]));
+      const stereo = parsed.stereotype;
       const kind: StateNodeKind = stereo === 'choice' ? 'choice' : stereo === 'fork' ? 'fork' : stereo === 'join' ? 'join' : 'state';
       const id = makeId();
-      d.nodes.push({ id, kind, label: name });
+      const node: StateNode = { id, kind, label: name };
+      if (parsed.classes.length > 0) node.classes = parsed.classes;
+      d.nodes.push(node);
       ref[name] = id;
       if (alias) ref[alias] = id;
       continue;
@@ -547,24 +599,30 @@ function parseUseCase(lines: string[]): UseCaseDiagram {
     }
     if (line === '}') { currentBoundary = null; continue; }
 
-    // actor "X" as alias  /  actor X
-    const actor = line.match(/^actor\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?\s*$/i);
+    // actor "X" as alias <<pp-warn>>  /  actor X
+    const actor = line.match(/^actor\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?((?:\s*<<[^>]+>>)*)\s*$/i);
     if (actor) {
       const name = actor[1] || actor[2];
       const alias = actor[3];
+      const parsed = extractClassRefs(stereotypeTokens(actor[4]));
       const id = makeId();
-      d.nodes.push({ id, kind: 'actor', label: name, alias, parent: currentBoundary ?? undefined });
+      const node: UseCaseNode = { id, kind: 'actor', label: name, alias, parent: currentBoundary ?? undefined };
+      if (parsed.classes.length > 0) node.classes = parsed.classes;
+      d.nodes.push(node);
       ref[name] = id;
       if (alias) ref[alias] = id;
       continue;
     }
-    // usecase "X" as alias / usecase X
-    const uc = line.match(/^usecase\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?\s*$/i);
+    // usecase "X" as alias <<pp-warn>> / usecase X
+    const uc = line.match(/^usecase\s+(?:"([^"]+)"|(\w+))(?:\s+as\s+(\w+))?((?:\s*<<[^>]+>>)*)\s*$/i);
     if (uc) {
       const name = uc[1] || uc[2];
       const alias = uc[3];
+      const parsed = extractClassRefs(stereotypeTokens(uc[4]));
       const id = makeId();
-      d.nodes.push({ id, kind: 'usecase', label: name, alias, parent: currentBoundary ?? undefined });
+      const node: UseCaseNode = { id, kind: 'usecase', label: name, alias, parent: currentBoundary ?? undefined };
+      if (parsed.classes.length > 0) node.classes = parsed.classes;
+      d.nodes.push(node);
       ref[name] = id;
       if (alias) ref[alias] = id;
       continue;
@@ -613,12 +671,18 @@ function parseMindmap(lines: string[]): MindmapDiagram {
     const stars = m[1];
     const side: MindmapSide | undefined = m[2] ? 'left' : undefined;
     const color = m[3] ? `#${m[3]}` : undefined;
-    const label = m[4].trim();
+    // Class references trail the label, after any inline colour.
+    let label = m[4].trim();
+    const refGroup = label.match(/((?:\s*<<[^>]+>>)+)$/);
+    const classes = refGroup ? extractClassRefs(stereotypeTokens(refGroup[1])).classes : [];
+    if (refGroup) label = label.slice(0, refGroup.index).trim();
     const depth = stars.length - 1;
     while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
     const parentId = stack.length ? stack[stack.length - 1].id : null;
     const id = makeId();
-    d.nodes.push({ id, label, depth, parent: parentId, side, color });
+    const node: MindmapNode = { id, label, depth, parent: parentId, side, color };
+    if (classes.length > 0) node.classes = classes;
+    d.nodes.push(node);
     stack.push({ id, depth });
   }
   // Ensure a root exists.
