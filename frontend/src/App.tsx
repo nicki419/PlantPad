@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
@@ -23,11 +23,13 @@ import { CommandPalette } from './components/CommandPalette';
 import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { ProjectSettingsDialog } from './components/projects/ProjectSettingsDialog';
+import { ProjectsLanding } from './components/projects/ProjectsLanding';
 import { VisualEditor } from './components/VisualEditor';
 import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
+import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -78,7 +80,12 @@ export function App() {
   const [splitPercent, setSplitPercent] = useState<number>(() => (loadSettings() as any).splitPercent ?? 50);
 
   const [projects, setProjects] = useState<Project[]>([]);
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [projectsStatus, setProjectsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [routeNotice, setRouteNotice] = useState<string | null>(null);
+  const route = useRoute();
+  const workspaceId = route.kind === 'workspace' ? route.id : null;
+  const activeProject = workspaceId != null ? projects.find(p => p.id === workspaceId) ?? null : null;
 
   // Tabs
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
@@ -192,47 +199,81 @@ export function App() {
     });
   }
 
+  const loadProjects = useCallback(async () => {
+    setProjectsStatus('loading');
+    setProjectsError(null);
+    try {
+      const loaded = await projectsApi.list({ includeArchived: true });
+      setProjects(loaded);
+      setProjectsStatus('ready');
+      return true;
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : 'Failed to load projects.');
+      setProjectsStatus('error');
+      return false;
+    }
+  }, []);
+
   useEffect(() => {
     if (authEnabled && !user) return;
-    projectsApi.list()
-      .then(loaded => {
-        setProjects(loaded);
-        setActiveProject(current => current ?? loaded[0] ?? null);
-        if (loaded.length === 0) setStatusMessage('No projects yet. Create one from the project switcher.');
-      })
-      .catch(error => setStatusMessage(error instanceof Error ? error.message : 'failed to load projects'));
-  }, [authEnabled, user]);
+    void loadProjects();
+  }, [authEnabled, user, loadProjects]);
+
+  useEffect(() => {
+    if (window.location.pathname === '/') navigate(OVERVIEW_PATH, { replace: true });
+  }, []);
+
+  useEffect(() => {
+    if (route.kind === 'notfound') {
+      navigate(OVERVIEW_PATH, { replace: true });
+    } else if (route.kind === 'workspace' && projectsStatus === 'ready' && !activeProject) {
+      setRouteNotice('Project not found or you no longer have access.');
+      navigate(OVERVIEW_PATH, { replace: true });
+    } else if (route.kind !== 'overview') {
+      setRouteNotice(null);
+    }
+  }, [route.kind, projectsStatus, activeProject]);
+
+  useEffect(() => { setShowProjectSettings(false); }, [workspaceId]);
 
   // --- Project management (the switcher itself is navigation-only) ---
+  const handleOpenProject = (id: number) => {
+    setRouteNotice(null);
+    navigate(projectPath(id));
+  };
+
   const handleCreateProject = async (name: string) => {
     const created = await projectsApi.create(name);
-    const loaded = await projectsApi.list();
-    setProjects(loaded);
-    const fresh = loaded.find(project => project.id === created.id) ?? created;
-    setActiveProject(fresh);
-    setStatusMessage(`created project: ${fresh.name}`);
+    if (!await loadProjects()) setProjects(current => [...current, created]);
+    setStatusMessage(`created project: ${created.name}`);
+    handleOpenProject(created.id);
   };
 
-  const handleRenameProject = async (project: Project, name: string) => {
-    await projectsApi.rename(project.id, name);
-    const loaded = await projectsApi.list();
-    setProjects(loaded);
-    setActiveProject(current => (
-      current && current.id === project.id
-        ? loaded.find(p => p.id === project.id) ?? { ...current, name }
-        : current
-    ));
+  const handleRenameProjectById = async (id: number, name: string) => {
+    const renamed = await projectsApi.rename(id, name);
+    if (!await loadProjects()) setProjects(current => current.map(p => p.id === id ? renamed : p));
     setStatusMessage(`renamed project to ${name}`);
   };
+  const handleRenameProject = (project: Project, name: string) => handleRenameProjectById(project.id, name);
 
-  const handleDeleteProject = async (project: Project) => {
-    await projectsApi.remove(project.id);
-    const loaded = await projectsApi.list();
-    setProjects(loaded);
-    setActiveProject(current => (current && current.id === project.id ? loaded[0] ?? null : current));
+  const handleDeleteProjectById = async (id: number) => {
+    const project = projects.find(p => p.id === id);
+    await projectsApi.remove(id);
+    const refreshed = await loadProjects();
     setShowProjectSettings(false);
-    setStatusMessage(`deleted project: ${project.name}`);
+    if (id === workspaceId) navigate(OVERVIEW_PATH);
+    if (!refreshed) setProjects(current => current.filter(p => p.id !== id));
+    setStatusMessage(project ? `deleted project: ${project.name}` : 'deleted project');
   };
+  const handleDeleteProject = (project: Project) => handleDeleteProjectById(project.id);
+
+  const handleArchiveProject = async (project: Project | number, archived: boolean) => {
+    const id = typeof project === 'number' ? project : project.id;
+    const updated = await projectsApi.archive(id, archived);
+    if (!await loadProjects()) setProjects(current => current.map(p => p.id === id ? updated : p));
+    if (archived && id === workspaceId) navigate(OVERVIEW_PATH);
+  };
+  const handleRetryProjects = loadProjects;
 
   // --- Tree ---
   async function refreshTree(projectId = activeProject?.id): Promise<FileNode[]> {
@@ -741,16 +782,34 @@ export function App() {
   };
 
   // --- Auth guard (after ALL hooks) ---
-  // Invite route detection
-  const params = new URLSearchParams(window.location.search);
-  const inviteToken = params.get('token');
-  const isAcceptInvite = window.location.pathname === '/accept-invite' && !!inviteToken;
-  if (isAcceptInvite) return <AcceptInvitePage token={inviteToken!} />;
-  const isResetPassword = window.location.pathname === '/reset-password' && !!params.get('token');
-  if (isResetPassword) return <ResetPasswordPage token={params.get('token')!} />;
+  const token = new URLSearchParams(window.location.search).get('token');
+  if (route.kind === 'invite' && token) return <AcceptInvitePage token={token} />;
+  if (route.kind === 'reset' && token) return <ResetPasswordPage token={token} />;
 
   if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
   if (authEnabled && !user) return <LoginPage />;
+
+  if (route.kind !== 'workspace') {
+    return (
+      <ProjectsLanding
+        projects={projects}
+        status={projectsStatus}
+        error={projectsError}
+        notice={routeNotice}
+        settings={settings}
+        darkMode={darkMode}
+        onToggleDark={() => setDarkMode(d => !d)}
+        onSettingsChange={handleSettingsChange}
+        onRetry={handleRetryProjects}
+        onOpen={handleOpenProject}
+        onCreate={handleCreateProject}
+        onRename={handleRenameProjectById}
+        onDelete={handleDeleteProjectById}
+        onArchive={handleArchiveProject}
+      />
+    );
+  }
+  if (!activeProject) return <div className="app-loading">Loading…</div>;
 
   const splitStyle = paneMode === 'editor' ? { gridTemplateColumns: '1fr 0px 0px' }
     : paneMode === 'preview' ? { gridTemplateColumns: '0px 0px 1fr' }
@@ -822,10 +881,10 @@ export function App() {
           downloadingKey={downloadingKey}
           onMoveFile={handleMoveFile}
           activeProject={activeProject}
-          projects={projects}
-          onProjectSwitch={setActiveProject}
+          projects={projects.filter(p => !p.archived_at)}
+          onProjectSwitch={project => navigate(projectPath(project.id))}
           onCreateProject={handleCreateProject}
-          onOpenProjects={undefined}
+          onOpenProjects={() => navigate(OVERVIEW_PATH)}
         />
         <main className="main">
           <div
@@ -894,10 +953,12 @@ export function App() {
       {showSettings && <SettingsModal settings={settings} onClose={() => setShowSettings(false)} onChange={handleSettingsChange} />}
       {showProjectSettings && activeProject && (
         <ProjectSettingsDialog
-          project={projects.find(p => p.id === activeProject.id) ?? activeProject}
+          project={activeProject}
           onClose={() => setShowProjectSettings(false)}
           onRename={handleRenameProject}
           onDelete={handleDeleteProject}
+          archiveSupported={true}
+          onArchive={handleArchiveProject}
         />
       )}
       {showAdminStorage && user?.role === 'admin' && (

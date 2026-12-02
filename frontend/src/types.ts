@@ -31,6 +31,13 @@ export interface Project {
   name: string;
   owner_id: number;
   role: 'owner' | 'editor' | 'viewer';
+  /** ISO timestamps, present once the backend exposes them (older servers omit them). */
+  created_at?: string | null;
+  updated_at?: string | null;
+  /** Number of .puml files in the project directory. */
+  file_count?: number | null;
+  /** Set when the project is archived; archived projects are hidden from normal lists. */
+  archived_at?: string | null;
 }
 
 export interface Member {

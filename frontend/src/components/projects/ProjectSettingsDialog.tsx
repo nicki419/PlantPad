@@ -7,6 +7,8 @@ interface Props {
   onClose: () => void;
   onRename: (project: Project, name: string) => Promise<void>;
   onDelete: (project: Project) => Promise<void>;
+  archiveSupported?: boolean;
+  onArchive?: (project: Project, archived: boolean) => Promise<void>;
 }
 
 /**
@@ -15,16 +17,19 @@ interface Props {
  * Per-project management lives here (or on the overview card menu) instead of in the
  * switcher, so the switcher stays a navigation control.
  */
-export function ProjectSettingsDialog({ project, onClose, onRename, onDelete }: Props) {
+export function ProjectSettingsDialog({ project, onClose, onRename, onDelete, archiveSupported, onArchive }: Props) {
   const [name, setName] = useState(project.name);
   const [error, setError] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const isOwner = project.role === 'owner';
+  const isArchived = !!project.archived_at;
+  const busy = savingName || deleting || archiving;
   const trimmed = name.trim();
   const nameChanged = trimmed !== '' && trimmed !== project.name;
 
@@ -41,7 +46,7 @@ export function ProjectSettingsDialog({ project, onClose, onRename, onDelete }: 
   }, [isOwner]);
 
   async function handleRename() {
-    if (!nameChanged || savingName) return;
+    if (!nameChanged || busy) return;
     setSavingName(true);
     setError('');
     try {
@@ -53,8 +58,21 @@ export function ProjectSettingsDialog({ project, onClose, onRename, onDelete }: 
     }
   }
 
+  async function handleArchive() {
+    if (!isOwner || !archiveSupported || !onArchive || busy) return;
+    setArchiving(true);
+    setError('');
+    try {
+      await onArchive(project, !isArchived);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `Could not ${isArchived ? 'restore' : 'archive'} the project`);
+    } finally {
+      setArchiving(false);
+    }
+  }
+
   async function handleDelete() {
-    if (deleting) return;
+    if (busy) return;
     setDeleting(true);
     setError('');
     try {
@@ -112,9 +130,14 @@ export function ProjectSettingsDialog({ project, onClose, onRename, onDelete }: 
 
             {isOwner && (
               <div className="project-settings-actions">
-                <button className="btn" onClick={() => setShowMembers(true)}>Manage members…</button>
+                <button className="btn" onClick={() => setShowMembers(true)} disabled={busy}>Manage members…</button>
+                {archiveSupported && onArchive && (
+                  <button className="btn" onClick={handleArchive} disabled={busy || confirmDelete}>
+                    {archiving ? (isArchived ? 'Restoring…' : 'Archiving…') : (isArchived ? 'Restore project' : 'Archive project')}
+                  </button>
+                )}
                 {!confirmDelete && (
-                  <button className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete project…</button>
+                  <button className="btn sm danger" onClick={() => setConfirmDelete(true)} disabled={busy}>Delete project…</button>
                 )}
               </div>
             )}

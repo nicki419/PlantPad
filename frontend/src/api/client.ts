@@ -40,11 +40,17 @@ function projectQuery(projectId: number): string {
 }
 
 export const projectsApi = {
-  list: () => request<Project[]>('/api/projects'),
+  list: (options: { includeArchived?: boolean } = {}) =>
+    request<Project[]>(`/api/projects${options.includeArchived ? '?include_archived=true' : ''}`),
   create: (name: string) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify({ name }) }),
   rename: (id: number, name: string) =>
     request<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  archive: (id: number, archived = true) =>
+    request<Project>(`/api/projects/${id}/archive`, {
+      method: 'PATCH',
+      body: JSON.stringify({ archived }),
+    }),
   remove: (id: number) => request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
   members: (id: number) => request<Member[]>(`/api/projects/${id}/members`),
   addMember: (id: number, email: string, role: 'viewer' | 'editor') =>
