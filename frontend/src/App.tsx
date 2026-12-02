@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
@@ -30,10 +30,11 @@ import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
 import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
+import { styleClassesInSource } from './lib/styleClassEditor';
 import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
-import type { ExportFormat, ExportOptions, WorkspaceDownload } from './api/client';
+import type { ExportFormat, ExportOptions, StyleClass, WorkspaceDownload } from './api/client';
 
 function minimalPlantUml(path: string): string {
   const title = path.split('/').pop()?.replace(/\.[^.]+$/, '') || 'diagram';
@@ -382,6 +383,17 @@ export function App() {
   // --- Tab management ---
   const activeContent = activeTab ? documents[activeTab.path] : undefined;
   const source = activeContent ?? '';
+  const knownStyleClasses = useMemo(() => {
+    const classes = new Map<string, StyleClass>();
+    for (const styleClass of settings.globalStyleClasses ?? []) {
+      const name = styleClass.name.toLowerCase();
+      if (!classes.has(name)) classes.set(name, styleClass);
+    }
+    for (const name of styleClassesInSource(source)) {
+      if (!classes.has(name)) classes.set(name, { name, declarations: [] });
+    }
+    return [...classes.values()];
+  }, [source, settings.globalStyleClasses]);
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
 
   function openTab(path: string, content: string) {
@@ -537,11 +549,14 @@ export function App() {
     const filename = path.split('/').pop() ?? 'diagram.puml';
     setRendering(true);
     const globalStyle = settings.globalStyleSource ?? '';
+    // The global source already contains the resolved class sheet; passing classes again would compose it twice.
     renderSvg(source, filename, globalStyle || undefined, activeProject.id)
       .then(result => {
         setRenderResult(result);
         renderCacheRef.current[path] = { source, globalStyle, result };
-        setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
+        setStatusMessage(result.ok
+          ? (result.warnings?.length ? 'rendered — ' + result.warnings.join('; ') : 'rendered')
+          : (result.error ?? 'render failed'));
       })
       .catch(() => setRenderResult({ ok: false, error: 'Preview unavailable', details: '' }))
       .finally(() => setRendering(false));
@@ -777,12 +792,15 @@ export function App() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
+      // The global source already contains the resolved class sheet; passing classes again would compose it twice.
       renderSvg(source, filename, globalStyle || undefined, activeProject.id)
         .then(result => {
           if (!cancelled) {
             setRenderResult(result);
             renderCacheRef.current[path] = { source, globalStyle, result };
-            setStatusMessage(result.ok ? 'rendered' : (result.error ?? 'render failed'));
+            setStatusMessage(result.ok
+              ? (result.warnings?.length ? 'rendered — ' + result.warnings.join('; ') : 'rendered')
+              : (result.error ?? 'render failed'));
           }
         })
         .catch(() => {
@@ -845,11 +863,12 @@ export function App() {
     setSidebarVisible((next as any).sidebarVisible ?? true);
   };
 
-  const handleSetGlobalStyle = (source: string | null, id?: string) => {
+  const handleSetGlobalStyle = (source: string | null, id?: string, classes?: StyleClass[]) => {
     setSettings(s => ({
       ...s,
       globalStyleSource: source ?? undefined,
       globalStyleId: id,
+      globalStyleClasses: classes?.length ? classes : undefined,
     }));
   };
 
@@ -1009,7 +1028,7 @@ export function App() {
           </div>
           <div className="split" style={splitStyle}>
             {visualMode ? (
-              <VisualEditor source={source} onChange={handleChange} onExitVisual={() => setVisualMode(false)} />
+              <VisualEditor source={source} onChange={handleChange} onExitVisual={() => setVisualMode(false)} availableClasses={knownStyleClasses} />
             ) : (
               <EditorPane
                 ref={editorRef}

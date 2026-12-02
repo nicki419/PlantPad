@@ -1,7 +1,8 @@
 # Class-based styles: design spec
 
-Status: implemented in stages (rollout §8 steps 1–3; the Style Studio class
-editor and properties-panel chips are steps 4–5 and not yet built).
+Status: implemented (rollout §8 steps 1–5: backend registry and render
+composition, element side, Style Studio class editor and preview, and the
+properties-panel chips with render warnings in the status bar).
 Task-oriented guide for users: [`style-classes-guide.md`](./style-classes-guide.md).
 Target: PlantUML **1.2026.3**, the version pinned in `Dockerfile:20`.
 Audience: the implementer of the follow-up tasks. Every decision below is settled;

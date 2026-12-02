@@ -15,8 +15,10 @@ Newest first.
   endpoint accepts unsaved classes for live preview and reports unresolved
   references as warnings. Documents and styles that use no classes render
   byte-identically to before. Design: `docs/class-based-styles.md`; usage and
-  migration: `docs/style-classes-guide.md`. The Style Studio classes tab and
-  properties-panel chips are still to come.
+  migration: `docs/style-classes-guide.md`. The Style Studio has a **Classes**
+  tab for defining them, the preview renders a class sample, the properties
+  panel offers per-element chips (with unresolved references flagged), and
+  render warnings show in the status bar.
 
 ### Removed
 

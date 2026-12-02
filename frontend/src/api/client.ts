@@ -429,6 +429,9 @@ export interface ServerStyle {
   name: string;
   description: string | null;
   source: string;
+  classes: StyleClass[];
+  resolved_source: string;
+  warnings?: string[];
   is_global: boolean;
   share_token: string | null;
   created_at: string;
@@ -441,27 +444,33 @@ export async function fetchStyles(): Promise<ServerStyle[]> {
   return r.json();
 }
 
-export async function createServerStyle(name: string, source: string, description?: string): Promise<ServerStyle> {
+async function styleResponse(response: Response, fallback: string): Promise<ServerStyle> {
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    throw new Error(apiErrorMessage(payload, fallback));
+  }
+  return response.json();
+}
+
+export async function createServerStyle(name: string, source: string, description?: string, classes?: StyleClass[]): Promise<ServerStyle> {
   const r = await fetch('/api/styles', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, source, description }),
+    body: JSON.stringify({ name, source, description, ...(classes?.length ? { classes } : {}) }),
   });
-  if (!r.ok) throw new Error('Failed to save style');
-  return r.json();
+  return styleResponse(r, 'Failed to save style');
 }
 
 export async function updateServerStyle(
   id: string,
-  updates: Partial<Pick<ServerStyle, 'name' | 'source' | 'description' | 'is_global'>>
+  updates: Partial<Pick<ServerStyle, 'name' | 'source' | 'description' | 'is_global' | 'classes'>>
 ): Promise<ServerStyle> {
   const r = await fetch(`/api/styles/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(updates),
   });
-  if (!r.ok) throw new Error('Failed to update style');
-  return r.json();
+  return styleResponse(r, 'Failed to update style');
 }
 
 export async function deleteServerStyle(id: string): Promise<void> {
@@ -476,8 +485,7 @@ export async function generateShareToken(id: string): Promise<string> {
 
 export async function fetchSharedStyle(token: string): Promise<ServerStyle> {
   const r = await fetch(`/api/styles/shared/${token}`);
-  if (!r.ok) throw new Error('Shared style not found');
-  return r.json();
+  return styleResponse(r, 'Shared style not found');
 }
 
 export async function shareStyleWithUser(styleId: string, userId: number): Promise<void> {

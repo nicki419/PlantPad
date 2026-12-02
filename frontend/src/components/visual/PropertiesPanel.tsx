@@ -1,7 +1,9 @@
 // packages/plantpad/frontend/src/components/visual/PropertiesPanel.tsx
-import { makeId } from '../../lib/visualModel';
+import { useState } from 'react';
+import type { StyleClass } from '../../api/client';
+import { addClass, elementClasses, hasClass, isClassCapable, makeId, normalizeClassName, removeClass, unresolvedClasses } from '../../lib/visualModel';
 import type {
-  VisualDiagram, SequenceParticipant, SequenceMessage, ClassElement, ClassRelationship,
+  ClassCapableElement, VisualDiagram, SequenceParticipant, SequenceMessage, ClassElement, ClassRelationship,
   ParticipantKind, ArrowStyle, Visibility,
   ComponentElement, ComponentLink, ComponentKind, ComponentLinkStyle,
   ActivityNode, ActivityEdge, ActivityNodeKind,
@@ -13,13 +15,56 @@ interface Props {
   diagram: VisualDiagram;
   selectedId: string | null;
   onChange: (diagram: VisualDiagram) => void;
+  availableClasses?: StyleClass[];
 }
 
 const ARROW_STYLES: ArrowStyle[] = ['->', '-->', '->>', '-->>', '-\\', '-/'];
 const PARTICIPANT_KINDS: ParticipantKind[] = ['participant', 'actor', 'boundary', 'control', 'entity', 'database', 'queue', 'collections'];
 const VISIBILITIES: Visibility[] = ['+', '-', '#', '~'];
 
-export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
+function ElementClasses<T extends ClassCapableElement & { kind: string }>({ element, availableClasses, onChange }: {
+  element: T;
+  availableClasses: StyleClass[];
+  onChange: (element: T) => void;
+}) {
+  const [selected, setSelected] = useState('');
+  if (!isClassCapable(element)) return null;
+  const names = availableClasses.map(c => c.name);
+  const unresolved = new Set(names.length ? unresolvedClasses(element, names) : []);
+  const choices = names.filter(name => !hasClass(element, name));
+  const choice = choices.includes(selected) ? selected : '';
+
+  return (
+    <section className="prop-classes">
+      <div className="prop-title">Classes</div>
+      <div className="prop-class-chips">
+        {elementClasses(element).map((name, index) => {
+          const missing = unresolved.has(normalizeClassName(name));
+          return <span key={index} className={`prop-class-chip${missing ? ' unresolved' : ''}`}
+            title={missing ? `${name} is not defined in the active style` : undefined}>
+            {name}
+            <button type="button" aria-label={`Remove class ${name}`} onClick={() => onChange(removeClass(element, name))}>×</button>
+          </span>;
+        })}
+      </div>
+      {!names.length && <small className="prop-class-hint">No class definitions found in this document or the active style.</small>}
+      {!!choices.length && (
+        <div className="prop-class-picker">
+          <select aria-label="Available style classes" value={choice} onChange={e => setSelected(e.target.value)}>
+            <option value="">Select a class…</option>
+            {choices.map(name => <option key={name}>{name}</option>)}
+          </select>
+          <button type="button" className="btn sm" disabled={!choice} onClick={() => {
+            onChange(addClass(element, choice));
+            setSelected('');
+          }}>Add</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function PropertiesPanel({ diagram, selectedId, onChange, availableClasses = [] }: Props) {
   if (!selectedId) {
     return <div className="properties-panel empty"><p>Select an element to edit its properties.</p></div>;
   }
@@ -47,6 +92,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
             </select>
           </label>
           <label className="field-label">Color<input type="color" value={participant.color ?? '#ffffff'} onChange={e => update('color', e.target.value)} /></label>
+          <ElementClasses key={participant.id} element={participant} availableClasses={availableClasses}
+            onChange={next => onChange({ ...diagram, participants: diagram.participants.map(item => item.id === next.id ? next : item) })} />
         </div>
       );
     }
@@ -103,6 +150,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
           <label className="field-label">Name<input value={classEl.name} onChange={e => updateClass('name', e.target.value)} /></label>
           <label className="field-label">Stereotype<input value={classEl.stereotype ?? ''} onChange={e => updateClass('stereotype', e.target.value || undefined)} placeholder="e.g. Service" /></label>
           <label className="field-label">Color<input type="color" value={classEl.color ?? '#ffffff'} onChange={e => updateClass('color', e.target.value)} /></label>
+          <ElementClasses key={classEl.id} element={classEl} availableClasses={availableClasses}
+            onChange={next => onChange({ ...diagram, classes: diagram.classes.map(item => item.id === next.id ? next : item) })} />
           <div className="prop-title" style={{ marginTop: 8 }}>Members</div>
           {classEl.members.map((m, mi) => (
             <div key={m.id} className="member-row">
@@ -185,6 +234,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
             </select>
           </label>
           <label className="field-label">Color<input type="color" value={el.color ?? '#ffffff'} onChange={e => update('color', e.target.value)} /></label>
+          <ElementClasses key={el.id} element={el} availableClasses={availableClasses}
+            onChange={next => onChange({ ...diagram, elements: diagram.elements.map(item => item.id === next.id ? next : item) })} />
         </div>
       );
     }
@@ -232,6 +283,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
+          <ElementClasses key={node.id} element={node} availableClasses={availableClasses}
+            onChange={next => onChange({ ...diagram, nodes: diagram.nodes.map(item => item.id === next.id ? next : item) })} />
         </div>
       );
     }
@@ -268,6 +321,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
+          <ElementClasses key={node.id} element={node} availableClasses={availableClasses}
+            onChange={next => onChange({ ...diagram, nodes: diagram.nodes.map(item => item.id === next.id ? next : item) })} />
         </div>
       );
     }
@@ -303,6 +358,8 @@ export function PropertiesPanel({ diagram, selectedId, onChange }: Props) {
               {kinds.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
+          <ElementClasses key={node.id} element={node} availableClasses={availableClasses}
+            onChange={next => onChange({ ...diagram, nodes: diagram.nodes.map(item => item.id === next.id ? next : item) })} />
         </div>
       );
     }

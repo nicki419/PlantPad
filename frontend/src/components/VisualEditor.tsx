@@ -13,6 +13,9 @@ import { PropertiesPanel } from './visual/PropertiesPanel';
 import { parsePlantUML } from '../lib/plantumlParser';
 import { generatePlantUML } from '../lib/plantumlCodegen';
 import { VISUAL_TEMPLATES } from '../lib/visualTemplates';
+import type { StyleClass } from '../api/client';
+import { applyStylePreset } from '../editor/styleBlocks';
+import { splitAppliedClassStyle } from '../lib/styleClassEditor';
 import {
   type VisualDiagram, type SequenceDiagram, type ClassDiagram, type ComponentDiagram,
   type ParticipantKind, type ClassKind, type ComponentKind,
@@ -29,22 +32,29 @@ interface Props {
   source: string;
   onChange: (source: string) => void;
   onExitVisual: () => void;
+  availableClasses?: StyleClass[];
 }
 
 type Mode = 'sequence' | 'class' | 'component' | 'activity' | 'state' | 'usecase' | 'mindmap' | 'gantt';
 
-export function VisualEditor({ source, onChange, onExitVisual }: Props) {
+export function VisualEditor({ source, onChange, onExitVisual, availableClasses }: Props) {
   // Track the source we entered visual mode with so we can warn / recover.
   const initialSourceRef = useRef(source);
+  const { diagramSource, block: appliedClassStyle } = splitAppliedClassStyle(source);
   const initialParsed = useRef<VisualDiagram | null>(null);
   if (initialParsed.current === null) {
-    initialParsed.current = parsePlantUML(source) ?? emptySequenceDiagram();
+    initialParsed.current = parsePlantUML(diagramSource) ?? emptySequenceDiagram();
   }
   const [diagram, setDiagram] = useState<VisualDiagram>(() => initialParsed.current!);
+  const generateSource = useCallback((diagram: VisualDiagram) => {
+    const diagramSource = generatePlantUML(diagram);
+    // Reuse the server-composed block verbatim; the visual model only edits references.
+    return appliedClassStyle ? applyStylePreset(diagramSource, { block: appliedClassStyle }) : diagramSource;
+  }, [appliedClassStyle]);
 
   // Detect "source has real content but our parser couldn't extract anything" —
   // editing visually will overwrite the user's text. Surface a clear warning.
-  const sourceNonTrivial = source.trim().split('\n')
+  const sourceNonTrivial = diagramSource.trim().split('\n')
     .filter(l => { const t = l.trim(); return t && !t.startsWith("'") && !t.startsWith('@'); })
     .length > 2;
   function diagramHasContent(d: VisualDiagram): boolean {
@@ -80,7 +90,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
     const parsed = parsePlantUML(source);
     if (parsed) {
       setDiagram(parsed);
-      onChange(generatePlantUML(parsed));
+      onChange(generateSource(parsed));
       undoStack.current.push(diagram);
       redoStack.current = [];
     }
@@ -92,7 +102,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
   const redoStack = useRef<VisualDiagram[]>([]);
   const MAX_STACK = 80;
 
-  const diagramType = detectDiagramType(source);
+  const diagramType = detectDiagramType(diagramSource);
   const canVisualize = diagramType !== 'unknown' || ['sequence', 'class', 'component', 'activity', 'state', 'usecase', 'mindmap', 'gantt'].includes(diagram.type);
 
   const handleDiagramChange = useCallback((next: VisualDiagram) => {
@@ -102,28 +112,28 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
       redoStack.current = [];
       return next;
     });
-    onChange(generatePlantUML(next));
-  }, [onChange]);
+    onChange(generateSource(next));
+  }, [onChange, generateSource]);
 
   const undo = useCallback(() => {
     const prev = undoStack.current.pop();
     if (!prev) return;
     setDiagram(current => {
       redoStack.current.push(current);
-      onChange(generatePlantUML(prev));
+      onChange(generateSource(prev));
       return prev;
     });
-  }, [onChange]);
+  }, [onChange, generateSource]);
 
   const redo = useCallback(() => {
     const next = redoStack.current.pop();
     if (!next) return;
     setDiagram(current => {
       undoStack.current.push(current);
-      onChange(generatePlantUML(next));
+      onChange(generateSource(next));
       return next;
     });
-  }, [onChange]);
+  }, [onChange, generateSource]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -655,6 +665,7 @@ export function VisualEditor({ source, onChange, onExitVisual }: Props) {
         </div>
 
         <PropertiesPanel
+          availableClasses={availableClasses}
           diagram={diagram}
           selectedId={selectedId}
           onChange={handleDiagramChange}

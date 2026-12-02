@@ -1,4 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { StyleClass, StyleDeclaration } from '../api/client';
+import { makeId } from '../lib/visualModel';
+import {
+  STYLE_CLASS_PROPERTIES, STYLE_CLASS_SCOPES, classDefinitionWarnings,
+  newStyleClass, normaliseStyleClassName, validateStyleClasses,
+} from '../lib/styleClassEditor';
 import {
   DEFAULT_PROPERTIES, FONT_OPTIONS, generateSkinparams,
   type StyleProperties,
@@ -7,7 +13,8 @@ import { StylePreviewPane } from './StylePreviewPane';
 
 interface Props {
   initialSource?: string;
-  onSave: (name: string, source: string) => void;
+  initialClasses?: StyleClass[];
+  onSave: (name: string, source: string, classes: StyleClass[]) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -62,9 +69,105 @@ const SECTION_LABELS: Record<SectionKey, string> = {
   component: 'Component', state: 'State', usecase: 'Use Case', notes: 'Notes',
 };
 
-export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
+type DeclarationDraft = StyleDeclaration & { id: string; custom: boolean };
+type ClassDraft = Omit<StyleClass, 'declarations'> & { id: string; declarations: DeclarationDraft[] };
+
+function declarationDraft(declaration: StyleDeclaration): DeclarationDraft {
+  return { ...declaration, id: makeId(), custom: !STYLE_CLASS_PROPERTIES.some(p => p === declaration.property) };
+}
+
+function classDraft(styleClass: StyleClass): ClassDraft {
+  return { ...styleClass, id: makeId(), declarations: styleClass.declarations.map(declarationDraft) };
+}
+
+const STARTER_DECLARATION: StyleDeclaration = { property: 'BackgroundColor', value: '#FDE68A' };
+
+function ClassesEditor({ drafts, onChange, errors, warnings }: {
+  drafts: ClassDraft[];
+  onChange: (drafts: ClassDraft[]) => void;
+  errors: string[];
+  warnings: string[];
+}) {
+  function updateClass(draft: ClassDraft, updates: Partial<ClassDraft>) {
+    onChange(drafts.map(c => c.id === draft.id ? { ...c, ...updates } : c));
+  }
+
+  function updateRow(draft: ClassDraft, row: DeclarationDraft, updates: Partial<DeclarationDraft>) {
+    updateClass(draft, { declarations: draft.declarations.map(d => d.id === row.id ? { ...d, ...updates } : d) });
+  }
+
+  function addClass() {
+    const names = new Set(drafts.map(c => normaliseStyleClassName(c.name)));
+    let n = 1;
+    while (names.has(`class-${n}`)) n++;
+    const next = newStyleClass(`class-${n}`);
+    next.declarations = [STARTER_DECLARATION];
+    onChange([...drafts, classDraft(next)]);
+  }
+
+  return (
+    <div className="sc-classes-editor">
+      {!!errors.length && <ul className="sc-class-errors">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+      {!!warnings.length && <p className="sc-class-warnings">Warnings: {warnings.join('; ')}</p>}
+      {drafts.map((draft, index) => (
+        <section className="sc-class-card" key={draft.id} aria-label={`Class ${index + 1}`}>
+          <div className="sc-class-heading">
+            <label className="field-label">Class name
+              <input value={draft.name} onChange={e => updateClass(draft, { name: e.target.value })}
+                onBlur={() => updateClass(draft, { name: normaliseStyleClassName(draft.name) })} spellCheck={false} />
+            </label>
+            <button type="button" className="btn sm danger" onClick={() => onChange(drafts.filter(c => c.id !== draft.id))}>Delete class</button>
+          </div>
+          <label className="field-label">Description (optional)
+            <input value={draft.description ?? ''} onChange={e => updateClass(draft, { description: e.target.value || undefined })} />
+          </label>
+          {draft.declarations.map((row, i) => (
+            <div className="sc-declaration-row" key={row.id}>
+              <div className="sc-declaration-property">
+                <select aria-label={`Declaration ${i + 1} property`} value={row.custom ? '' : row.property} onChange={e => {
+                  const property = e.target.value;
+                  updateRow(draft, row, { property, custom: !property });
+                }}>
+                  {STYLE_CLASS_PROPERTIES.map(property => <option key={property}>{property}</option>)}
+                  <option value="">Other…</option>
+                </select>
+                {row.custom && <input aria-label={`Declaration ${i + 1} custom property`} value={row.property} placeholder="Property"
+                  onChange={e => updateRow(draft, row, { property: e.target.value })} spellCheck={false} />}
+              </div>
+              <input aria-label={`Declaration ${i + 1} value`} value={row.value} onChange={e => updateRow(draft, row, { value: e.target.value })} placeholder="Value" />
+              <button type="button" className="btn sm danger" aria-label={`Delete declaration ${i + 1}`}
+                onClick={() => updateClass(draft, { declarations: draft.declarations.filter(d => d.id !== row.id) })}>×</button>
+            </div>
+          ))}
+          <button type="button" className="btn sm" onClick={() => updateClass(draft, {
+            declarations: [...draft.declarations, declarationDraft({ property: 'LineColor', value: '' })],
+          })}>+ Add declaration</button>
+          <fieldset className="sc-class-scopes">
+            <legend>Scopes (none = all)</legend>
+            {STYLE_CLASS_SCOPES.map(({ value, label }) => {
+              const scopes = draft.scopes ?? [];
+              const checked = scopes.some(scope => scope.toLowerCase() === value.toLowerCase());
+              return <label key={value} className="inline-check">
+                <input type="checkbox" checked={checked} onChange={e => updateClass(draft, {
+                  scopes: e.target.checked ? [...scopes, value] : scopes.filter(scope => scope.toLowerCase() !== value.toLowerCase()),
+                })} />
+                {label}
+              </label>;
+            })}
+          </fieldset>
+        </section>
+      ))}
+      <button type="button" className="btn sm" onClick={addClass}>+ Add class</button>
+    </div>
+  );
+}
+
+export function StyleCreator({ initialSource, initialClasses, onSave, onCancel }: Props) {
   const [props, setProps] = useState<StyleProperties>(DEFAULT_PROPERTIES);
   const [name, setName] = useState('');
+  const [drafts, setDrafts] = useState(() => (initialClasses ?? []).map(classDraft));
+  const [classesOpen, setClassesOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   // When initialSource is supplied (e.g. forking a built-in), start in Code mode so user can tweak.
   const [rawMode, setRawMode] = useState(!!initialSource);
   const [rawSource, setRawSource] = useState(initialSource ?? '');
@@ -72,14 +175,24 @@ export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
   const [section, setSection] = useState<SectionKey>('global');
 
   const styleSource = rawMode ? rawSource : generateSkinparams(props);
+  const classes = useMemo<StyleClass[]>(() => drafts.map(({ name, description, scopes, declarations }) => ({
+    name: normaliseStyleClassName(name), description, scopes, declarations: declarations.map(({ property, value }) => ({ property, value })),
+  })), [drafts]);
+  const errors = validateStyleClasses(classes);
+  const warnings = classDefinitionWarnings(classes);
 
   function update<K extends keyof StyleProperties>(s: K, key: keyof StyleProperties[K], value: unknown) {
     setProps(p => ({ ...p, [s]: { ...p[s], [key]: value } }));
   }
 
-  function handleSave() {
-    if (!name.trim()) return;
-    onSave(name.trim(), styleSource);
+  async function handleSave() {
+    if (!name.trim() || errors.length || saving) return;
+    setSaving(true);
+    try {
+      await onSave(name.trim(), styleSource, classes);
+    } finally {
+      setSaving(false);
+    }
   }
 
   const fontOptions = FONT_OPTIONS.map(f => ({ value: f, label: f }));
@@ -101,11 +214,17 @@ export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
     <div className="style-creator">
       <div className="style-creator-left">
         <div className="style-creator-mode-toggle">
-          <button className={!rawMode ? 'active' : ''} onClick={() => setRawMode(false)}>Visual</button>
-          <button className={rawMode ? 'active' : ''} onClick={() => { setRawMode(true); setRawSource(styleSource); }}>Code</button>
+          <button className={!classesOpen && !rawMode ? 'active' : ''} onClick={() => { setClassesOpen(false); setRawMode(false); }}>Visual</button>
+          <button className={classesOpen ? 'active' : ''} onClick={() => setClassesOpen(true)}>Classes</button>
+          <button className={!classesOpen && rawMode ? 'active' : ''} onClick={() => {
+            setClassesOpen(false);
+            if (!rawMode) { setRawMode(true); setRawSource(styleSource); }
+          }}>Code</button>
         </div>
 
-        {rawMode ? (
+        {classesOpen ? (
+          <ClassesEditor drafts={drafts} onChange={setDrafts} errors={errors} warnings={warnings} />
+        ) : rawMode ? (
           <textarea
             className="style-raw-editor"
             value={rawSource}
@@ -271,13 +390,14 @@ export function StyleCreator({ initialSource, onSave, onCancel }: Props) {
           <div className="style-creator-actions">
             <button className="btn sm" onClick={() => setProps(DEFAULT_PROPERTIES)} title="Reset to defaults">Reset</button>
             <button className="btn sm" onClick={onCancel}>Cancel</button>
-            <button className="btn primary sm" onClick={handleSave} disabled={!name.trim()}>Save style</button>
+            <button className="btn primary sm" onClick={handleSave} disabled={!name.trim() || !!errors.length || saving}>Save style</button>
           </div>
         </div>
       </div>
 
       <StylePreviewPane
         styleSource={styleSource}
+        classes={classes}
         selectedTemplate={selectedTemplate}
         onSelectTemplate={setSelectedTemplate}
       />

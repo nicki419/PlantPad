@@ -62,28 +62,43 @@ so the two routes produce the same text.
 
 ## Define a class
 
-### In the app (works today)
+### In the app
 
 1. Open **Style Studio** and switch to **+ Create**.
-2. Toggle **Visual → Code**.
-3. Give the style a name and paste the class block above, keeping your existing
-   `skinparam …` lines after the end marker.
-4. **Save**, then in **Library** choose the style and either **Set global**
-   (every diagram in the project) or **Apply** (the current file — the block is
-   written into the document itself).
-5. Add the class token to an element (§ Apply a class to an element) and render.
+2. Toggle **Visual → Classes** (the tab sits between Visual and Code, and is
+   independent of them: it edits only the class list, while Visual/Code decide
+   the `skinparam` text that travels with it).
+3. **+ Add class**, then set:
+   - **Class name** — lowercase letters, digits and hyphens, starting with a
+     letter, 40 characters max (normalised on blur; invalid or duplicate names
+     block Save with an inline message).
+   - **Declarations** — pick a property (`BackgroundColor`, `LineColor`,
+     `FontColor`, `FontName`, `FontSize`, `LineThickness`, `RoundCorner`,
+     `Padding`, `shadowing`) or **Other…** for a free-text property, plus a
+     single-line value such as `#FDE68A` or `"IBM Plex Sans"`.
+   - **Scopes** — leave all unchecked to apply everywhere, or tick the diagram
+     types the class belongs to.
+4. Give the style a name, **Save style**, then in **Library** choose it and either
+   **Set global** (every diagram in the project) or **Apply to file** (the current
+   file — the composed block is written into the document itself).
+5. Add the class to an element: open a diagram in the **visual editor**, select
+   the element, and use the **Classes** chips in the properties panel — pick a
+   class from the dropdown and **Add**, or `×` to remove one. In the text editor
+   you can type the token instead (§ Apply a class to an element).
 
-> The Style Studio does not have a dedicated **Classes** tab yet, and the
-> properties panel has no class chips yet. Until those ship, the **Code** tab is
-> the way to define classes in the UI; the visual editor still preserves tokens
-> you type (it parses `<<pp-…>>` back into each element, § Apply a class).
->
-> **Set global** stores the style's text (`source`). A style created *only*
-> through the structured `classes` API field therefore renders correctly through
-> the API but is not yet picked up by that button — use the Code tab if you want
-> the in-app workflow, or use `resolved_source` when calling the render API.
+The preview always reflects what you are editing: saved styles preview from
+their `resolved_source`, and an unsaved class list is sent to the renderer as
+`classes`, so the server composes exactly what you will save. When at least one
+class exists, the preview gains a **Classes** tab that renders one sample element
+per class for the diagram type the classes are scoped to, so you can see every
+class colour without hand-writing a diagram.
 
-### Through the API (automation, and what the Classes tab will use)
+**Set global** stores the style's `resolved_source` — the text with the class
+block already composed in — so a style defined only through the structured
+`classes` field renders exactly like one written in the Code tab. The class list
+is also remembered in settings, which is what feeds the properties-panel chips.
+
+### Through the API (automation, and what the Classes tab uses)
 
 `POST /api/styles` accepts an optional `classes` list alongside the legacy
 `source` text. Authentication is the normal `plantpad_session` cookie.
@@ -174,15 +189,18 @@ class Service <<Service>> <<pp-warn>> #FF0000
   still apply.
 - **Where it works:** class, participant, component, action/activity node,
   state, usecase and mindmap node. Gantt tasks and C4 macros cannot carry them.
-- **Editors:** in the text editor, type the token. In the visual editor it
-  survives round-trips — the parser reads `<<pp-…>>` into that element's
-  `classes` list and the code generator writes it back — but there is no chip
-  picker in the properties panel yet, so add it in the text editor.
+- **Editors:** in the text editor, type the token. In the visual editor, select
+  the element and use the **Classes** chips in the properties panel (or type the
+  token in the text editor); the parser reads `<<pp-…>>` into that element's
+  `classes` list, the code generator writes it back, and the class list survives
+  visual round-trips and autosave. A chip whose class is not defined in the
+  active style is drawn in the unresolved tone with the reason on hover.
 - A token with no matching definition is **not an error**: PlantUML renders it
   harmlessly and the render API reports it in `RenderResponse.warnings` as
-  `unresolved style class 'typo' (no definition in the active style)`. The
-  status-bar/chip display of these warnings is still landing, so when an
-  element does not change colour, check the render response's `warnings`.
+  `unresolved style class 'typo' (no definition in the active style)`. Those
+  warnings appear in the status bar (after `rendered — …`) and under the Style
+  Studio preview, so an element that does not change colour is explained without
+  opening the network tab.
 
 ## Naming and precedence rules
 
@@ -239,10 +257,20 @@ Back-compat guarantees, in one place:
 
 ## Known limitations
 
-- The Style Studio **Classes** tab and the properties-panel class chips are not
-  in this release (rollout steps 4–5 of the spec). Use the Code tab or the API.
+- Style classes are edited on the style record, not per document: **Apply to
+  file** writes the composed block into the document, but there is no class
+  registry or editor bound to an individual `.puml` file. To change a class,
+  edit (or re-create) the style and apply it again.
+- Saved styles are create-only in the UI: **Fork to edit** starts a new style
+  from a built-in, and a saved style can be exported, shared, applied, or
+  deleted, but not re-opened in the Classes editor. Use the API (`PATCH
+  /api/styles/{id}` with `classes`) to edit an existing style's classes.
+- Gantt tasks, C4 macros (`person`/`system`/`container`), activity
+  decision/merge/note nodes and start/stop states have no stereotype slot, so the
+  properties panel offers no chips for them; mindmap nodes have no properties
+  panel at all, so add tokens in the text editor there.
 - No `:hover`, `@media` or per-element CSS: a render is a static SVG. `scopes`
   models diagram sections only.
 - Applying a class by hand means writing the `hide <<pp-…>> stereotype` line
   too if you author the `<style>` block yourself; the structured `classes`
-  route emits it for you.
+  route (API or Classes tab) emits it for you.
