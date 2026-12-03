@@ -7,6 +7,17 @@ Newest first.
 
 ### Added
 
+- **Fail-closed Microsoft sign-in with Signal alerts** — when the Microsoft
+  token exchange cannot obtain tokens (missing configuration, token-endpoint
+  failure, unreachable endpoint) or the OAuth state / ID token is rejected, the
+  sign-in is denied with a generic "Sign-in is temporarily unavailable. The team
+  has been notified." message, and exactly one Signal alert is sent to the
+  operator, de-duplicated to one per reason code per five minutes (claim released
+  if delivery fails, so a later attempt retries). Alerts go to the configured
+  signal-cli JSON-RPC daemon; if Signal is unconfigured the failure is logged and
+  the sign-in still blocks. Container deployment reaches the host daemon through
+  the `signal-relay` nginx sidecar. Runbook: `docs/signal-alerts.md`.
+
 - **Named style classes** — a style can now define reusable classes
   (`BackgroundColor`, `LineColor`, `FontColor`, scopes, …) and elements opt in
   with a `<<pp-name>>` token, instead of every element inheriting one global
