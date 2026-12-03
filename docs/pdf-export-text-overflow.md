@@ -1,0 +1,287 @@
+# PDF export: text overflows its box
+
+Investigation report for the bug "when exporting to PDF, the boundaries of e.g. a class or
+an activity item are too narrow and the text overflows". No fix is applied here.
+
+**Verdict in one paragraph.** The boxes are not sized by PlantPad at all — PlantUML (the
+bundled `plantuml.jar`) sizes every box and draws every label inside its own SVG, and
+PlantPad only converts that SVG to PDF. The box is sized with Java/AWT font metrics, the
+PDF is painted with cairo/CairoSVG metrics, and for the font families used by PlantPad's
+style presets the two stacks resolve **different physical fonts**: AWT falls back to
+DejaVu Sans, fontconfig picks DejaVu Serif or DejaVu Sans Mono. The PDF then draws the
+label 2–23 % wider than the box was sized for. Nothing constrains it: CairoSVG ignores the
+SVG's `textLength`/`lengthAdjust` (the attribute that keeps the SVG — and therefore the
+in-app preview — correct), there is no clip path, and PlantUML wraps neither class
+members nor activity labels. The text spills over the border and, when it reaches the
+page edge, is cut off mid-word.
+
+## 1. The export pipeline
+
+| Step | Code | What it does |
+| --- | --- | --- |
+| Export trigger | `frontend/src/App.tsx:819` (`handleExport`) | passes the diagram source plus the selected style preset (`settings.globalStyleSource`) |
+| HTTP call | `frontend/src/api/client.ts:161` (`downloadExport`) | `POST /api/export/{format}` with `{source, filename, options, global_style}` |
+| Route | `backend/app/main.py:153` (`export_diagram`) | `viewer`-guarded endpoint |
+| **Export core** | `backend/app/export.py:48` (`export_diagram`) | injects `global_style`, writes a temp `.puml`, runs `java -DPLANTUML_SECURITY_PROFILE=SECURE -jar plantuml.jar -tsvg` (`export.py:71-87`), reads back `<name>.svg` |
+| **SVG → raster/PDF** | `backend/app/export.py:109` (`cairosvg.svg2png`), `backend/app/export.py:114` (`cairosvg.svg2pdf`) | **the step that loses the layout constraint** |
+| Preview (for contrast) | `backend/app/renderer.py:83` (`render_svg`) → `frontend/src/components/PreviewPane.tsx:167` | same PlantUML SVG, injected inline into the DOM — the browser honours `textLength` |
+| Sizing read-back | `backend/app/renderer.py:42` (`_extract_svg_dimensions`) | PlantPad only *reads* `width`/`height` off the `<svg>`; it never computes geometry |
+| Runtime image | `Dockerfile:17` | installs `openjdk-21-jre-headless`, `graphviz`, `texlive-xetex` — **no application font is installed** |
+| Converter | `backend/requirements.txt:6` | `cairosvg==2.7.1` |
+
+Font families come from the built-in presets in `frontend/src/editor/styleBlocks.ts`
+(`paperDocs` at line 337 → `"Georgia"`, `matrixGreen` at line 311 → `"Courier New"`,
+`minimalLight`/`blueprint`/`homelabInfra` → `"IBM Plex Sans"`, others → `"Inter"`,
+`"Helvetica"`, `"JetBrains Mono"`, `"Comic Sans MS"`, `"Garamond"`). None of these exist in
+the image; `fc-list` shows only **DejaVu** (Sans, Serif, Sans Mono) and **Latin Modern**
+(pulled in by `texlive-xetex`).
+
+## 2. Where geometry is computed and where text is laid out
+
+Neither happens on this repository's export path.
+
+* **Geometry (box width/height):** `org.eclipse.plantuml`'s class/activity layout engine
+  inside `plantuml.jar`. It measures each label with `java.awt.FontMetrics` for the
+  requested `font-family` and emits a `<rect>`/`<polygon>` sized to the measured width plus
+  padding (6 px on the right of a class compartment, 10 px on each side of an activity
+  action), then writes the measured width onto the text as
+  `<text textLength="…" lengthAdjust="spacing">`.
+* **Text layout (where the glyphs go):** also PlantUML — it never wraps a class member or
+  an activity label; it emits one single-line `<text>` per label and relies on
+  `textLength` so the SVG renderer squeezes the string into the measured width.
+* **PlantPad's only involvement:** shell out to PlantUML and convert the resulting SVG.
+  `renderer.py` reads `width`/`height` for the canvas; `export.py` passes the SVG bytes to
+  CairoSVG. There is no wrapping, measuring or clipping code on the export path — grep for
+  `textLength`, `ellipsis`, `measureText` in `backend/` and `frontend/src/` returns nothing.
+
+**The visual editor is a different renderer.** `frontend/src/components/visual/*.tsx` draws
+its own SVG canvas for the drag-and-drop editor, and *that* code does size things by
+character count: `ClassCanvas.tsx:8` (`CLASS_WIDTH = 160`), `ActivityCanvas.tsx:14-17`
+(`ACTION_W = 160`, `DECISION = 80`), edge-label backgrounds `width={label.length * 6.4 + 12}`
+(`GraphCanvas.tsx:369`, `ClassCanvas.tsx:394`, `ComponentCanvas.tsx:336`), decision labels
+truncated at 10 characters with `…` (`ActivityCanvas.tsx:42`; action labels at `:57`). It is a hand-rolled, fixed-size
+canvas with its own ellipsis rules, and it is **not** involved in export: the visual editor
+emits plain PlantUML (`frontend/src/lib/plantumlCodegen.ts`) and the PDF is then laid out by
+`plantuml.jar` as described above. It is worth knowing about because it is the one place in
+this repo where geometry is computed without measuring text — if the visual canvas *also*
+shows labels escaping their shapes, that is a separate bug with a separate fix point.
+
+## 3. The two halves disagree
+
+| Producer | Font resolution | Result |
+| --- | --- | --- |
+| Java/AWT (sizes the box) | unrecognised family → default physical font (**DejaVu Sans**); generic names it knows (`serif`, …) resolve to the matching DejaVu face | box width = DejaVu Sans metrics (or the serif face, when asked) |
+| cairo/CairoSVG (paints the PDF) | `cairo.Context.select_font_face(family)` (`cairosvg/text.py:52-66`) → **fontconfig** substitution | `"Georgia"` → DejaVu Serif, `"Courier New"` → DejaVu Sans Mono, `"IBM Plex Sans"` → DejaVu Sans |
+
+`pdffonts` proves which face ended up in each PDF; the difference shows up as a
+`reserved` (Java) vs `drawn` (cairo) width mismatch per label:
+
+| preset / font | face embedded in the PDF | width delta | source |
+| --- | --- | --- | --- |
+| (none, default) | DejaVuSans | 0.0 % | both stacks pick DejaVu Sans |
+| `paperDocs` → "Georgia" | DejaVuSerif | +2.1 … +3.1 % | serif face is wider than sans |
+| `matrixGreen` → "Courier New" | DejaVuSansMono | +3.0 … +22.9 % | mono face is much wider |
+
+`cairosvg 2.7.1` has no `textLength` handling anywhere (it is absent from
+`cairosvg/text.py`; text is drawn at the font's natural advance). So the one mechanism that
+makes the SVG correct is dropped exactly at the SVG→PDF step. In a browser the same SVG is
+correct: for `class-paper-serif.svg` the browser reports `getBBox().width == textLength`
+for every label (measured in Chromium: 313.37/313.37, 753.14/753.14, …).
+
+That is why the **preview and the SVG export look right while the PDF does not**: the
+preview injects the SVG into the DOM (`PreviewPane.tsx:167`), where `lengthAdjust="spacing"`
+compresses the text to the width PlantUML reserved. `export.py` hands the identical SVG to
+CairoSVG, which ignores it.
+
+## 4. Reproduction
+
+Fixtures live next to this report (`docs/repro/pdf-text-overflow/`), all exported through the
+real code path (`app.export.export_diagram`, i.e. the same function the HTTP route calls):
+`measure_overflow.py` copies each `.puml` into the running container, runs the export there
+and reads the results back with poppler.
+
+```
+python3 docs/repro/pdf-text-overflow/measure_overflow.py
+```
+
+Generated output is in `docs/repro/pdf-text-overflow/artifacts/` (`*.pdf`, `*.svg`, plus
+`*.png` renders of the failing cases). Columns: `reserved` = `textLength` in the SVG
+(= width the box was sized for), `drawn` = width cairo painted (PDF text layer,
+pt × 4/3), `border` = right edge of the enclosing shape, `over` = `x + drawn - border`
+(positive = outside the box).
+
+### Case 1 — class diagram, preset "Paper Docs" (Georgia) → +10 px outside the box
+
+`class-paper-serif.puml`, artifact `artifacts/class-paper-serif.pdf` (+ `.png`):
+
+```
+== class-paper-serif   PDF embedded font: DejaVuSerif   page width: 799px
+   label                                                reserved    drawn   delta  border     over
+   InvoiceAggregationAndReconciliationService              313.4    321.8   +2.7%   786.1   -208.2
+   persistentStorageRepositoryIdentifier: String           314.1    323.9   +3.1%   786.1   -435.3
+   internalCacheInvalidationTimestampInEpochMilliseco      438.1    451.7   +3.1%   786.1   -307.4
+   calculateAggregatedInvoiceTotalForBillingPeriod(st      732.7    751.9   +2.6%   786.1     -7.3
+   notifyAllSubscribedObserversAboutStateTransition(p      753.1    769.1   +2.1%   786.1    +10.0
+```
+
+The longest method signature ends 10 px to the right of the class border (ink check with
+`pdftoppm` greyscale thresholding: glyphs end at x = 795.3, border at x = 786.1 → +9.2 px
+of actual ink). The horizontally centred class name also bleeds ~4 px over each side.
+
+### Case 2 — class diagram, preset "Matrix Green" font (Courier New) → text cut off at the page edge
+
+`class-mono-courier.puml`, artifact `artifacts/class-mono-courier.pdf` (+ `.png`):
+
+```
+== class-mono-courier   PDF embedded font: DejaVuSansMono   page width: 799px
+   label                                                reserved    drawn   delta  border     over
+   InvoiceAggregationAndReconciliationService              313.4    354.0  +13.0%   786.1   -176.0
+   persistentStorageRepositoryIdentifier: String           314.1    379.3  +20.8%   786.1   -379.8
+   calculateAggregatedInvoiceTotalForBillingPeriod(st      732.7    775.4   +5.8%   786.1  +16.3 CLIPPED
+   notifyAllSubscribedObserversAboutStateTransition(p      753.1    775.4   +3.0%   786.1  +16.3 CLIPPED
+```
+
+Here the drawn lines run past the page (`=799 px`) as well as past the border, so the tail
+is not painted: `pdftotext` returns `...endDate: LocalDate): B` and `...nextState: Enti`
+— "BigDecimal" and "EntityState): void" are physically missing from the PDF.
+
+### Case 3 — activity diagram, preset "Matrix Green" font (Courier New) → labels overrun the shapes by up to 57 px
+
+`activity-mono-courier.puml`, artifact `artifacts/activity-mono-courier.pdf` (+ `.png`):
+
+```
+== activity-mono-courier   PDF embedded font: DejaVuSansMono   page width: 670px
+   label                                                reserved    drawn   delta  border     over
+   Retrieve the customer record from the remote billi      366.6    433.5  +18.3%   579.8    +56.9
+   invoice total exceeds the configured credit limit?      269.5    331.1  +22.9%   533.2    +49.6
+   yes - escalate to the finance department                224.7    264.9  +17.9%     0.0        -
+   no                                                       13.7     13.2   -3.3%     0.0        -
+   Send a notification email to the responsible accou      371.2    433.5  +16.8%   422.2    +52.3
+   Approve the order immediately                           188.5    209.5  +11.2%   650.6    +11.0
+```
+
+Visually the first action's label leaves its rounded rectangle ("…billing" ends on the
+border, "service" sits on the background) and runs into the neighbouring shapes; the
+decision label runs out of its hexagon by ~49 px.
+
+### Control: default font, no preset
+
+`class-default.puml` and `activity-default.puml` (same content, no `defaultFontName`)
+produce `over = -6.0 … -10.0 px` on every label — i.e. all text stays inside its box with
+PlantUML's normal padding. This isolates the trigger to the *font name*, not to the length
+of the labels, the diagram type, or the exporter in general.
+
+### Ink verification (independent of the text layer)
+
+The table above uses the PDF text layer, which reports advance widths. To confirm the
+*glyphs* themselves are painted outside the border, the committed PDFs were re-rasterised at
+288 dpi with poppler and the right-most dark pixel was located per label row
+(greyscale threshold 100, so light borders/backgrounds don't count):
+
+| artifact | band | ink right | border | overrun |
+| --- | --- | --- | --- | --- |
+| `class-default.pdf` | last method line | 786.33 | 786.14 | +0.19 (border AA) |
+| `class-paper-serif.pdf` | last method line | 795.33 | 786.14 | **+9.19** |
+| `class-mono-courier.pdf` | last method line | 799.00 | 786.14 | **+12.86, page edge** |
+| `activity-default.pdf` | action label 1 | 580.00 | 579.77 | +0.23 (border AA) |
+| `activity-mono-courier.pdf` | action label 1 | 635.67 | 579.77 | **+55.90** |
+| `activity-mono-courier.pdf` | decision label | 581.67 | 533.25 | **+48.42** |
+
+Versions used: PlantUML `1.2026.3` (`Dockerfile:20`), `cairosvg 2.7.1`
+(`backend/requirements.txt:6`), cairo `1.18.4` (reported as the PDF Producer).
+
+## 5. Root cause — answering (a) / (b) / (c)
+
+* **(a) geometry sized without measuring text — no.** The geometry is measured, correctly,
+  with the font the *sizer* thinks it is using.
+* **(b) measured with the wrong font/metrics — yes, this is the trigger.** The box is sized
+  with Java/AWT metrics for the fallback face (DejaVu Sans) while the PDF is painted with
+  the face fontconfig substituted for the same family name (DejaVu Serif / DejaVu Sans
+  Mono), so the drawn text is wider than the space reserved for it. Any diagram whose
+  `defaultFontName` is not installed hits this; the default (no font set) does not.
+* **(c) text not wrapped/truncated/clipped at all — yes, this is the amplifier.** Nothing
+  keeps the label inside the shape once the metrics disagree: CairoSVG drops
+  `textLength`/`lengthAdjust`, there is no `clipPath` around the shapes, PlantUML does not
+  wrap class members or activity labels, and there is no ellipsis. Text therefore escapes
+  the border, overlaps neighbours, and is silently truncated when it hits the page edge.
+
+The two combine multiplicatively: the mismatch is a percentage of the label width, so a
+long signature on a wide box spills by more pixels, and a "narrow border" appearance
+becomes missing characters at the page boundary.
+
+## 6. Are geometry sizing and text layout separate concerns?
+
+**Inside this repository: no — neither exists on the export path.** Both are PlantUML
+behaviour in `plantuml.jar`, which PlantPad consumes as a black box; `backend/app/export.py`
+only runs it and converts the output. This matters for the two follow-up cards: tasks framed
+as "auto-size node geometry from measured text" and "add wrapping/ellipsis to the label
+renderer" cannot be implemented in `backend/`/`frontend/` as written — there is no layout
+code on that path to modify, and the sizes PlantUML emits are already the measured sizes for
+*its* font. Anything that forks the layout would have to reimplement class/activity layout.
+(The only layout code in the repo is the visual editor canvas described in §2, which never
+feeds the PDF.)
+
+What *is* separable, and maps onto two genuinely independent fix points:
+
+1. **Measurement/rendering parity (causes the sizing error).** Make both stacks resolve the
+   same physical font, or make the renderer use the sizer's metrics. Fix once, in the image
+   and/or the style presets.
+2. **Text containment (a safety net that is needed anyway).** Make the SVG→PDF/PNG step
+   honour the `textLength` PlantUML already provides (and/or clip labels to their shape), so
+   that a label can never render outside its box regardless of which font wins. This lives
+   in `export.py` and is independent of (1): with (2) alone the PDF matches the preview;
+   with (1) alone the mismatch disappears for the presets but any future font still breaks.
+
+## 7. Recommended fix points
+
+* **Containment — `backend/app/export.py:106-114`** (right after `content =
+  output_path.read_bytes()`, before `cairosvg.svg2png`/`svg2pdf`): post-process the SVG, e.g.
+  for every `<text>` carrying `textLength` strip `lengthAdjust` and emit an explicit
+  `letter-spacing` (or split into `<tspan>`s) computed from cairo's own measurement, so the
+  painted width equals `textLength`; optionally wrap shape geometry in `<clipPath>`. One
+  change fixes PDF *and* PNG (both go through CairoSVG); `.tex` and `.svg` exports are
+  unaffected. This is the smallest root-cause fix available to us, because `textLength` is
+  exactly the contract the browser honours and CairoSVG ignores.
+* **Font parity — `Dockerfile:16-20` and `frontend/src/editor/styleBlocks.ts`**: install the
+  families the presets name where an open licence exists (`Inter`, `IBM Plex Sans`,
+  `JetBrains Mono` — map `"Courier New"`/`"Georgia"`/`"Garamond"`/`"Comic Sans MS"`/
+  `"Helvetica"` in the presets to installed substitutes), or set `skinparam defaultFontName`
+  to an installed family. This removes the mismatch at the source and stops AWT and
+  fontconfig from guessing differently.
+* **Do not** try to fix this by widening boxes: the width PlantUML computes is already
+  correct for the font it measured; the drawn text is what is wrong.
+
+## 8. What was not verified
+
+* PNG export shares the CairoSVG text path and is expected to overflow identically; it was
+  not separately measured here.
+* The `.tex` export path (`-tlatex:nopreamble`) was not examined.
+* Only the fonts reachable through the presets plus a sweep of common families
+  (Arial, Verdana, Calibri, Segoe UI, Roboto, Open Sans, Lato, Noto Sans, Fira Sans,
+  Source Sans Pro, PT Sans, Trebuchet MS, Consolas, Menlo, Ubuntu, Cantarell, Times New
+  Roman, Latin Modern Roman, DejaVu Serif/Sans Mono) were probed. Families that resolve to
+  the same face in both stacks show a 0 % delta; families fontconfig maps to a serif or a
+  mono face show +2.1 … +22.9 %; the one installed family that is *narrower* than DejaVu
+  Sans (`Latin Modern Roman`) shows −11 % (text ends early — harmless, but it shows the
+  mismatch goes both ways).
+* Existing `backend/tests/test_export.py` cases mock `subprocess.run` and `cairosvg`, so
+  they never render text and cannot catch this class of bug.
+
+## 9. Files added
+
+```
+docs/pdf-export-text-overflow.md                this report
+docs/repro/pdf-text-overflow/
+  class-default.puml                            control: long class, default font
+  class-paper-serif.puml                        failing: "Paper Docs" preset (Georgia)
+  class-mono-courier.puml                       failing: "Matrix Green" font (Courier New)
+  activity-default.puml                         control: long labels, default font
+  activity-mono-courier.puml                    failing: "Matrix Green" font (Courier New)
+  measure_overflow.py                           re-runs the export + measurement table
+  artifacts/                                    generated PDFs/SVGs/PNGs (committed)
+```
+
+`measure_overflow.py` needs the app image running (`PLANTPAD_CONTAINER`, default
+`plantpad`) plus `poppler-utils` and docker CLI on the host. The `*-mono-courier.puml`
+fixtures keep the preset's font but drop its black background so that ink extents can be
+measured; colours have no effect on layout.

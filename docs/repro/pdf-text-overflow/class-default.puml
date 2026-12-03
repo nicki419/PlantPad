@@ -1,0 +1,8 @@
+@startuml
+class InvoiceAggregationAndReconciliationService {
+  - persistentStorageRepositoryIdentifier: String
+  + calculateAggregatedInvoiceTotalForBillingPeriod(startDate: LocalDate, endDate: LocalDate): BigDecimal
+  + notifyAllSubscribedObserversAboutStateTransition(previousState: EntityState, nextState: EntityState): void
+  - internalCacheInvalidationTimestampInEpochMilliseconds: long
+}
+@enduml

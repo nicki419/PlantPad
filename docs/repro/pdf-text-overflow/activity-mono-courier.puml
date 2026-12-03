@@ -1,0 +1,19 @@
+' Font from PlantPad preset "Matrix Green" (styleBlocks.ts, id: matrixGreen): Courier New.
+' Black preset background dropped so ink extents stay measurable with pdftoppm greyscale.
+@startuml
+skinparam shadowing false
+skinparam defaultFontName "Courier New"
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontColor #000000
+skinparam ArrowColor #333333
+skinparam DefaultBorderColor #333333
+skinparam classBorderColor #333333
+start
+:Retrieve the customer record from the remote billing service;
+if (invoice total exceeds the configured credit limit?) then (yes - escalate to the finance department)
+  :Send a notification email to the responsible account manager;
+else (no)
+  :Approve the order immediately;
+endif
+stop
+@enduml

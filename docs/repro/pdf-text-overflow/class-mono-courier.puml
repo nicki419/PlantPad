@@ -1,0 +1,17 @@
+' Font from PlantPad preset "Matrix Green" (styleBlocks.ts, id: matrixGreen): Courier New.
+' The preset's black background is dropped here so that ink extents can be measured with
+' pdftoppm greyscale thresholding; the font is the part that triggers the bug.
+@startuml
+skinparam shadowing false
+skinparam defaultFontName "Courier New"
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontColor #000000
+skinparam DefaultBorderColor #22AA55
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #22AA55
+class InvoiceAggregationAndReconciliationService {
+  - persistentStorageRepositoryIdentifier: String
+  + calculateAggregatedInvoiceTotalForBillingPeriod(startDate: LocalDate, endDate: LocalDate): BigDecimal
+  + notifyAllSubscribedObserversAboutStateTransition(previousState: EntityState, nextState: EntityState): void
+}
+@enduml

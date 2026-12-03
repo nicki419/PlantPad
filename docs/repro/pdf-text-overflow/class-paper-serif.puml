@@ -1,0 +1,25 @@
+' Visual style: PlantPad preset "Paper Docs" (frontend/src/editor/styleBlocks.ts, id: paperDocs),
+' used verbatim. It asks for Georgia, which is not installed in the runtime image.
+@startuml
+skinparam shadowing false
+skinparam defaultFontName "Georgia"
+skinparam backgroundColor #FFF8E7
+skinparam defaultFontColor #2B2720
+skinparam ArrowColor #776845
+skinparam DefaultBorderColor #B89E52
+skinparam classBackgroundColor #FFFDF4
+skinparam classBorderColor #B89E52
+skinparam componentBackgroundColor #FFFDF4
+skinparam componentBorderColor #B89E52
+skinparam noteBackgroundColor #FFF3C4
+skinparam noteBorderColor #D6A700
+skinparam SequenceArrowColor #776845
+skinparam SequenceParticipantBackgroundColor #FFFDF4
+skinparam SequenceParticipantBorderColor #B89E52
+class InvoiceAggregationAndReconciliationService {
+  - persistentStorageRepositoryIdentifier: String
+  + calculateAggregatedInvoiceTotalForBillingPeriod(startDate: LocalDate, endDate: LocalDate): BigDecimal
+  + notifyAllSubscribedObserversAboutStateTransition(previousState: EntityState, nextState: EntityState): void
+  - internalCacheInvalidationTimestampInEpochMilliseconds: long
+}
+@enduml

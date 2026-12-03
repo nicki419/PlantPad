@@ -1,0 +1,10 @@
+@startuml
+start
+:Retrieve the customer record from the remote billing service;
+if (invoice total exceeds the configured credit limit?) then (yes - escalate to the finance department)
+  :Send a notification email to the responsible account manager;
+else (no)
+  :Approve the order immediately;
+endif
+stop
+@enduml
