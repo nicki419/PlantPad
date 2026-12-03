@@ -380,8 +380,6 @@ body.dark .statusbar { background: #1a1814; }
 .new-item-name-row { display: flex; align-items: center; gap: 0.25rem; }
 .new-item-name-row input { flex: 1; }
 .new-item-ext { font-size: 0.8rem; color: var(--text-3); white-space: nowrap; }
-.new-item-preview { font-size: 0.78rem; color: var(--text-3); }
-.new-item-preview code { color: var(--text-2); }
 .new-item-error { font-size: 0.78rem; color: #b42318; }
 .new-item-actions { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.25rem; }
 body.dark .new-item-error { color: #f87171; }

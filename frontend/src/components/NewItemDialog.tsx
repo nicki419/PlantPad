@@ -40,8 +40,6 @@ export function NewItemDialog({ mode, tree, initialFolder, onConfirm, onCancel }
     return folder ? `${folder}/${finalName}` : finalName;
   }
 
-  const preview = buildPath();
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = name.trim();
@@ -49,7 +47,7 @@ export function NewItemDialog({ mode, tree, initialFolder, onConfirm, onCancel }
     if (trimmed.includes('/') || trimmed.includes('\\')) {
       setError('Name cannot contain slashes. Use the folder picker instead.'); return;
     }
-    onConfirm(preview);
+    onConfirm(buildPath());
   }
 
   return (
@@ -85,12 +83,6 @@ export function NewItemDialog({ mode, tree, initialFolder, onConfirm, onCancel }
               {isFile && <span className="new-item-ext">.puml</span>}
             </div>
           </label>
-
-          {preview && name.trim() && (
-            <div className="new-item-preview">
-              Will create: <code>{preview}</code>
-            </div>
-          )}
 
           {error && <div className="new-item-error">{error}</div>}
 
