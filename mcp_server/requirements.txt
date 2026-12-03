@@ -1,0 +1,10 @@
+# MCP server dependencies for PlantPad.
+# The tool handlers reuse plantpad's backend package (backend/app), so install
+# the backend requirements alongside this file:
+#
+#   pip install -r backend/requirements.txt -r mcp_server/requirements.txt
+#
+# The MCP SDK is pinned below 2.x: 2.x requires starlette >= 1.10, which
+# conflicts with the starlette version FastAPI 0.115 pins in backend/.
+mcp>=1.2,<2
+pydantic>=2.11

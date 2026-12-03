@@ -130,7 +130,13 @@ def find_user_by_email(conn: sqlite3.Connection, email: str) -> sqlite3.Row | No
     ''', (email, email, email)).fetchone()
 
 
-def init_db() -> None:
+def init_db(*, migrate_legacy: bool = True) -> None:
+    """Create the schema. ``migrate_legacy`` bootstraps the default user's project.
+
+    The web app wants the 'My Diagrams' project on first boot, so the default is
+    on. Read-only consumers (the MCP server) pass ``migrate_legacy=False`` so
+    opening a database never creates a project behind the user's back.
+    """
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with get_db() as conn:
         conn.executescript(SCHEMA)
@@ -140,7 +146,8 @@ def init_db() -> None:
             INSERT OR IGNORE INTO user_emails (user_id, email, created_at)
             SELECT id, lower(email), created_at FROM users ORDER BY id
         ''')
-        _migrate_default_user_project(conn)
+        if migrate_legacy:
+            _migrate_default_user_project(conn)
 
 
 def _seed_admin(conn: sqlite3.Connection) -> None:

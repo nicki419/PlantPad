@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plantpad-mcp"
+version = "0.1.0"
+description = "Model Context Protocol server for the PlantPad PlantUML workspace"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "mcp>=1.2,<2",
+    "pydantic>=2.11",
+]
+
+[project.optional-dependencies]
+# Tool handlers reuse backend/app, so a working server needs the backend's
+# requirements too. `pip install -r backend/requirements.txt` is the supported
+# way to install them (see README.md).
+dev = ["pytest>=8.3"]
+
+[project.scripts]
+plantpad-mcp = "plantpad_mcp.server:main"
+
+[tool.setuptools]
+packages = ["plantpad_mcp", "plantpad_mcp.tools"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
