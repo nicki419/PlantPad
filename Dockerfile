@@ -13,11 +13,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar \
     PLANTPAD_JAVA_BINARY=java
 
+# The plain plantuml-<version>.jar release omits Batik, which the `<latex>` tag needs
+# to convert a typeset formula to SVG (ConverterSvg). Without it LaTeX labels render
+# as un-typeset fallback text with no visible error. plantuml-pdf-<version>.jar is the
+# same PlantUML build with batik-all shaded in; ordinary diagrams render identically.
+# See docs/repro/latex-edge-labels/README.md.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openjdk-21-jre-headless graphviz curl ca-certificates texlive-xetex \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /opt/plantuml /data/diagrams /data/includes /data/themes /data/exports \
-    && curl -fsSL -o /opt/plantuml/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2026.3/plantuml-1.2026.3.jar
+    && curl -fsSL -o /opt/plantuml/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2026.3/plantuml-pdf-1.2026.3.jar
 
 WORKDIR /app
 COPY backend/requirements.txt ./requirements.txt

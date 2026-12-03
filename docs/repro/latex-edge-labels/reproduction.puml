@@ -1,0 +1,6 @@
+@startuml
+A -- B : <latex>\frac{a}{b}</latex>
+A -- C : <latex>\text{plain}</latex>
+A -- D : <latex>\rotatebox{90}{\text{rot}}</latex>
+A -- E : <latex>\rotatebox{90}{\frac{a}{b}}</latex>
+@enduml

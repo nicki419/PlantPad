@@ -7,6 +7,17 @@ Newest first.
 
 ### Fixed
 
+- **LaTeX markup in labels renders again (`<latex>`, including edge labels)** —
+  `\frac`, `\text` and `\rotatebox` in edge labels, node labels and notes previously
+  came out as un-typeset fallback text (`\frac{a}{b}`, `ext{plain}`, an unrotated
+  `\rotatebox`) with no visible error. The image installed the plain PlantUML release
+  jar, which bundles JLaTeXMath but not Batik, so PlantUML's formula-to-SVG conversion
+  threw `ClassNotFoundException` and fell back. The image now installs
+  `plantuml-pdf-<version>.jar` — the same PlantUML build with `batik-all` shaded in;
+  ordinary diagrams render byte-identically. Regression tests assert the typeset SVG
+  for `\frac`, `\text`, `\rotatebox` and a nested `\rotatebox{\frac}`. See
+  `docs/repro/latex-edge-labels/README.md`.
+
 - **PDF and PNG export text overflow with built-in style presets** — PlantUML
   measures labels using the same installed font that CairoSVG paints, so labels
   no longer spill out of boxes or get cut off by the page due to font substitution.
