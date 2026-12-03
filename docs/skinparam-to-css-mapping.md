@@ -1,7 +1,12 @@
 # Skinparam → CSS mapping spec
 
-Status: design spec, ready for implementation · 2026-12-03 · PlantUML **1.2026.3** (pinned jar) ·
+Status: implemented · 2026-12-03 · PlantUML **1.2026.3** (pinned jar) ·
 inputs: `docs/skinparam-inventory.md` (audit), `docs/class-based-styles.md` (existing class system)
+
+> **Implemented.** This document is the design and verification record for the migration.
+> §1–§2 and the "today" columns describe the pre-migration baseline on purpose; the
+> current user-facing model is [`style-studio-guide.md`](./style-studio-guide.md) and the
+> key-by-key conversion table is [`skinparam-migration.md`](./skinparam-migration.md).
 
 This document is the authoritative mapping for the style-studio migration. It answers three
 questions for every key the product emits today: **what CSS replaces it**, **where that CSS
