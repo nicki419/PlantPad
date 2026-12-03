@@ -93,7 +93,7 @@ def ensure_storage_dirs(config: ServerConfig) -> Path:
     return config.storage_root
 
 
-def ensure_database(config: ServerConfig) -> None:
+def ensure_database(config: ServerConfig, *, migrate_legacy: bool = False) -> None:
     """Create PlantPad's SQLite schema in the storage root (idempotent).
 
     Project tools need the ``projects`` table. The web app creates it on boot;
@@ -101,7 +101,11 @@ def ensure_database(config: ServerConfig) -> None:
     this before the first project query. ``init_db()`` only seeds a user when
     ``PLANTPAD_ADMIN_EMAIL`` is configured, which is the same behaviour as the
     web app.
+
+    ``migrate_legacy`` stays off by default: the legacy migration creates the
+    default user's 'My Diagrams' project, and a tool call (especially the
+    read-only ``list_projects``) must not add projects as a side effect.
     """
     database = import_backend("database", config)
-    database.init_db()
+    database.init_db(migrate_legacy=migrate_legacy)
     logger.debug("Initialised PlantPad database at %s", config.database_path)

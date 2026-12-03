@@ -174,20 +174,17 @@ def test_register_rejects_duplicates():
 
 
 def test_unimplemented_tool_returns_structured_not_implemented(context: ToolContext):
-    result = call(build_registry(), "list_projects", {}, context)
+    result = call(build_registry(), "list_files", {"project_id": 1}, context)
     error = error_of(result)
     assert error["code"] == "not_implemented"
-    assert error["details"]["tool"] == "list_projects"
+    assert error["details"]["tool"] == "list_files"
     assert error["retryable"] is False
 
 
-def test_every_declared_tool_is_not_implemented_yet(context: ToolContext):
-    """Scaffold guard: flip this test when the implementation tasks land."""
+def test_tools_still_waiting_for_a_handler_return_not_implemented(context: ToolContext):
+    """Scaffold guard: shrink this set as the file and render tasks land."""
     registry = build_registry()
     arguments = {
-        "list_projects": {},
-        "create_project": {"name": "demo"},
-        "delete_project": {"project_id": 1, "confirm": True},
         "list_files": {"project_id": 1},
         "create_file": {"project_id": 1, "path": "a.puml"},
         "delete_file": {"project_id": 1, "path": "a.puml"},
@@ -197,6 +194,15 @@ def test_every_declared_tool_is_not_implemented_yet(context: ToolContext):
     }
     for name, args in arguments.items():
         assert error_of(call(registry, name, args, context))["code"] == "not_implemented", name
+
+
+def test_project_tools_are_implemented():
+    registry = build_registry()
+    for name in ("list_projects", "create_project", "delete_project"):
+        spec = registry.get(name)
+        assert spec is not None
+        assert spec.implemented is True, name
+        assert spec.handler is not None, name
 
 
 def test_unknown_tool_returns_structured_error(context: ToolContext):

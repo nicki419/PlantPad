@@ -9,11 +9,12 @@ SQLite schema, the same workspace/path guards, the same Java + PlantUML render
 pipeline — so files created through MCP show up in the web app immediately and
 renders match the editor preview pixel for pixel.
 
-> **Status: scaffold.** All nine tools are declared with full input/output
-> schemas, but their handlers are not implemented yet: every call returns a
+> **Status: partially implemented.** The project tools (`list_projects`,
+> `create_project`, `delete_project`) are live and covered by tests. The file and
+> render tools are still declared without handlers: calling one returns a
 > structured `not_implemented` error. The tool surface, transport, config and
-> error contract below are stable and are what the implementation work plugs
-> into.
+> error contract below are stable and are what the remaining implementation work
+> plugs into.
 
 ---
 
@@ -185,6 +186,23 @@ and `structuredContent`, so both text-only and structured clients work.
 
 Notes:
 
+- Project tools reuse `backend/app/projects.py`: MCP-created projects are the
+  same rows in `auth.db` and the same `projects/<id>/diagrams` directories the
+  web app serves, so they appear in the sidebar immediately.
+- `list_projects` is read-only. It does **not** run the web app's first-visit
+  bootstrap that creates a `My Diagrams` project; projects only appear when
+  something creates them.
+- `create_project` trims the name and rejects empty names, `/` or `\` separators
+  and control characters with `validation_failed`; names are unique per user
+  case-insensitively, and a clash returns `conflict` with
+  `details.existing_project_id`.
+- `delete_project` needs `confirm: true`; without it the call fails with
+  `validation_failed` and nothing is touched. Deletion removes the database row
+  and the whole `projects/<id>/` directory.
+- The server acts as `PLANTPAD_MCP_USER_ID` (default `1`). Creating a project
+  fails with `config_error` when that user is not in the database — point the
+  server at an existing PlantPad data directory, or let the web app initialise
+  it once with `PLANTPAD_ADMIN_EMAIL` set.
 - All paths are project-relative POSIX paths. Absolute paths, `..`, hidden
   `.folder` components and disallowed extensions are rejected (the reused
   `backend/app/security.py` guard), so a client cannot escape the project or
@@ -258,8 +276,11 @@ mcp_server/.venv/bin/python -m pytest mcp_server
 ```
 
 The suite covers config parsing and validation, schema/annotation generation,
-argument validation, the error contract, the CLI, the `backend/app` bridge, and
-a real end-to-end session: it spawns `python -m plantpad_mcp` over stdio,
-performs `initialize` and `tools/list`, and asserts every unimplemented tool
-returns a structured `not_implemented` error. All tests run against temporary
-storage roots (`tmp_path`), never the real `data/` directory.
+argument validation, the error contract, the CLI, the `backend/app` bridge, the
+project tools against a real temporary SQLite database (create → list → delete →
+list, duplicate names, the `confirm` gate, archived projects), and a real
+end-to-end session: it spawns `python -m plantpad_mcp` over stdio, performs
+`initialize` and `tools/list`, drives the project round-trip over the protocol,
+and asserts still-unimplemented tools return a structured `not_implemented`
+error. All tests run against temporary storage roots (`tmp_path`), never the real
+`data/` directory.
