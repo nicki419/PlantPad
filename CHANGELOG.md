@@ -11,6 +11,16 @@ Newest first.
   measures labels using the same installed font that CairoSVG paints, so labels
   no longer spill out of boxes or get cut off by the page due to font substitution.
 
+- **Labels can no longer paint outside their reserved box in PDF/PNG** — before
+  CairoSVG rasterises, every label PlantUML bounded with `textLength` is measured
+  with cairo's own metrics and fitted to that width: letter-spaced when barely too
+  wide (browser `lengthAdjust` semantics), word-wrapped when the shape has vertical
+  room, ellipsized otherwise, and clipped to the reserved box as a hard guarantee.
+  Labels that already fit are left byte-for-byte untouched. Implementation:
+  `backend/app/svg_text.py`. The visual editor's fixed-size shapes now ellipsize by
+  measured pixel width instead of character count
+  (`frontend/src/lib/fitText.ts`, class and activity canvases).
+
 ### Added
 
 - **Fail-closed Microsoft sign-in with Signal alerts** — when the Microsoft

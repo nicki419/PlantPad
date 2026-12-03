@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import type { ClassDiagram, ClassElement, ClassKind, RelationshipType } from '../../lib/visualModel';
 import { makeId } from '../../lib/visualModel';
 import { edgePath } from '../../lib/edgeRouting';
+import { editorMeasurer, fitText } from '../../lib/fitText';
 import { InlineRename } from './InlineRename';
 import { snap, snapDelta, alignmentGuides, type Guide } from '../../lib/snap';
 
@@ -54,6 +55,8 @@ interface DragLinkState {
 }
 
 export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onChange, relationshipType, snapToGrid = true }: Props) {
+  const classNameMeasurer = useMemo(() => editorMeasurer(12, 600), []);
+  const memberMeasurer = useMemo(() => editorMeasurer(11), []);
   const diagramRef = useRef(diagram);
   diagramRef.current = diagram;
   const selectedIdsRef = useRef(selectedIds);
@@ -496,7 +499,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
                   style={{ userSelect: 'none', pointerEvents: 'none' }}
                   onDoubleClick={() => setEditingId(c.id)}
                 >
-                  {c.name.length > 16 ? c.name.slice(0, 15) + '…' : c.name}
+                  {fitText(c.name, CLASS_WIDTH - 12, classNameMeasurer)}
                 </text>
               )}
               {/* Divider */}
@@ -511,7 +514,7 @@ export function ClassCanvas({ diagram, selectedIds, onSelect, onSelectMany, onCh
                   fill="var(--text)"
                   style={{ userSelect: 'none', pointerEvents: 'none' }}
                 >
-                  {m.visibility}{m.name}{m.isMethod ? '()' : ''}{m.type ? `: ${m.type}` : ''}
+                  {fitText(`${m.visibility}${m.name}${m.isMethod ? '()' : ''}${m.type ? `: ${m.type}` : ''}`, CLASS_WIDTH - 16, memberMeasurer)}
                 </text>
               ))}
               {c.members.length === 0 && (

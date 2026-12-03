@@ -13,6 +13,7 @@ from .config import settings
 from .fonts import align_font_families
 from .models import ExportRequest
 from .renderer import _extract_error_line
+from .svg_text import contain_text
 
 _SAFE_BASENAME_RE = re.compile(r'[^A-Za-z0-9._-]+')
 
@@ -106,6 +107,9 @@ def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
             )
 
         content = output_path.read_bytes()
+        if export_kind in {'png', 'pdf'}:
+            # CairoSVG ignores textLength/lengthAdjust, so enforce the fit before painting.
+            content = contain_text(content)
         if export_kind == 'png':
             try:
                 content = cairosvg.svg2png(bytestring=content, scale=payload.options.scale or 1.0)

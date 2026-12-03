@@ -1,0 +1,9 @@
+' Long, unbreakable identifiers: the label must end inside its box even when a single
+' token is wider than the space a class member row would normally get.
+@startuml
+skinparam shadowing false
+class WarehouseReconciliationCoordinator {
+  - recalculateProvisionedInventoryReservationAllocationForCrossBorderShipment: Map<UUID, BigDecimal>
+  + processBatch(batchIdentifier: String, reconciliationWindowStart: LocalDateTime, reconciliationWindowEnd: LocalDateTime): List<ReconciliationDiscrepancy>
+}
+@enduml

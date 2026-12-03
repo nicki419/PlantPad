@@ -1,5 +1,6 @@
 import type { ActivityDiagram, ActivityNode, ActivityEdge, ActivityNodeKind } from '../../lib/visualModel';
 import { makeId } from '../../lib/visualModel';
+import { editorMeasurer, fitText } from '../../lib/fitText';
 import { GraphCanvas, type NodeSpec } from './GraphCanvas';
 
 interface Props {
@@ -15,6 +16,9 @@ const ACTION_W = 160;
 const ACTION_H = 50;
 const DECISION = 80;
 const TERM = 36;
+const actionMeasurer = editorMeasurer(12, 500);
+const decisionMeasurer = editorMeasurer(11);
+const noteMeasurer = editorMeasurer(11);
 
 export const ACTIVITY_PALETTE_MIME = 'application/x-plantpad-activity';
 
@@ -39,7 +43,7 @@ function activitySpec(kind: string): NodeSpec {
         <text x={x + DECISION / 2} y={y + DECISION / 2 + 4}
           textAnchor="middle" fontSize={11}
           fill={selected ? 'white' : 'var(--text)'} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-          {node.label.length > 10 ? node.label.slice(0, 9) + '…' : node.label}
+          {fitText(node.label, DECISION - 16, decisionMeasurer)}
         </text>
       </>
     ),
@@ -54,7 +58,7 @@ function activitySpec(kind: string): NodeSpec {
           fill="#FEF3C7"
           stroke={selected ? 'var(--accent)' : '#CA8A04'} strokeWidth={selected ? 2 : 1} />
         <text x={x + 8} y={y + 24} fontSize={11} fill="var(--text)" style={{ pointerEvents: 'none', userSelect: 'none' }}>
-          {node.label.length > 24 ? node.label.slice(0, 23) + '…' : node.label}
+          {fitText(node.label, ACTION_W - 24, noteMeasurer)}
         </text>
       </>
     ),
@@ -70,7 +74,7 @@ function activitySpec(kind: string): NodeSpec {
         <text x={x + ACTION_W / 2} y={y + ACTION_H / 2 + 4}
           textAnchor="middle" fontSize={12} fontWeight="500"
           fill={selected ? 'white' : 'var(--text)'} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-          {node.label.length > 22 ? node.label.slice(0, 21) + '…' : node.label || 'Action'}
+          {fitText(node.label || 'Action', ACTION_W - 24, actionMeasurer)}
         </text>
       </>
     ),

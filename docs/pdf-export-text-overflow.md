@@ -342,3 +342,82 @@ backend/tests/test_fonts.py     12 tests, incl. a guard that every preset font r
 docs/repro/pdf-text-overflow/artifacts-font-parity/   post-fix PDFs, SVGs, PNG renders
 ```
 
+## 11. Fix applied: enforce the reserved width in the PDF/PNG backend
+
+Font parity (§10) removes the common cause of overflow, but it cannot *guarantee*
+containment: PlantUML and cairo can still disagree — a host with different font builds, a
+preset family fontconfig maps elsewhere, or a shape whose geometry is fixed by hand. The
+export path therefore rewrites the SVG before CairoSVG paints it (`backend/app/svg_text.py`,
+called from `export_diagram()` for both PDF and PNG).
+
+For every `<text>` that carries a `textLength` (i.e. `lengthAdjust="spacing"`):
+
+1. measure the label with cairo's own toy-font API, glyph by glyph, with hinting off —
+   that is exactly the advance CairoSVG paints, and it matches Java's fractional metrics;
+2. if it fits, leave the element untouched;
+3. if it is up to 12 % too wide, letter-space it down to the reserved width. That is what
+   `lengthAdjust="spacing"` means in a browser, so the PDF matches the in-app preview;
+4. if it is wider than that and the enclosing shape has vertical room for another line,
+   wrap it on word boundaries, folding any remainder into an ellipsis;
+5. otherwise truncate it to the longest word-boundary prefix that fits, plus `…`;
+6. clip every rewritten label to the box reserved for it, so no later metric change can
+   paint ink outside it. Unchanged labels are left byte-for-byte alone.
+
+Wrapping is deliberately rare: PlantUML sizes every shape for a single line, so vertical
+slack only exists in fixed-size shapes. The ellipsis is the general fallback.
+
+### Measured result
+
+The pre-fix fixtures from §4 — whose SVGs paint wider than the width PlantUML reserved —
+were pushed through the new pass and rasterised with CairoSVG; widths were read back from
+the PDF text layer with `pdftotext -bbox`:
+
+| fixture | labels | overrun past the reserved box, before → after |
+| --- | --- | --- |
+| `class-paper-serif` | 5 | +8.4 … +19.1 px → 0.00 px |
+| `activity-mono-courier` | 6 | +21.0 … +66.9 px → 0.00 px (the +22.9 % label is ellipsized) |
+
+That includes the activity *edge* labels: `yes - escalate to the finance department` was
+40.2 px past its box and is now 0.0 px, `no` was −0.5 px and stays −0.5 px.
+
+Nothing changes for diagrams that already fit: `class-paper-serif`, `class-mono-courier`,
+`activity-mono-courier` and `activity-default` exported through the real app path after the
+parity fix produce a byte-identical SVG, and their PDF text layers match the committed
+artifacts at 0.000 px.
+
+Two fixtures for the long-label cases were added and exported through the app (Java +
+PlantUML, then `pdftotext`):
+
+| fixture | label | reserved width | overrun |
+| --- | --- | --- | --- |
+| `class-long-identifier` | `recalculateProvisionedInventoryReservationAllocationForCrossBorderShipment: Map<UUID, BigDecimal>` | 739.6 px | 0.00 px |
+| `class-long-identifier` | `processBatch(batchIdentifier: String, …): List<ReconciliationDiscrepancy>` | 1106.4 px | 0.00 px |
+| `activity-long-labels` | action / decision / two edge labels / two actions | 196.6 – 527.6 px | 0.00 px |
+
+Artifacts: `artifacts-containment/` (pre-fix SVGs after the pass, their PDFs and PNG
+renders, plus a wrapped-label demo) and `artifacts-long-labels/`.
+
+### Editor canvas
+
+The visual editor draws fixed-size shapes itself. Class members were rendered untruncated
+inside a 160 px class box, and the other labels were cut by *character count*
+(`label.length > 22 ? … + '…'`), which overflows for wide glyphs and wastes space for narrow
+ones. `frontend/src/lib/fitText.ts` now ellipsizes by measured pixel width, used for class
+names, class members and the activity action / decision / note labels.
+
+### Files
+
+```text
+backend/app/svg_text.py                  text containment pass (new)
+backend/app/export.py                    applied before svg2pdf / svg2png
+backend/tests/test_svg_text.py           12 tests (squeeze, wrap, ellipsis, clip, export path)
+frontend/src/lib/fitText.ts              measured width ellipsizing for the editor (new)
+frontend/src/lib/fitText.test.ts         8 tests
+frontend/src/components/visual/ClassCanvas.tsx     class name + member labels
+frontend/src/components/visual/ActivityCanvas.tsx  action / decision / note labels
+docs/repro/pdf-text-overflow/class-long-identifier.puml    long-label fixtures (new)
+docs/repro/pdf-text-overflow/activity-long-labels.puml
+docs/repro/pdf-text-overflow/artifacts-containment/        before/after PDFs + PNGs
+docs/repro/pdf-text-overflow/artifacts-long-labels/        fixtures exported by the app
+```
+
