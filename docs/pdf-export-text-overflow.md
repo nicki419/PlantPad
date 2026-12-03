@@ -506,3 +506,7 @@ node's right border:
 CI installs `poppler-utils` and `fonts-dejavu-core` in the backend job, so the PDF half of
 the suite runs there too; locally both PDF tests skip with an explicit reason when
 `pdftotext` is missing.
+
+The rasterised pages inspected above are committed under
+`docs/repro/pdf-text-overflow/artifacts-verify/` (`<fixture>.pdf-raster.png`, 150 dpi from
+the exported PDF, so the check can be repeated by eye without re-running the stack).
