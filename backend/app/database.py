@@ -6,6 +6,31 @@ from .config import settings
 
 logger = logging.getLogger(__name__)
 
+OAUTH_TABLES = (
+    """CREATE TABLE IF NOT EXISTS oauth_states (
+        state         TEXT PRIMARY KEY,
+        provider      TEXT NOT NULL,
+        code_verifier TEXT NOT NULL,
+        nonce         TEXT NOT NULL,
+        created_at    TEXT NOT NULL,
+        expires_at    TEXT NOT NULL,
+        consumed_at   TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS user_oauth_tokens (
+        user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider      TEXT NOT NULL,
+        access_token  TEXT,
+        refresh_token TEXT,
+        id_token      TEXT,
+        token_type    TEXT,
+        scope         TEXT,
+        expires_at    TEXT,
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT NOT NULL,
+        PRIMARY KEY (user_id, provider)
+    )""",
+)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -14,6 +39,7 @@ CREATE TABLE IF NOT EXISTS users (
     nickname     TEXT,
     password_hash TEXT,
     google_id    TEXT UNIQUE,
+    microsoft_id TEXT,
     role         TEXT NOT NULL DEFAULT 'user',
     created_at   TEXT NOT NULL,
     last_login   TEXT
@@ -68,7 +94,7 @@ CREATE TABLE IF NOT EXISTS style_shares (
     PRIMARY KEY (style_id, shared_with)
 );
 CREATE INDEX IF NOT EXISTS idx_project_members_user ON project_members(user_id);
-"""
+""" + ';\n'.join(OAUTH_TABLES) + ';\n'
 
 def _db_path() -> str:
     return str(settings.data_dir / 'auth.db')
@@ -139,6 +165,12 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         conn.execute('ALTER TABLE users ADD COLUMN nickname TEXT')
     if 'google_id' not in user_cols:
         conn.execute('ALTER TABLE users ADD COLUMN google_id TEXT')
+    if 'microsoft_id' not in user_cols:
+        conn.execute('ALTER TABLE users ADD COLUMN microsoft_id TEXT')
+    conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_microsoft_id '
+                 'ON users(microsoft_id) WHERE microsoft_id IS NOT NULL')
+    for statement in OAUTH_TABLES:
+        conn.execute(statement)
     if 'avatar_url' not in user_cols:
         conn.execute('ALTER TABLE users ADD COLUMN avatar_url TEXT')
 

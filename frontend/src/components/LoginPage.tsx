@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react';
-import { apiLogin, fetchAuthConfig, startGoogleSignIn, requestPasswordReset } from '../api/client';
+import { apiLogin, fetchAuthConfig, startGoogleSignIn, startMicrosoftSignIn, requestPasswordReset } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  not_invited: "That Google account isn't on this PlantPad. Ask an admin to invite you first.",
+  not_invited: "That account isn't on this PlantPad. Ask an admin to invite you first.",
   invalid_state: 'Sign-in link expired. Please try again.',
   not_configured: 'Google sign-in is not configured on this server.',
   google_unreachable: "Couldn't reach Google. Please try again.",
   unverified_email: 'Your Google account email is not verified.',
   no_access_token: 'Google did not return an access token.',
+  microsoft_cancelled: 'Microsoft sign-in was cancelled.',
+  microsoft_not_configured: 'Microsoft sign-in is not configured on this server.',
+  microsoft_unreachable: "Couldn't reach Microsoft. Please try again.",
+  microsoft_token_exchange_failed: 'Sign-in failed. Please try again.',
+  microsoft_sign_in_failed: 'Sign-in failed. Please try again.',
+  microsoft_invalid_id_token: 'Sign-in failed. Please try again.',
+  tenant_mismatch: 'That Microsoft account is not allowed to sign in here.',
+  microsoft_no_email: 'Microsoft did not return an email address for that account.',
 };
 
 export function LoginPage() {
@@ -18,10 +26,14 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [microsoftEnabled, setMicrosoftEnabled] = useState(false);
 
   useEffect(() => {
-    fetchAuthConfig().then(c => setGoogleEnabled(c.google_enabled)).catch(() => {});
-    // Surface any auth_error returned from a Google callback redirect.
+    fetchAuthConfig().then(c => {
+      setGoogleEnabled(c.google_enabled);
+      setMicrosoftEnabled(c.microsoft_enabled);
+    }).catch(() => {});
+    // Surface any auth_error returned from an OAuth callback redirect.
     const params = new URLSearchParams(window.location.search);
     const code = params.get('auth_error');
     if (code) {
@@ -52,6 +64,15 @@ export function LoginPage() {
       await startGoogleSignIn();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed');
+    }
+  }
+
+  async function handleMicrosoft() {
+    setError('');
+    try {
+      await startMicrosoftSignIn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Microsoft sign-in failed');
     }
   }
 
@@ -118,9 +139,8 @@ export function LoginPage() {
             {forgotMsg && <small className="profile-message">{forgotMsg}</small>}
           </form>
         )}
+        {(googleEnabled || microsoftEnabled) && <div className="login-divider"><span>or</span></div>}
         {googleEnabled && (
-          <>
-            <div className="login-divider"><span>or</span></div>
             <button type="button" className="btn google-btn" onClick={handleGoogle}>
               <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
                 <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" />
@@ -130,7 +150,17 @@ export function LoginPage() {
               </svg>
               Sign in with Google
             </button>
-          </>
+        )}
+        {microsoftEnabled && (
+          <button type="button" className="btn microsoft-btn" onClick={handleMicrosoft}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <rect x="0" y="0" width="8" height="8" fill="#f25022" />
+              <rect x="10" y="0" width="8" height="8" fill="#7fba00" />
+              <rect x="0" y="10" width="8" height="8" fill="#00a4ef" />
+              <rect x="10" y="10" width="8" height="8" fill="#ffb900" />
+            </svg>
+            Sign in with Microsoft
+          </button>
         )}
         <p className="login-hint">Don't have an account? Contact your admin for an invite.</p>
       </div>

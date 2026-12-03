@@ -1,7 +1,9 @@
 import hashlib
+import logging
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
@@ -9,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
+from . import microsoft_auth
 from .config import settings
 from .database import get_db
 from .email import send_google_linked, send_google_welcome, send_password_reset
@@ -18,6 +21,7 @@ from .models import (
 )
 
 router = APIRouter(prefix='/api/auth', tags=['auth'])
+logger = logging.getLogger(__name__)
 pwd_ctx = CryptContext(schemes=['bcrypt'], deprecated='auto')
 COOKIE_NAME = 'plantpad_session'
 TOKEN_EXPIRE_DAYS = 30
@@ -79,6 +83,10 @@ def login(payload: LoginRequest, response: Response) -> UserResponse:
 
 @router.post('/logout')
 def logout(response: Response, user: dict = Depends(get_current_user)) -> dict:
+    try:
+        microsoft_auth.delete_microsoft_tokens(user['id'])
+    except Exception:
+        logger.warning('could not delete stored Microsoft tokens at logout')
     response.delete_cookie(COOKIE_NAME)
     return {'ok': True}
 
@@ -217,6 +225,7 @@ def accept_invite(payload: AcceptInviteRequest, response: Response) -> UserRespo
 def auth_config() -> dict:
     return {
         'google_enabled': bool(settings.google_client_id and settings.google_client_secret),
+        'microsoft_enabled': bool(settings.microsoft_client_id and settings.microsoft_client_secret),
         'auth_enabled': settings.auth_enabled,
     }
 
@@ -361,3 +370,141 @@ async def google_oauth_callback(
     response = RedirectResponse(url=redirect_to)
     response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
     return response
+
+
+# Microsoft OAuth
+MICROSOFT_STATE_COOKIE = 'plantpad_microsoft_state'
+
+
+class _MicrosoftCallbackLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Uvicorn includes the query string in the second access-log argument.
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, target, version, status = record.args
+            path = str(target).partition('?')[0]
+            if unquote(path).rstrip('/') == microsoft_auth.CALLBACK_PATH:
+                record.args = (client, method, path, version, status)
+        return True
+
+
+logging.getLogger('uvicorn.access').addFilter(_MicrosoftCallbackLogFilter())
+
+
+@router.get('/microsoft/url')
+def microsoft_oauth_url(response: Response) -> dict:
+    if not microsoft_auth.is_microsoft_configured():
+        raise HTTPException(status_code=503, detail='Microsoft sign-in is not configured')
+    url = microsoft_auth.microsoft_authorize_url()
+    state = parse_qs(urlsplit(url).query)['state'][0]
+    # Bind the server-side transaction to the browser that initiated it.
+    response.set_cookie(MICROSOFT_STATE_COOKIE, state, httponly=True, samesite='lax',
+                        secure=settings.app_url.startswith('https://'), path=microsoft_auth.CALLBACK_PATH,
+                        max_age=int(microsoft_auth.STATE_TTL.total_seconds()))
+    response.headers['Cache-Control'] = 'no-store'
+    return {'url': url}
+
+
+def _microsoft_redirect(reason: str | None = None) -> RedirectResponse:
+    app_root = settings.app_url.rstrip('/')
+    suffix = f'?auth_error={reason}' if reason else ''
+    response = RedirectResponse(f'{app_root}/{suffix}', status_code=302,
+                                headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
+    response.delete_cookie(MICROSOFT_STATE_COOKIE, path=microsoft_auth.CALLBACK_PATH)
+    return response
+
+
+def _microsoft_user(claims: dict, email: str, now: str) -> int | None:
+    subject = claims.get('sub') or claims.get('oid')
+    if not isinstance(subject, str) or not subject:
+        raise microsoft_auth.MicrosoftAuthError('invalid_id_token')
+    with get_db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        existing = conn.execute('''
+            SELECT id, microsoft_id FROM users WHERE lower(email) = ? OR microsoft_id = ?
+            ORDER BY microsoft_id IS NOT ? LIMIT 1
+        ''', (email, subject, subject)).fetchone()
+        if existing:
+            if existing['microsoft_id'] not in (None, '', subject):
+                raise microsoft_auth.MicrosoftAuthError('invalid_id_token')
+            user_id = existing['id']
+            conn.execute('UPDATE users SET microsoft_id = ?, last_login = ? WHERE id = ?',
+                         (subject, now, user_id))
+            return user_id
+        invite = conn.execute('SELECT id, role FROM invites WHERE lower(email) = ? AND accepted_at IS NULL',
+                              (email,)).fetchone()
+        if invite is None:
+            return None
+        name = claims.get('name') or claims.get('given_name')
+        user_id = conn.execute('''
+            INSERT INTO users (email, display_name, microsoft_id, role, created_at, last_login)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (email, name if isinstance(name, str) else None, subject, invite['role'], now, now)).lastrowid
+        conn.execute('UPDATE invites SET accepted_at = ? WHERE id = ?', (now, invite['id']))
+        return user_id
+
+
+@router.get('/microsoft/callback')
+async def microsoft_oauth_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
+) -> RedirectResponse:
+    if error is not None:
+        return _microsoft_redirect('microsoft_cancelled' if error == 'access_denied' else 'microsoft_sign_in_failed')
+    if not microsoft_auth.is_microsoft_configured():
+        return _microsoft_redirect('microsoft_not_configured')
+    try:
+        if not code or not state or request.cookies.get(MICROSOFT_STATE_COOKIE) != state:
+            return _microsoft_redirect('invalid_state')
+        sign_in = microsoft_auth.consume_sign_in_state(state)
+        if sign_in is None:
+            return _microsoft_redirect('invalid_state')
+        try:
+            tokens = await microsoft_auth.acquire_microsoft_tokens(code, sign_in['code_verifier'])
+        except microsoft_auth.MicrosoftAuthError as exc:
+            logger.warning('microsoft sign-in failed: %s', exc.reason)
+            return _microsoft_redirect({
+                'token_exchange_failed': 'microsoft_token_exchange_failed',
+                'microsoft_unreachable': 'microsoft_unreachable',
+            }.get(exc.reason, 'microsoft_sign_in_failed'))
+
+        claims = await microsoft_auth.verify_microsoft_id_token(tokens.get('id_token', ''), sign_in['nonce'])
+        tenant = settings.microsoft_tenant.lower()
+        allowed = {t.strip().lower() for t in (settings.microsoft_allowed_tenants or '').split(',') if t.strip()}
+        if not allowed and re.fullmatch(r'[0-9a-f-]{36}', tenant):
+            allowed = {tenant}
+        tid = claims.get('tid')
+        if allowed and (not isinstance(tid, str) or tid.lower() not in allowed):
+            return _microsoft_redirect('tenant_mismatch')
+        email = claims.get('email') or claims.get('preferred_username') or claims.get('upn')
+        if not isinstance(email, str) or '@' not in email:
+            return _microsoft_redirect('microsoft_no_email')
+        if not settings.jwt_secret:
+            return _microsoft_redirect('microsoft_sign_in_failed')
+        now = datetime.now(timezone.utc).isoformat()
+        user_id = _microsoft_user(claims, email.lower().strip(), now)
+        if user_id is None:
+            return _microsoft_redirect('not_invited')
+
+        try:
+            microsoft_auth.store_microsoft_tokens(user_id, tokens)
+        except Exception:
+            logger.warning('could not store Microsoft tokens')
+
+        token = _make_token(user_id)
+        exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
+        with get_db() as conn:
+            conn.execute('''
+                INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(token_hash) DO NOTHING
+            ''', (user_id, _hash_token(token), now, exp))
+        response = _microsoft_redirect()
+        response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
+        return response
+    except microsoft_auth.MicrosoftAuthError:
+        return _microsoft_redirect('invalid_state')
+    except Exception:
+        logger.warning('microsoft sign-in failed: internal_error')
+        return _microsoft_redirect('microsoft_sign_in_failed')

@@ -328,15 +328,22 @@ export async function fetchMe(): Promise<AuthUser> {
   return r.json();
 }
 
-export async function fetchAuthConfig(): Promise<{ google_enabled: boolean; auth_enabled: boolean }> {
+export async function fetchAuthConfig(): Promise<{ google_enabled: boolean; microsoft_enabled: boolean; auth_enabled: boolean }> {
   const r = await fetch('/api/auth/config');
-  if (!r.ok) return { google_enabled: false, auth_enabled: true };
+  if (!r.ok) return { google_enabled: false, microsoft_enabled: false, auth_enabled: true };
   return r.json();
 }
 
 export async function startGoogleSignIn(): Promise<void> {
   const r = await fetch('/api/auth/google/url');
   if (!r.ok) throw new Error('Google sign-in is not configured');
+  const { url } = await r.json();
+  window.location.href = url;
+}
+
+export async function startMicrosoftSignIn(): Promise<void> {
+  const r = await fetch('/api/auth/microsoft/url');
+  if (!r.ok) throw new Error('Microsoft sign-in is not configured');
   const { url } = await r.json();
   window.location.href = url;
 }

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     app_url: str = 'http://localhost:3000'
     google_client_id: str | None = None
     google_client_secret: str | None = None
+    microsoft_client_id: str | None = None
+    microsoft_client_secret: str | None = None
+    microsoft_tenant: str = 'common'
+    microsoft_allowed_tenants: str | None = None
     auth_enabled: bool = False
 
     @property

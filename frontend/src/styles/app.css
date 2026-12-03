@@ -523,9 +523,10 @@ body.dark .new-item-error { color: #f87171; }
 .login-hint { text-align: center; color: var(--text-3); font-size: 12px; margin: 18px 0 0; }
 .login-divider { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 11px; margin: 16px 0; text-transform: uppercase; letter-spacing: 0.06em; }
 .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-.google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 10px; background: #fff; border: 1px solid #dadce0; color: #1f1f1f; font-weight: 500; }
-.google-btn:hover { background: #f8f9fa; border-color: #c2c7cb; }
-body.dark .google-btn { background: #f8f9fa; }
+.google-btn, .microsoft-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 10px; background: #fff; border: 1px solid #dadce0; color: #1f1f1f; font-weight: 500; }
+.google-btn:hover, .microsoft-btn:hover { background: #f8f9fa; border-color: #c2c7cb; }
+body.dark .google-btn, body.dark .microsoft-btn { background: #f8f9fa; }
+.google-btn + .microsoft-btn { margin-top: 8px; }
 
 /* ===== Profile modal ===== */
 .profile-modal { width: min(92vw, 460px); }
