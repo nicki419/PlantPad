@@ -1,8 +1,15 @@
 # Skinparam inventory — style studio
 
-Status: complete audit · commit `a71ea6c` · 2026-12-03 · PlantUML **1.2026.3** (the pinned jar) · scope: whole repository, excluding `node_modules/`, `.git/` and build output.
+Status: historical audit, pre-migration · commit `a71ea6c` · 2026-12-03 · PlantUML **1.2026.3** (the pinned jar) · scope: whole repository, excluding `node_modules/`, `.git/` and build output.
 
-Goal: list every place the product still relies on `skinparam`, what each one does, where it is surfaced to a user, and whether CSS (`<style>`) can carry it. This is the input for the skinparam→CSS mapping spec (`t_46bc8039`) and the migration itself.
+> **This describes the code before the CSS migration.** It records what emitted
+> `skinparam` and why, so the mapping could be derived from evidence. For the
+> state of the product today read [`skinparam-migration.md`](./skinparam-migration.md)
+> (old key → CSS replacement) and [`style-studio-guide.md`](./style-studio-guide.md)
+> (how to write styles now); the keys the studio still emits are listed in
+> §8 of the guide.
+
+Goal: list every place the product still relies on `skinparam` at `a71ea6c`, what each one does, where it is surfaced to a user, and whether CSS (`<style>`) can carry it. This is the input for the skinparam→CSS mapping spec (`t_46bc8039`) and the migration itself.
 
 ## 1. How to read this document
 

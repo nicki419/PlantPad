@@ -507,3 +507,5 @@ The API stores the same text; nothing about the payload changed.
 - [`style-classes-guide.md`](./style-classes-guide.md) — per-element classes.
 - [`class-based-styles.md`](./class-based-styles.md) — the class system design and its
   precedence guarantees.
+- [`visual-regression.md`](./visual-regression.md) — how the migration is proven
+  pixel-identical against pre-migration render goldens, and how to regenerate them.
