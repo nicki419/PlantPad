@@ -1,0 +1,34 @@
+@startuml
+' Class family: class, abstract class, interface, enum, package/group frame,
+' stereotype spots and a note.
+abstract class Animal {
+  +name: String
+}
+
+class Dog extends Animal {
+  +fetch(): void
+}
+
+interface Serializable {
+  +serialize(): String
+}
+
+class Cat extends Animal implements Serializable {
+  +purr(): void
+}
+
+enum Size {
+  SMALL
+  LARGE
+}
+
+package "Pets" {
+  class Collar
+}
+
+Dog --> Cat
+Collar <-- Dog
+Animal <|-- Cat
+Cat ..|> Serializable
+note right of Cat: indoor only
+@enduml

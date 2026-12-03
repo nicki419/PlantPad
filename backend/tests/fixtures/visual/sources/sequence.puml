@@ -1,0 +1,35 @@
+@startuml
+' Sequence family: participants, actor, database, box frame, group/alt corners,
+' divider, note and lifelines. The group/alt blocks are what exercise the
+' class (b) SequenceGroupBorderColor rules (group + groupHeader).
+participant Client
+participant "API Server" as api
+actor "Ops" as ops
+database Database
+
+box "Backend" #F5F5F5
+participant Worker
+end box
+
+Client -> api: POST /login
+activate api
+api -> Database: SELECT user
+Database --> api: row
+api --> Client: 200 OK { token }
+deactivate api
+
+group Retry policy
+  Client -> api: retry
+end
+
+alt happy path
+  api -> Worker: enqueue
+else failure
+  api --> Client: 500
+end
+
+== Nightly reset ==
+
+api -> ops: alert
+note right of Client: sends credentials
+@enduml

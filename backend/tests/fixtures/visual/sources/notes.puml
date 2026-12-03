@@ -1,0 +1,14 @@
+@startuml
+' Notes family: note shapes next to elements and on links.
+class A
+class B
+A --> B
+
+note top of A
+  detached top note
+end note
+note right of B: right note
+note on link
+  link note
+end note
+@enduml

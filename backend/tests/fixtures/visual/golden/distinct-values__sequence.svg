@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="SEQUENCE" height="601px" preserveAspectRatio="none" style="width:465px;height:601px;background:#DFBB3A;" version="1.1" viewBox="0 0 465 601" width="465px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs>
+<filter height="300%" id="_filter_" width="300%" x="-1" y="-1">
+<feGaussianBlur result="blurOut" stdDeviation="2"/>
+<feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/>
+<feOffset dx="4" dy="4" in="blurOut2" result="blurOut3"/>
+<feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/>
+</filter>
+</defs>
+<g>
+<rect fill="#DFBB3A" height="601" style="stroke:none;stroke-width:1;" width="465" x="0" y="0"/>
+<rect fill="#F5F5F5" height="588.2891" rx="6" ry="6" style="stroke:#DF3C3A;stroke-width:0.5;" width="57.5547" x="384.8499" y="6"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="43.207" x="392.0237" y="14.354">Backend</text>
+<g>
+<title>API Server</title>
+<rect fill="#DF923A" filter="url(#_filter_)" height="101.3672" style="stroke:#181818;stroke-width:1;" width="10" x="213.8958" y="114.2656"/>
+</g>
+<rect fill="#3ADF4D" filter="url(#_filter_)" height="46.2656" rx="6" ry="6" style="stroke:#3ADFCE;stroke-width:1.5;" width="250.7021" x="10" y="230.6328"/>
+<rect fill="#3ADF4D" filter="url(#_filter_)" height="92.5313" rx="6" ry="6" style="stroke:#3ADFCE;stroke-width:1.5;" width="438.4045" x="10" y="290.8984"/>
+<path d="M10,337.1641 L448.4045,337.1641 L448.4045,377.4297 A6,6 0 0 1 442.4045,383.4297 L16,383.4297 A6,6 0 0 1 10,377.4297 L10,337.1641" fill="#3ADF4D" style="stroke:none;stroke-width:1;"/>
+<g class="participant-lifeline" data-entity-uid="part1" data-qualified-name="Client" id="part1-lifeline">
+<g>
+<title>Client</title>
+<rect fill="#000000" fill-opacity="0.00000" height="439.3359" width="8" x="37.5276" y="78.4766"/>
+<line style="stroke:#DF3A63;stroke-width:0.5;stroke-dasharray:5,5;" x1="41" x2="41" y1="78.4766" y2="517.8125"/>
+</g>
+</g>
+<g class="participant-lifeline" data-entity-uid="part2" data-qualified-name="api" id="part2-lifeline">
+<g>
+<title>API Server</title>
+<rect fill="#000000" fill-opacity="0.00000" height="439.3359" width="8" x="214.8958" y="78.4766"/>
+<line style="stroke:#DF3A63;stroke-width:0.5;stroke-dasharray:5,5;" x1="218.0894" x2="218.0894" y1="78.4766" y2="517.8125"/>
+</g>
+</g>
+<g class="participant-lifeline" data-entity-uid="part3" data-qualified-name="ops" id="part3-lifeline">
+<g>
+<title>Ops</title>
+<rect fill="#000000" fill-opacity="0.00000" height="439.3359" width="8" x="278.1501" y="78.4766"/>
+<line style="stroke:#DF3A63;stroke-width:0.5;stroke-dasharray:5,5;" x1="281.6501" x2="281.6501" y1="78.4766" y2="517.8125"/>
+</g>
+</g>
+<g class="participant-lifeline" data-entity-uid="part4" data-qualified-name="Database" id="part4-lifeline">
+<g>
+<title>Database</title>
+<rect fill="#000000" fill-opacity="0.00000" height="439.3359" width="8" x="350.3782" y="78.4766"/>
+<line style="stroke:#DF3A63;stroke-width:0.5;stroke-dasharray:5,5;" x1="353.9065" x2="353.9065" y1="78.4766" y2="517.8125"/>
+</g>
+</g>
+<g class="participant-lifeline" data-entity-uid="part5" data-qualified-name="Worker" id="part5-lifeline">
+<g>
+<title>Worker</title>
+<rect fill="#000000" fill-opacity="0.00000" height="439.3359" width="8" x="409.6272" y="78.4766"/>
+<line style="stroke:#DF3A63;stroke-width:0.5;stroke-dasharray:5,5;" x1="412.8499" x2="412.8499" y1="78.4766" y2="517.8125"/>
+</g>
+</g>
+<g class="participant participant-head" data-entity-uid="part1" data-qualified-name="Client" id="part1-head">
+<rect fill="#DF3A8F" filter="url(#_filter_)" height="24.4766" rx="6" ry="6" style="stroke:#DF663A;stroke-width:0.5;" width="40.0552" x="20" y="50"/>
+<text fill="#D7DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="26.0552" x="27" y="65.354">Client</text>
+</g>
+<g class="participant participant-tail" data-entity-uid="part1" data-qualified-name="Client" id="part1-tail">
+<rect fill="#DF3A8F" filter="url(#_filter_)" height="24.4766" rx="6" ry="6" style="stroke:#DF663A;stroke-width:0.5;" width="40.0552" x="20" y="516.8125"/>
+<text fill="#D7DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="26.0552" x="27" y="532.1665">Client</text>
+</g>
+<g class="participant participant-head" data-entity-uid="part2" data-qualified-name="api" id="part2-head">
+<rect fill="#DF3A8F" filter="url(#_filter_)" height="24.4766" rx="6" ry="6" style="stroke:#DF663A;stroke-width:0.5;" width="60.6128" x="187.0894" y="50"/>
+<text fill="#D7DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="46.6128" x="194.0894" y="65.354">API Server</text>
+</g>
+<g class="participant participant-tail" data-entity-uid="part2" data-qualified-name="api" id="part2-tail">
+<rect fill="#DF3A8F" filter="url(#_filter_)" height="24.4766" rx="6" ry="6" style="stroke:#DF663A;stroke-width:0.5;" width="60.6128" x="187.0894" y="516.8125"/>
+<text fill="#D7DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="46.6128" x="194.0894" y="532.1665">API Server</text>
+</g>
+<g class="participant participant-head" data-entity-uid="part3" data-qualified-name="ops" id="part3-head">
+<text fill="#3A9DDF" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="17.4858" x="270.4072" y="76.354">Ops</text>
+<ellipse cx="282.1501" cy="13.5" fill="#55DF3A" filter="url(#_filter_)" rx="8" ry="8" style="stroke:#3ADFA0;stroke-width:0.5;"/>
+<path d="M282.1501,21.5 L282.1501,48.5 M269.1501,29.5 L295.1501,29.5 M282.1501,48.5 L269.1501,63.5 M282.1501,48.5 L295.1501,63.5" fill="none" filter="url(#_filter_)" style="stroke:#3ADFA0;stroke-width:0.5;"/>
+</g>
+<g class="participant participant-tail" data-entity-uid="part3" data-qualified-name="ops" id="part3-tail">
+<text fill="#3A9DDF" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="17.4858" x="270.4072" y="525.1665">Ops</text>
+<ellipse cx="282.1501" cy="535.7891" fill="#55DF3A" filter="url(#_filter_)" rx="8" ry="8" style="stroke:#3ADFA0;stroke-width:0.5;"/>
+<path d="M282.1501,543.7891 L282.1501,570.7891 M269.1501,551.7891 L295.1501,551.7891 M282.1501,570.7891 L269.1501,585.7891 M282.1501,570.7891 L295.1501,585.7891" fill="none" filter="url(#_filter_)" style="stroke:#3ADFA0;stroke-width:0.5;"/>
+</g>
+<g class="participant participant-head" data-entity-uid="part4" data-qualified-name="Database" id="part4-head">
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="42.9434" x="329.9065" y="76.354">Database</text>
+<path d="M336.3782,32 C336.3782,22 354.3782,22 354.3782,22 C354.3782,22 372.3782,22 372.3782,32 L372.3782,58 C372.3782,68 354.3782,68 354.3782,68 C354.3782,68 336.3782,68 336.3782,58 L336.3782,32" fill="#DF3A5D" filter="url(#_filter_)" style="stroke:#DF973A;stroke-width:0.5;"/>
+<path d="M336.3782,32 C336.3782,42 354.3782,42 354.3782,42 C354.3782,42 372.3782,42 372.3782,32" fill="none" style="stroke:#DF973A;stroke-width:0.5;"/>
+</g>
+<g class="participant participant-tail" data-entity-uid="part4" data-qualified-name="Database" id="part4-tail">
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="42.9434" x="329.9065" y="525.1665">Database</text>
+<path d="M336.3782,537.2891 C336.3782,527.2891 354.3782,527.2891 354.3782,527.2891 C354.3782,527.2891 372.3782,527.2891 372.3782,537.2891 L372.3782,563.2891 C372.3782,573.2891 354.3782,573.2891 354.3782,573.2891 C354.3782,573.2891 336.3782,573.2891 336.3782,563.2891 L336.3782,537.2891" fill="#DF3A5D" filter="url(#_filter_)" style="stroke:#DF973A;stroke-width:0.5;"/>
+<path d="M336.3782,537.2891 C336.3782,547.2891 354.3782,547.2891 354.3782,547.2891 C354.3782,547.2891 372.3782,547.2891 372.3782,537.2891" fill="none" style="stroke:#DF973A;stroke-width:0.5;"/>
+</g>
+<g class="participant participant-head" data-entity-uid="part5" data-qualified-name="Worker" id="part5-head">
+<rect fill="#DF3A8F" filter="url(#_filter_)" height="24.4766" rx="6" ry="6" style="stroke:#DF663A;stroke-width:0.5;" width="46.5547" x="388.8499" y="50"/>
+<text fill="#D7DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="32.5547" x="395.8499" y="65.354">Worker</text>
+</g>
+<g class="participant participant-tail" data-entity-uid="part5" data-qualified-name="Worker" id="part5-tail">
+<rect fill="#DF3A8F" filter="url(#_filter_)" height="24.4766" rx="6" ry="6" style="stroke:#DF663A;stroke-width:0.5;" width="46.5547" x="388.8499" y="516.8125"/>
+<text fill="#D7DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="32.5547" x="395.8499" y="532.1665">Worker</text>
+</g>
+<g>
+<title>API Server</title>
+<rect fill="#DF923A" filter="url(#_filter_)" height="101.3672" style="stroke:#181818;stroke-width:1;" width="10" x="213.8958" y="114.2656"/>
+</g>
+<g class="message" data-entity-1="part1" data-entity-2="part2" id="msg1">
+<polygon fill="#CEDF3A" points="201.8958,110.2656,211.8958,114.2656,201.8958,118.2656,205.8958,114.2656" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;" x1="41.5276" x2="207.8958" y1="114.2656" y2="114.2656"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="97.3516" x="48.5276" y="108.2563">POST /login</text>
+</g>
+<g class="message" data-entity-1="part2" data-entity-2="part4" id="msg2">
+<polygon fill="#CEDF3A" points="342.3782,144.0547,352.3782,148.0547,342.3782,152.0547,346.3782,148.0547" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;" x1="223.8958" x2="348.3782" y1="148.0547" y2="148.0547"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="106.4824" x="230.8958" y="142.0454">SELECT user</text>
+</g>
+<g class="message" data-entity-1="part4" data-entity-2="part2" id="msg3">
+<polygon fill="#CEDF3A" points="234.8958,177.8438,224.8958,181.8438,234.8958,185.8438,230.8958,181.8438" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;stroke-dasharray:2,2;" x1="228.8958" x2="353.3782" y1="181.8438" y2="181.8438"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="31.2939" x="240.8958" y="175.8345">row</text>
+</g>
+<g class="message" data-entity-1="part2" data-entity-2="part1" id="msg4">
+<polygon fill="#CEDF3A" points="52.5276,211.6328,42.5276,215.6328,52.5276,219.6328,48.5276,215.6328" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;stroke-dasharray:2,2;" x1="46.5276" x2="217.8958" y1="215.6328" y2="215.6328"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="148.3682" x="58.5276" y="209.6235">200 OK { token }</text>
+</g>
+<path d="M16,230.6328 L115.772,230.6328 L115.772,233.1094 L105.772,243.1094 L10,243.1094 L10,236.6328 A6,6 0 0 1 16,230.6328" fill="#ABDF3A" style="stroke:#3ADF4A;stroke-width:1.5;"/>
+<rect fill="none" height="46.2656" rx="6" ry="6" style="stroke:#3ADFCE;stroke-width:1.5;" width="250.7021" x="10" y="230.6328"/>
+<text fill="#3ADFCC" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="60.772" x="25" y="239.9868">Retry policy</text>
+<g class="message" data-entity-1="part1" data-entity-2="part2" id="msg5">
+<polygon fill="#CEDF3A" points="206.8958,264.8984,216.8958,268.8984,206.8958,272.8984,210.8958,268.8984" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;" x1="41.5276" x2="212.8958" y1="268.8984" y2="268.8984"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="41.1636" x="48.5276" y="262.8892">retry</text>
+</g>
+<path d="M16,290.8984 L68.4604,290.8984 L68.4604,293.375 L58.4604,303.375 L10,303.375 L10,296.8984 A6,6 0 0 1 16,290.8984" fill="#ABDF3A" style="stroke:#3ADF4A;stroke-width:1.5;"/>
+<rect fill="none" height="92.5313" rx="6" ry="6" style="stroke:#3ADFCE;stroke-width:1.5;" width="438.4045" x="10" y="290.8984"/>
+<text fill="#3ADFCC" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="13.4604" x="25" y="300.2524">alt</text>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="65.8169" x="83.4604" y="301.2524">[happy path]</text>
+<g class="message" data-entity-1="part2" data-entity-2="part5" id="msg6">
+<polygon fill="#CEDF3A" points="401.6272,325.1641,411.6272,329.1641,401.6272,333.1641,405.6272,329.1641" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;" x1="218.8958" x2="407.6272" y1="329.1641" y2="329.1641"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="74.4912" x="225.8958" y="323.1548">enqueue</text>
+</g>
+<line style="stroke:#3ADFCE;stroke-width:1;stroke-dasharray:2,2;" x1="10" x2="448.4045" y1="338.1641" y2="338.1641"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="41.335" x="15" y="346.5181">[failure]</text>
+<g class="message" data-entity-1="part2" data-entity-2="part1" id="msg7">
+<polygon fill="#CEDF3A" points="52.5276,371.4297,42.5276,375.4297,52.5276,379.4297,48.5276,375.4297" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;stroke-dasharray:2,2;" x1="46.5276" x2="217.8958" y1="375.4297" y2="375.4297"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="32.4478" x="58.5276" y="369.4204">500</text>
+</g>
+<rect fill="#3A71DF" filter="url(#_filter_)" height="3" rx="6" ry="6" style="stroke:#3A71DF;stroke-width:1;" width="458.4045" x="0" y="408.668"/>
+<line style="stroke:#843ADF;stroke-width:1;" x1="0" x2="458.4045" y1="408.668" y2="408.668"/>
+<line style="stroke:#843ADF;stroke-width:1;" x1="0" x2="458.4045" y1="411.668" y2="411.668"/>
+<rect fill="#3A71DF" filter="url(#_filter_)" height="18.4766" rx="6" ry="6" style="stroke:#843ADF;stroke-width:2;" width="83.293" x="187.5558" y="400.4297"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="66.1597" x="193.5558" y="412.7837">Nightly reset</text>
+<g class="message" data-entity-1="part2" data-entity-2="part3" id="msg8">
+<polygon fill="#CEDF3A" points="270.1501,450.6953,280.1501,454.6953,270.1501,458.6953,274.1501,454.6953" style="stroke:#CEDF3A;stroke-width:1;"/>
+<line style="stroke:#CEDF3A;stroke-width:10;" x1="218.8958" x2="276.1501" y1="454.6953" y2="454.6953"/>
+<text fill="#DF3A89" font-family="'DejaVu Sans'" font-size="17" lengthAdjust="spacing" textLength="39.2544" x="225.8958" y="448.686">alert</text>
+</g>
+<path d="M46,473.6953 L46,493.6953 A6,6 0 0 0 52,499.6953 L227,499.6953 A6,6 0 0 0 233,493.6953 L233,477.6953 L223,467.6953 L52,467.6953 A6,6 0 0 0 46,473.6953" fill="#4DDF3A" filter="url(#_filter_)" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<path d="M223,467.6953 L223,474.6953 A3,3 0 0 0 226,477.6953 L233,477.6953 L223,467.6953" fill="#4DDF3A" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<text fill="#3A95DF" font-family="'DejaVu Sans'" font-size="19" lengthAdjust="spacing" textLength="166.918" x="52" y="490.3315">sends credentials</text>
+</g>
+</svg>

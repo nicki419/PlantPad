@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="CLASS" height="249px" preserveAspectRatio="none" style="width:216px;height:249px;background:#FFFFFF;" version="1.1" viewBox="0 0 216 249" width="216px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs/>
+<g>
+<!--class A-->
+<g class="entity" data-qualified-name="A" id="ent0002">
+<rect fill="#FFFFF0" height="46" rx="4" ry="4" style="stroke:#94A3B8;stroke-width:0.5;" width="38.209" x="48" y="70"/>
+<rect fill="#E8E8FF" height="30" rx="4" ry="4" style="stroke:#E8E8FF;stroke-width:0.5;" width="38.209" x="48" y="70"/>
+<rect fill="#E8E8FF" height="4" style="stroke:#E8E8FF;stroke-width:0.5;" width="38.209" x="48" y="96"/>
+<rect fill="none" height="46" rx="4" ry="4" style="stroke:#94A3B8;stroke-width:0.5;" width="38.209" x="48" y="70"/>
+<ellipse cx="62" cy="85" fill="#FFFFE0" rx="10" ry="10" style="stroke:#181818;stroke-width:1;"/>
+<path d="M63.8594,89.2344 Q63.4219,89.4531 62.9219,89.5625 Q62.4375,89.6875 61.9063,89.6875 Q59.9844,89.6875 58.9688,88.4219 Q57.9688,87.1563 57.9688,84.7656 Q57.9688,82.375 58.9688,81.1094 Q59.9844,79.8438 61.9063,79.8438 Q62.4375,79.8438 62.9375,79.9688 Q63.4375,80.0781 63.8594,80.3125 L63.8594,82.3906 Q63.375,81.9531 62.9219,81.75 Q62.4688,81.5313 61.9844,81.5313 Q60.9688,81.5313 60.4375,82.3594 Q59.9063,83.1719 59.9063,84.7656 Q59.9063,86.375 60.4375,87.1875 Q60.9688,88 61.9844,88 Q62.4688,88 62.9219,87.7969 Q63.375,87.5938 63.8594,87.1406 L63.8594,89.2344 Z " fill="#1F2937"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="12" lengthAdjust="spacing" textLength="8.209" x="75" y="89.1543">A</text>
+<line style="stroke:#94A3B8;stroke-width:0.5;" x1="49" x2="85.209" y1="100" y2="100"/>
+<line style="stroke:#94A3B8;stroke-width:0.5;" x1="49" x2="85.209" y1="108" y2="108"/>
+</g>
+<!--class B-->
+<g class="entity" data-qualified-name="B" id="ent0003">
+<rect fill="#FFFFF0" height="46" rx="4" ry="4" style="stroke:#94A3B8;stroke-width:0.5;" width="38.2324" x="48" y="188"/>
+<rect fill="#E8E8FF" height="30" rx="4" ry="4" style="stroke:#E8E8FF;stroke-width:0.5;" width="38.2324" x="48" y="188"/>
+<rect fill="#E8E8FF" height="4" style="stroke:#E8E8FF;stroke-width:0.5;" width="38.2324" x="48" y="214"/>
+<rect fill="none" height="46" rx="4" ry="4" style="stroke:#94A3B8;stroke-width:0.5;" width="38.2324" x="48" y="188"/>
+<ellipse cx="62" cy="203" fill="#FFFFE0" rx="10" ry="10" style="stroke:#181818;stroke-width:1;"/>
+<path d="M63.8594,207.2344 Q63.4219,207.4531 62.9219,207.5625 Q62.4375,207.6875 61.9063,207.6875 Q59.9844,207.6875 58.9688,206.4219 Q57.9688,205.1563 57.9688,202.7656 Q57.9688,200.375 58.9688,199.1094 Q59.9844,197.8438 61.9063,197.8438 Q62.4375,197.8438 62.9375,197.9688 Q63.4375,198.0781 63.8594,198.3125 L63.8594,200.3906 Q63.375,199.9531 62.9219,199.75 Q62.4688,199.5313 61.9844,199.5313 Q60.9688,199.5313 60.4375,200.3594 Q59.9063,201.1719 59.9063,202.7656 Q59.9063,204.375 60.4375,205.1875 Q60.9688,206 61.9844,206 Q62.4688,206 62.9219,205.7969 Q63.375,205.5938 63.8594,205.1406 L63.8594,207.2344 Z " fill="#1F2937"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="12" lengthAdjust="spacing" textLength="8.2324" x="75" y="207.1543">B</text>
+<line style="stroke:#94A3B8;stroke-width:0.5;" x1="49" x2="85.2324" y1="218" y2="218"/>
+<line style="stroke:#94A3B8;stroke-width:0.5;" x1="49" x2="85.2324" y1="226" y2="226"/>
+</g>
+<g class="entity" data-qualified-name="GMN5" id="ent0006">
+<path d="M6,10 L6,24.8047 A4,4 0 0 0 10,28.8047 L63,28.8047 L67,69.98 L71,28.8047 L124.374,28.8047 A4,4 0 0 0 128.374,24.8047 L128.374,16 L118.374,6 L10,6 A4,4 0 0 0 6,10" fill="#FFFFE0" style="stroke:#CA8A04;stroke-width:0.5;"/>
+<path d="M118.374,6 L118.374,14 A2,2 0 0 0 120.374,16 L128.374,16 L118.374,6" fill="#FFFFE0" style="stroke:#CA8A04;stroke-width:0.5;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="101.374" x="12" y="21.2104">detached top note</text>
+</g>
+<g class="entity" data-qualified-name="GMN8" id="ent0009">
+<path d="M126.5,203.5 L126.5,207 L86.32,211 L126.5,215 L126.5,218.3047 A4,4 0 0 0 130.5,222.3047 L197.6245,222.3047 A4,4 0 0 0 201.6245,218.3047 L201.6245,209.5 L191.6245,199.5 L130.5,199.5 A4,4 0 0 0 126.5,203.5" fill="#FFFFE0" style="stroke:#CA8A04;stroke-width:0.5;"/>
+<path d="M191.6245,199.5 L191.6245,207.5 A2,2 0 0 0 193.6245,209.5 L201.6245,209.5 L191.6245,199.5" fill="#FFFFE0" style="stroke:#CA8A04;stroke-width:0.5;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="54.1245" x="132.5" y="214.7104">right note</text>
+</g>
+<!--link A to B-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0003" data-link-type="dependency" id="lnk4">
+<path d="M67,116.09 C67,136.73 67,161.38 67,181.99" fill="none" id="A-to-B" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="67,187.99,71,178.99,67,182.99,63,178.99,67,187.99" style="stroke:#374151;stroke-width:1;"/>
+<path d="M72,145 L72,159 A4,4 0 0 0 76,163 L136,163 A4,4 0 0 0 140,159 L140,151 L130,141 L76,141 A4,4 0 0 0 72,145" fill="#FFFFE0" style="stroke:#CA8A04;stroke-width:0.5;"/>
+<path d="M130,141 L130,149 A2,2 0 0 0 132,151 L140,151 L130,141" fill="#FFFFE0" style="stroke:#CA8A04;stroke-width:0.5;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="47.7329" x="78" y="156.2104">link note</text>
+</g>
+</g>
+</svg>

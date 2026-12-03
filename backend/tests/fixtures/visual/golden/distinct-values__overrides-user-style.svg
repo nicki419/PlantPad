@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="CLASS" height="135px" preserveAspectRatio="none" style="width:119px;height:135px;background:#DFBB3A;" version="1.1" viewBox="0 0 119 135" width="119px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs>
+<filter height="300%" id="_filter_" width="300%" x="-1" y="-1">
+<feGaussianBlur result="blurOut" stdDeviation="2"/>
+<feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/>
+<feOffset dx="4" dy="4" in="blurOut2" result="blurOut3"/>
+<feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/>
+</filter>
+</defs>
+<g>
+<rect fill="#DFBB3A" height="135" style="stroke:none;stroke-width:1;" width="119" x="0" y="0"/>
+<!--class Order-->
+<g class="entity" data-qualified-name="Order" id="ent0002">
+<rect fill="#FFFF00" filter="url(#_filter_)" height="46.9531" rx="6" ry="6" style="stroke:#0000FF;stroke-width:0.5;" width="79.4688" x="13.5" y="7"/>
+<ellipse cx="26.5" cy="22.4766" fill="#DF3A60" rx="9" ry="9" style="stroke:#181818;stroke-width:1;"/>
+<path d="M27.75,25.7891 Q27.4375,25.9453 27.0938,26.0234 Q26.7656,26.1016 26.3906,26.1016 Q25.0625,26.1016 24.3594,25.2266 Q23.6719,24.3516 23.6719,22.6953 Q23.6719,21.0391 24.3594,20.1641 Q25.0625,19.2891 26.3906,19.2891 Q26.7656,19.2891 27.1094,19.3828 Q27.4531,19.4609 27.75,19.6172 L27.75,21.0547 Q27.4219,20.7422 27.0938,20.6016 Q26.7813,20.4609 26.4531,20.4609 Q25.75,20.4609 25.375,21.0234 Q25.0156,21.5859 25.0156,22.6953 Q25.0156,23.8047 25.375,24.3828 Q25.75,24.9453 26.4531,24.9453 Q26.7813,24.9453 27.0938,24.8047 Q27.4219,24.6484 27.75,24.3516 L27.75,25.7891 Z " fill="#81DF3A"/>
+<text fill="#3A45DF" font-family="'DejaVu Sans'" font-size="18" lengthAdjust="spacing" textLength="51.4688" x="38.5" y="28.708">Order</text>
+<line style="stroke:#0000FF;stroke-width:0.5;" x1="14.5" x2="91.9688" y1="37.9531" y2="37.9531"/>
+<line style="stroke:#0000FF;stroke-width:0.5;" x1="14.5" x2="91.9688" y1="45.9531" y2="45.9531"/>
+</g>
+<!--class Invoice-->
+<g class="entity" data-qualified-name="Invoice" id="ent0003">
+<rect fill="#FFFF00" filter="url(#_filter_)" height="46.9531" rx="6" ry="6" style="stroke:#0000FF;stroke-width:0.5;" width="92.3535" x="7" y="69"/>
+<ellipse cx="20" cy="84.4766" fill="#DF3A60" rx="9" ry="9" style="stroke:#181818;stroke-width:1;"/>
+<path d="M21.25,87.7891 Q20.9375,87.9453 20.5938,88.0234 Q20.2656,88.1016 19.8906,88.1016 Q18.5625,88.1016 17.8594,87.2266 Q17.1719,86.3516 17.1719,84.6953 Q17.1719,83.0391 17.8594,82.1641 Q18.5625,81.2891 19.8906,81.2891 Q20.2656,81.2891 20.6094,81.3828 Q20.9531,81.4609 21.25,81.6172 L21.25,83.0547 Q20.9219,82.7422 20.5938,82.6016 Q20.2813,82.4609 19.9531,82.4609 Q19.25,82.4609 18.875,83.0234 Q18.5156,83.5859 18.5156,84.6953 Q18.5156,85.8047 18.875,86.3828 Q19.25,86.9453 19.9531,86.9453 Q20.2813,86.9453 20.5938,86.8047 Q20.9219,86.6484 21.25,86.3516 L21.25,87.7891 Z " fill="#81DF3A"/>
+<text fill="#3A45DF" font-family="'DejaVu Sans'" font-size="18" lengthAdjust="spacing" textLength="64.3535" x="32" y="90.708">Invoice</text>
+<line style="stroke:#0000FF;stroke-width:0.5;" x1="8" x2="98.3535" y1="99.9531" y2="99.9531"/>
+<line style="stroke:#0000FF;stroke-width:0.5;" x1="8" x2="98.3535" y1="107.9531" y2="107.9531"/>
+</g>
+<!--link Order to Invoice-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0003" data-link-type="dependency" id="lnk4">
+<path d="M53,54.29 C53,59.07 53,58.1 53,62.87" fill="none" id="Order-to-Invoice" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="53,68.87,57,59.87,53,63.87,49,59.87,53,68.87" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+</g>
+</svg>

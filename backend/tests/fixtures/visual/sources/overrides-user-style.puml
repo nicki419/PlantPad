@@ -1,0 +1,13 @@
+@startuml
+' User-supplied overrides as their own <style> block after the injected theme.
+' Last declaration wins, so the yellow fill and thick border must survive the
+' migration regardless of the theme in front of them.
+class Order
+class Invoice
+Order --> Invoice
+
+<style>
+element { class { BackGroundColor #FFFF00 } }
+element { class { LineColor #0000FF } }
+</style>
+@enduml

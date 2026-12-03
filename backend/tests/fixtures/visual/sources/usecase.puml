@@ -1,0 +1,16 @@
+@startuml
+' Use case family: actor and usecase ellipses inside a rectangle.
+left to right direction
+actor User
+actor Admin
+
+rectangle PlantPad {
+  User --> (Create diagram)
+  User --> (Edit diagram)
+  User --> (Export diagram)
+  User --> (Apply style)
+  Admin --> (Invite user)
+  Admin --> (Manage styles)
+  (Apply style) .> (Load from server) : extends
+}
+@enduml

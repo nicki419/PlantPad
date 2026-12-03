@@ -1,0 +1,10 @@
+@startuml
+' State family: state boxes, start/end circles and transition arrows.
+[*] --> Idle
+Idle --> Loading : fetch()
+Loading --> Ready : success
+Loading --> Error : failure
+Ready --> Idle : reset()
+Error --> Idle : retry()
+Ready --> [*]
+@enduml
