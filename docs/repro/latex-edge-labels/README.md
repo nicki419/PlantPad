@@ -68,10 +68,11 @@ constructs render:
 java -DPLANTUML_SECURITY_PROFILE=SECURE -jar plantuml-pdf-1.2026.3.jar -tsvg reproduction.puml
 ```
 
-on OpenJDK 25. The four `<g class="link">` groups each contain an `<image>` whose
-`data:image/svg+xml;base64,` payload is the typeset formula, rotated where the
-LaTeX asked for it. Rendering the same SVG through CairoSVG (the PDF/PNG export
-path) keeps all four labels in the PDF text layer.
+`reproduction.png` is the same source rendered with `-tpng` for a quick visual check.
+The SVG was produced on OpenJDK 25. The four `<g class="link">` groups each contain
+an `<image>` whose `data:image/svg+xml;base64,` payload is the typeset formula,
+rotated where the LaTeX asked for it. Rendering the same SVG through CairoSVG (the
+PDF/PNG export path) keeps all four labels visible in the PDF.
 
 A non-LaTeX diagram rendered by both jars is byte-identical, so switching artifacts
 does not change ordinary diagrams.
