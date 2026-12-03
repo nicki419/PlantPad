@@ -91,13 +91,17 @@ def _post_render(client, project_id, source, **style):
     return client.post('/api/render/svg', params={'project': project_id}, json={'source': source, **style})
 
 
-def test_render_svg_injects_style_class_before_legacy_style(admin_client, project_id, capture_plantuml):
+def test_render_svg_injects_style_class_before_generated_style(admin_client, project_id, capture_plantuml):
     written = capture_plantuml()
     element = 'class Service <<pp-warn>>'
-    legacy = 'skinparam monochrome true'
+    generated = (
+        "' PlantPad generated style: START\n"
+        "<style>\nroot { Shadowing 0 }\n</style>\n"
+        "' PlantPad generated style: END"
+    )
     response = _post_render(
         admin_client, project_id, f'@startuml\n{element}\n@enduml',
-        classes=[_style_class('warn')], global_style=legacy,
+        classes=[_style_class('warn')], global_style=generated,
     )
 
     assert response.status_code == 200
@@ -110,7 +114,7 @@ def test_render_svg_injects_style_class_before_legacy_style(admin_client, projec
     assert lines.count("' PlantPad classes: START") == 1
     assert lines.count("' PlantPad classes: END") == 1
     assert lines[:2] == ['@startuml', "' PlantPad classes: START"]
-    assert lines[-4:] == ["' PlantPad classes: END", legacy, element, '@enduml']
+    assert lines[lines.index("' PlantPad classes: END") + 1:] == [*generated.splitlines(), element, '@enduml']
 
 
 def test_render_svg_preserves_legacy_source_bytes(admin_client, project_id, capture_plantuml):

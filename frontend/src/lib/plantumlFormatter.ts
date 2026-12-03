@@ -4,9 +4,10 @@
 // This is intentionally lossless w.r.t. diagram semantics: same logical content,
 // just nicer to read. We do NOT reorder graph nodes/edges (would lose intent).
 
-const DEPRECATED_DROP = new Set([
-  'padding',          // PlantUML now emits a banner asking for CSS style
-]);
+import { styleRegions } from './plantumlStyleRegions';
+
+// No keys are currently safe to drop here. Retain the formatter option/stat for compatibility.
+const DEPRECATED_DROP = new Set<string>();
 
 const HANDWRITTEN_RE = /^(\s*)skinparam\s+handwritten\s+(true|false)\s*$/i;
 const SKINPARAM_RE = /^(\s*)skinparam\s+([\w]+)\s+(.+?)\s*$/i;
@@ -17,7 +18,7 @@ const BLOCK_OPEN_RE = /^.+\{\s*$/;
 const BLOCK_CLOSE_RE = /^\}\s*$/;
 
 interface ParsedLine {
-  kind: 'start' | 'end' | 'skinparam' | 'directive' | 'block-open' | 'block-close' | 'comment' | 'blank' | 'content';
+  kind: 'start' | 'end' | 'skinparam' | 'directive' | 'block-open' | 'block-close' | 'comment' | 'blank' | 'content' | 'style';
   raw: string;
   trimmed: string;
   // For skinparams, store key/value separately so we can normalise + dedupe.
@@ -81,13 +82,24 @@ export function formatPlantUml(source: string, opts: FormatOptions = {}): { sour
     blankLinesCollapsed: 0,
   };
 
-  const rawLines = source.replace(/\r\n/g, '\n').split('\n');
+  const rawLines = source.split('\n');
   stats.originalLines = rawLines.length;
-  const lines = rawLines.map(classify);
+  const regions = styleRegions(rawLines);
+  let styleEnd = -1;
+  const lines = rawLines.map((raw, index): ParsedLine => {
+    if (index > styleEnd) styleEnd = regions.get(index) ?? -1;
+    if (index <= styleEnd) return { kind: 'style', raw, trimmed: raw };
+    // Keep the existing LF normalization outside opaque regions.
+    return classify(index < rawLines.length - 1 ? raw.replace(/\r$/, '') : raw);
+  });
 
   // 1. Drop deprecated + rewrite handwritten.
   const filtered: ParsedLine[] = [];
   for (const line of lines) {
+    if (line.kind === 'style') {
+      filtered.push(line);
+      continue;
+    }
     if (line.kind === 'skinparam' && line.skinKey) {
       const key = line.skinKey.toLowerCase();
       if (options.dropDeprecated && DEPRECATED_DROP.has(key)) {
@@ -163,7 +175,7 @@ export function formatPlantUml(source: string, opts: FormatOptions = {}): { sour
   const reindented: ParsedLine[] = [];
   for (const line of bodyRemaining) {
     if (line.kind === 'block-close') depth = Math.max(0, depth - 1);
-    const indented = line.kind === 'blank'
+    const indented = line.kind === 'blank' || line.kind === 'style'
       ? line
       : { ...line, raw: options.indent.repeat(depth) + line.trimmed };
     reindented.push(indented);

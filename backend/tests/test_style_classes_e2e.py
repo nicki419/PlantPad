@@ -172,7 +172,11 @@ def test_style_record_without_classes_composes_to_its_source(user_client, monkey
 # End-to-end: style API -> renderer -> PlantUML text -> SVG.
 # --------------------------------------------------------------------------- #
 
-_LEGACY_TEXT = 'skinparam shadowing false'
+_GENERATED_STYLE = (
+    "' PlantPad generated style: START\n"
+    "<style>\nroot { Shadowing 0 }\n</style>\n"
+    "' PlantPad generated style: END"
+)
 
 _CLASSES = [
     {
@@ -215,7 +219,11 @@ _EXPECTED_EFFECTIVE_SOURCE = (
     '}\n'
     '</style>\n'
     "' PlantPad classes: END\n"
-    'skinparam shadowing false\n'
+    "' PlantPad generated style: START\n"
+    '<style>\n'
+    'root { Shadowing 0 }\n'
+    '</style>\n'
+    "' PlantPad generated style: END\n"
     'class First <<pp-warn>>\n'
     'class Second <<pp-warn>>\n'
     'class Third <<pp-muted>>\n'
@@ -228,7 +236,7 @@ _EXPECTED_EFFECTIVE_SOURCE = (
 def class_style(user_client):
     created = user_client.post(
         '/api/styles',
-        json={'name': 'Review palette', 'source': _LEGACY_TEXT, 'classes': _CLASSES},
+        json={'name': 'Review palette', 'source': _GENERATED_STYLE, 'classes': _CLASSES},
     )
     assert created.status_code == 201, created.text
     return created.json()
@@ -239,7 +247,7 @@ def test_end_to_end_shared_and_owned_class_render(admin_client, project_id, capt
     assert class_style['classes'] == [StyleClass(**c).model_dump() for c in _CLASSES]
     assert class_style['resolved_source'] == style_sheet.serialize_style_sheet(
         [StyleClass(**c) for c in _CLASSES]
-    ) + _LEGACY_TEXT
+    ) + _GENERATED_STYLE
 
     # Normal render path: the style's composed text travels as global_style.
     response = _post_render(admin_client, project_id, _DOCUMENT, global_style=class_style['resolved_source'])
@@ -253,7 +261,7 @@ def test_end_to_end_shared_and_owned_class_render(admin_client, project_id, capt
     # Stylesheet is emitted once per class, not once per element.
     assert written.count(b'.pp-warn {') == 1
     assert written.count(b'.pp-muted {') == 1
-    assert written.count(b'<style>') == 1
+    assert written.count(b'<style>') == 2
     assert written.count(b"' PlantPad classes: START") == 1
     assert written.count(b"' PlantPad classes: END") == 1
     assert written.count(b'hide <<pp-warn>> stereotype') == 1
@@ -270,7 +278,7 @@ def test_end_to_end_shared_and_owned_class_render(admin_client, project_id, capt
 
     # Live-preview path: pass the structured classes straight to the renderer.
     preview = _post_render(
-        admin_client, project_id, _DOCUMENT, classes=_CLASSES, global_style=_LEGACY_TEXT,
+        admin_client, project_id, _DOCUMENT, classes=_CLASSES, global_style=_GENERATED_STYLE,
     )
     assert preview.status_code == 200
     assert preview.json()['ok'] is True

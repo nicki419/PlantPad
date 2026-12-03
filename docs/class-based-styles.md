@@ -41,7 +41,7 @@ When a style defines no classes, the output is byte-identical to today (§4.7).
 | HTTP | `POST /api/styles`, `GET /api/styles`, `GET/PATCH/DELETE /api/styles/{id}`, `GET /api/styles/shared/{token}`, `GET /api/styles/shared-with-me`, `POST /api/styles/{id}/share`, `POST /api/styles/{id}/share-with` | `backend/app/styles.py` |
 | Client settings | `PlantPadSettings.globalStyleId?: string`, `.globalStyleSource?: string`, **new** `.globalStyleClasses?: StyleClass[]` (localStorage `plantpad.settings.v1`) | `frontend/src/settings.ts:11` |
 | Visual model | per-element `color?: string`; `ClassElement` also has one free-text `stereotype?: string`; **no class list** | `frontend/src/lib/visualModel.ts` |
-| Style Studio | `StyleProperties` (8 sections) → `generateSkinparams()` → **skinparam** text; `parseSkinparams()` | `frontend/src/lib/styleProperties.ts:241,366` |
+| Style Studio | `StyleProperties` (8 sections) → `generateStyleSheet()` → a `<style>` block plus kept `skinparam` lines; `parseSkinparams()` | `frontend/src/lib/styleProperties.ts:342,471` |
 | Per-file presets | `STYLE_PRESETS[]` skinparam blocks; `applyStylePreset()` writes them between `' PlantPad Style: START/END` | `frontend/src/editor/styleBlocks.ts:12,24,453` |
 
 There is no parsing or validation anywhere: `source` is stored, returned and pasted into
@@ -92,9 +92,9 @@ Nothing in this list may change behaviour for a style that defines no classes.
 | `frontend/src/settings.ts` | persists `globalStyleId` + `globalStyleSource` |
 | `frontend/src/App.tsx` | builds `globalStyle` for every render (539, 764), render-cache key `{source, globalStyle}` (768), export (801), `handleApplyStyle` (810), `handleSetGlobalStyle` (848) |
 | `frontend/src/components/StyleAssistant.tsx` | library/create/shared tabs, fork, import/export JSON, share, "Set as global"; builds preset cards from `s.source` (181) |
-| `frontend/src/components/StyleCreator.tsx` | visual↔raw editor, `generateSkinparams()` on save (line 74), `onSave(name, source)` |
+| `frontend/src/components/StyleCreator.tsx` | visual↔raw editor, `generateStyleSheet()` for the style source (line 177), `onSave(name, styleSource, classes)` |
 | `frontend/src/components/StylePreviewPane.tsx` | live preview: template source with `styleSource` injected in the browser, rendered by `renderSvg` |
-| `frontend/src/lib/styleProperties.ts` | `StyleProperties`, `DEFAULT_PROPERTIES`, `generateSkinparams`, `parseSkinparams`, `PREVIEW_TEMPLATES` |
+| `frontend/src/lib/styleProperties.ts` | `StyleProperties`, `DEFAULT_PROPERTIES`, `generateStyleSheet`, `parseSkinparams`, `PREVIEW_TEMPLATES` |
 | `frontend/src/editor/styleBlocks.ts` | `STYLE_PRESETS`, `applyStylePreset` (per-file path) |
 | `frontend/src/lib/visualModel.ts` | element interfaces |
 | `frontend/src/lib/plantumlCodegen.ts` | element declaration emitters (`generateParticipant`, `generateClass`, `generateComponentElement`, activity/state/usecase/mindmap walks) |

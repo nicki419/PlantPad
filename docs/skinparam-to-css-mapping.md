@@ -31,7 +31,8 @@ definitions must render the same diagrams.
 The inventory's target column was derived from PlantUML's own skinparam→style table
 (`FromSkinparamToStyle.java`, upstream `v1.2026.3`). That table gives the right **widget path** but
 two things had to be re-verified against the renderer, and five keys were misclassified because the
-skinparam itself is a no-op. All claims below were re-probed with the pinned jar.
+skinparam itself is a no-op. An independent render diff later found four partial CSS equivalents. All claims
+below were re-probed with the pinned jar.
 
 | # | Inventory says | This spec says | Evidence |
 |---|---|---|---|
@@ -43,7 +44,9 @@ skinparam itself is a no-op. All claims below were re-probed with the pinned jar
 | 6 | `DefaultBorderColor` is class (a) → `element { LineColor }` | **DROP**: the skinparam is inert (absent from the conversion table), while `element { LineColor }` paints every widget's border — porting it would visibly change all 13 presets that set it. | skinparam: no effect; CSS: recolours every border |
 | 7 | `ComponentInterface*`, `UsecaseActor*`, `StateStart*`, `StateEnd*` are class (a) | **DROP**: the skinparams are inert in 1.2026.3 (they are not the key names PlantUML maps), the CSS targets do work, but adopting them changes output. §8.2 records the target for a future, visually-reviewed change. | skinparam no-op vs CSS effective, measured per key |
 | 8 | Targets wrapped in diagram sections, e.g. `sequenceDiagram { participant { … } }` | **Drop the wrapper.** Skinparams are global; a section wrapper narrows the rule and breaks shared widgets (`actor` in use-case diagrams, `circle start/end` in state diagrams, `group` in sequence `box` frames). All tolerances were measured with unscoped rules. | three separate regressions appeared only with section wrappers, and disappeared when unwrapped |
-| 9 | `Stereotype*BackgroundColor` targets are four separate spots; `ClassStereotypeFontColor` "observed yes" | Spots confirmed (a). `ClassStereotypeFontColor` is hardcoded to the literal `automatic` and its CSS form (`element { class { stereotype { FontColor } } }`) has no effect → DROP. | per-key probe |
+| 9 | `Stereotype*BackgroundColor` targets are four separate spots | Spots confirmed (a). | per-key probe |
+| 10 | Port `defaultFontName`, `defaultFontColor`, `defaultFontSize` and `ArrowThickness` to CSS | **KEEP** all four: CSS misses the class stereotype label and the thickness of dashed/dotted arrows. | On 1.2026.3, the `«entity»` label of `class User <<entity>>` stayed black, 12 px and sans-serif under `stereotype`, `element { stereotype { … } }`, `element { class { stereotype { … } } }`, `element { class { header { … } } }`, `element { class { … } }`, `root` and `document`; the class name and attributes did respond to class-scoped rules. The font skinparams styled the label. `arrow { LineThickness 1.5 }` changed solid arrows only; dashed links (`A .> B`, `A ..\|> B`, dependencies) stayed at 1 px under probes of `arrow`, `link`, `dependency`, `dotted`, `line`, `arrowHead`, `element`, `package` and `usecase`. Graphite’s `skinparam ArrowThickness 1.5` preserved their width. |
+| 11 | `ClassStereotypeFontColor` "observed yes" | **KEEP** the hardcoded `automatic`: CSS cannot reach the class stereotype label, and without this key the label inherits `defaultFontColor`. | Pinned PlantUML 1.2026.3, studio-default `class User <<entity>>`: `«entity»` rendered black (`#000000`) with the key and `#1F2937` without it. |
 
 ## 3. Target styling model
 
@@ -55,8 +58,8 @@ assembly points are unchanged; only the *content* of three of them becomes `<sty
 | # | Source | Today | After | Code |
 |---|---|---|---|---|
 | **C** | Class sheet (`.pp-*`) | `<style>` block | unchanged | `backend/app/style_sheet.py:serialize_style_sheet` |
-| **G** | Generated studio style | 95 `skinparam` lines | `<style>` block + 0–4 `skinparam` lines (§3.3) | `frontend/src/lib/styleProperties.ts` (rename `generateSkinparams` → `generateStyleSheet`), stored as the style's `source`, injected as `global_style` |
-| **P** | Per-file preset | 14–66 `skinparam` lines between `' PlantPad Style: START/END` | `<style>` block (+ `roundCorner` where the preset sets it) between the same markers | `frontend/src/editor/styleBlocks.ts` |
+| **G** | Generated studio style | 95 `skinparam` lines | `<style>` block + kept `skinparam` lines (§3.3) | `frontend/src/lib/styleProperties.ts` (rename `generateSkinparams` → `generateStyleSheet`), stored as the style's `source`, injected as `global_style` |
+| **P** | Per-file preset | 14–66 `skinparam` lines between `' PlantPad Style: START/END` | `<style>` block + kept `skinparam` lines where set between the same markers | `frontend/src/editor/styleBlocks.ts` |
 | **U** | User text | any legacy text | unchanged — legacy skinparams must keep working forever | raw editor, `StyleAssistant` paste import, manually edited files |
 
 **Where the CSS lives, concretely:**
@@ -78,15 +81,18 @@ Appendix A):
 
 ```text
 ' PlantPad generated style: START
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 13
+skinparam defaultFontColor #1F2937
+skinparam ArrowThickness 1
 skinparam roundCorner 8
 skinparam padding 4
 skinparam Nodesep 40
 skinparam Ranksep 40
+skinparam ClassStereotypeFontColor automatic
 <style>
 root { Shadowing 0 }
 document { BackGroundColor #FFFFFF }
-root { FontName "Arial" }
-element { FontSize 13 }
 ...
 note { FontSize 11 }
 </style>
@@ -111,7 +117,7 @@ Rules:
    lines must keep the early position they have in today's block. Emitted *after* the block they
    would override the ported rules that followed them — measured: with `skinparam defaultFontSize`
    after `</style>`, class body text rendered at 13 instead of the configured 12 and the diagram
-   grew by 18 px. With the kept lines first, all 102 conversion probes match (§11).
+   grew by 18 px. The render matrix in §11 separately checks the retained CSS mappings.
 5. **No comments inside `<style>`.** PlantUML's style parser is stricter than its diagram parser;
    `'` comments between rules were not probed and are not needed.
 6. **Value formatting.** Colours as `#RRGGBB` (unquoted), numbers bare, font names double-quoted,
@@ -119,18 +125,24 @@ Rules:
 
 ### 3.3 What still ships as a skinparam
 
-Six keys stay skinparams and are emitted at the top of the same block, before the `<style>` line:
+Eleven keys stay skinparams and are emitted at the top of the same block, before the `<style>` line:
 
 | key | why it stays |
 |---|---|
+| `defaultFontName` | CSS cannot set the family of the class stereotype label (§2 #10) |
+| `defaultFontSize` | CSS cannot size the class stereotype label (§2 #10) |
+| `defaultFontColor` | CSS cannot colour the class stereotype label (§2 #10) |
+| `ArrowThickness` | CSS sets solid arrow thickness only; dashed/dotted arrows retain 1 px (§2 #10) |
 | `roundCorner` | CSS rounds boxes but not notes (§8.1) |
 | `padding` | no CSS property has any effect (§8.1) |
 | `Nodesep`, `Ranksep` | Graphviz layout, no style property |
 | `linetype` | edge-routing algorithm, not a style |
 | `PackageStyle` | structural glyph choice (rectangle/folder/frame/cloud/node) |
+| `ClassStereotypeFontColor` | pins the class stereotype label to automatic black rather than inheriting `defaultFontColor` (§2 #11) |
 
-Everything else is CSS. The twelve dropped keys (§8.2) are simply not emitted; their
+Of the remaining keys, the eleven dropped keys (§8.2) are simply not emitted; their
 `StyleProperties` fields stay in the data model so saved styles and API payloads keep parsing.
+All other keys are ported to CSS.
 
 ## 4. Selector and property syntax
 
@@ -193,8 +205,8 @@ and inserts it as a single chunk after `@startuml`; the file body follows. So th
   <style> … class rules … </style>
   ' PlantPad classes: END
   ' PlantPad generated style: START ← G: widget rules + kept skinparams
-  <style> … widget rules … </style>
   skinparam roundCorner 8 …
+  <style> … widget rules … </style>
   ' PlantPad generated style: END
   … file body …                    ← P preset block and any user text (later ⇒ wins)
 @enduml
@@ -232,9 +244,8 @@ Measured both ways with the studio default (`defaultFontSize` 13, `ClassAttribut
 | before `<style>` — today's position, **required** | 12 | identical to the skinparam rendering |
 | after `</style>` | **13** | 18 px wider — a visible regression |
 
-This is also why the font-size keys are ported as one family in a single pass (§6): with the
-required placement the relative order is preserved for free, and a partial port that leaves
-`defaultFontSize` behind only breaks if it is also moved to the end.
+With `defaultFontSize` kept first, the later `ClassAttributeFontSize` CSS rule still controls the
+class body, while the stereotype label keeps the configured default size (§2 #10).
 
 ## 6. Mapping table
 
@@ -250,11 +261,11 @@ location that must carry the rule, from §3.1: `G` generated studio style, `P` p
 |---|---|---|---|---|---|
 | `shadowing` | `false` | PORT (a) | `root { Shadowing 0 }` | G, P | Boolean → number: `true`→`3`, `false`→`0` (PlantUML's own conversion). Verified byte-identical. |
 | `backgroundColor` | `#FFFFFF` | PORT (a) | `document { BackGroundColor #FFFFFF }` | G, P | Page background (`document`, not `root`). Verified byte-identical. |
-| `defaultFontName` | `"Arial"` | PORT (a) | `root { FontName "Arial" }` | G, P | Keep the quotes around multi-word families. The SVG `font-family` attribute loses the inner quoting the skinparam path adds (`'Georgia'` vs `Georgia`); same rendered font — see §9. |
-| `defaultFontSize` | `13` | PORT (a) | `element { FontSize 13 }` | G, P | Reaches every text widget. Known 1 px delta on class spot icons — see §9. Migrate together with `ClassAttributeFontSize` (§5.4). |
-| `defaultFontColor` | `#1F2937` | PORT (a) | `root { FontColor #1F2937 }` | G, P | Root default text colour; every later, more specific `FontColor` rule overrides it (last wins). |
+| `defaultFontName` | `"Arial"` | KEEP | Tried `root { FontName "Arial" }` | G, P | CSS misses the class stereotype label (§2 #10). Keep the font name double-quoted. |
+| `defaultFontSize` | `13` | KEEP | Tried `element { FontSize 13 }` | G, P | CSS misses the class stereotype label (§2 #10). Emit before `ClassAttributeFontSize` (§5.4). |
+| `defaultFontColor` | `#1F2937` | KEEP | Tried `root { FontColor #1F2937 }` | G, P | CSS misses the class stereotype label (§2 #10). |
 | `ArrowColor` | `#374151` | PORT (a) | `arrow { LineColor #374151 }` | G, P | `arrow` is document-wide: it also styles class, state, activity and use-case arrows, exactly like the skinparam. |
-| `ArrowThickness` | `1` | PORT (a) | `arrow { LineThickness 1 }` | G, P | Line thickness in pixels, 1:1. |
+| `ArrowThickness` | `1` | KEEP | Tried `arrow { LineThickness 1 }` | G, P | CSS only changes solid arrows; dashed/dotted arrows stay at 1 px (§2 #10). |
 | `ArrowFontColor` | `#374151` | PORT (a) | `arrow { FontColor #374151 }` | G, P | Arrow-label colour (font on the arrow widget). |
 | `ArrowFontSize` | `11` | PORT (a) | `arrow { FontSize 11 }` | G, P | Arrow-label size, 1:1. |
 | `roundCorner` | `8` | KEEP (c) | — | G, P | KEEP — see §8.1. `root { RoundCorner }` rounds boxes but leaves notes square; no CSS property rounds notes. |
@@ -307,7 +318,7 @@ location that must carry the rule, from §3.1: `G` generated studio style, `P` p
 | `EnumBorderColor` | `#94A3B8` | DROP | — | G, P | DROP — §8.2, same as above. |
 | `ClassArrowColor` | `#374151` | PORT (a) | `arrow { LineColor #374151 }` | G, P | Global `arrow` widget; do not wrap in `classDiagram { }` — the skinparam is not scoped. |
 | `ClassArrowFontColor` | `#374151` | PORT (a) | `arrow { FontColor #374151 }` | G, P | Global `arrow` widget, as above. |
-| `ClassStereotypeFontColor` | `automatic` | DROP | — | G, P | DROP — §8.2. Hardcoded literal `automatic`, no control, and `element { class { stereotype { FontColor } } }` had no effect in the probe. |
+| `ClassStereotypeFontColor` | `automatic` | KEEP | `skinparam ClassStereotypeFontColor automatic` | G | Pins the class stereotype label to automatic black. No CSS rule reaches the label; no UI control or preset sets this key (§8.1). |
 | `StereotypeABackgroundColor` | `#FFE0B2` | PORT (a) | `spotAbstractClass { BackGroundColor #FFE0B2 }` | G, P | `spotAbstractClass` colours the little "A" spot in the class header. |
 | `StereotypeCBackgroundColor` | `#FFFFE0` | PORT (a) | `spotClass { BackGroundColor #FFFFE0 }` | G, P | `spotClass` — the "C" spot. |
 | `StereotypeEBackgroundColor` | `#FFE4E1` | PORT (a) | `spotEnum { BackGroundColor #FFE4E1 }` | G, P | `spotEnum` — the "E" spot. |
@@ -401,13 +412,13 @@ and must be converted by the same implementer.
 ### 7.1 Value translations
 
 Most keys map 1:1: a colour string stays a colour string, a number stays a number, a font name
-becomes a quoted token. Three need an explicit translation, all of which are PlantUML's own
-(`FromSkinparamToStyle.convertNow`):
+becomes a quoted token. Shadowing uses PlantUML's numeric conversion
+(`FromSkinparamToStyle.convertNow`); font names and edge routing stay in skinparams:
 
 | skinparam value | style value | note |
 |---|---|---|
 | `shadowing true` / `false` | `Shadowing 3` / `Shadowing 0` | any other value passes through unchanged |
-| `defaultFontName "IBM Plex Sans"` | `FontName "IBM Plex Sans"` | keep the quotes; without them a multi-word family becomes a CSS family *list* |
+| `defaultFontName "IBM Plex Sans"` | *not ported* | keep the double quotes around the full family name in the skinparam |
 | `linetype ortho` | *not ported* | edge routing, stays a skinparam |
 
 `roundCorner` needs no translation when kept as a skinparam (§8.1).
@@ -442,29 +453,34 @@ them:
 | `group { LineColor }` | `SequenceGroupBorderColor` → `PackageBorderColor` |
 | `group { BackGroundColor }` | `PackageBackgroundColor` (only writer) |
 | `element { class { FontColor } }` | `ClassFontColor` (header path) → `ClassAttributeFontColor` — the attribute rule also matches the header, so it wins for the class name, exactly as the last skinparam line does today |
-| `root { FontColor }` | `defaultFontColor` only; every deeper `FontColor` rule emitted later overrides it |
+| Default font colour | kept `defaultFontColor` first; later `FontColor` rules override it on the widgets they reach |
 
 ## 8. Exceptions
 
 Two lists: keys that stay skinparams (**8.1**) and keys that are dropped (**8.2**). Everything not
 listed here is ported per §6.
 
-### 8.1 Keys that remain skinparams (6)
+### 8.1 Keys that remain skinparams (11)
 
 | key | rationale | what was probed |
 |---|---|---|
+| `defaultFontName` | Only the skinparam sets the class stereotype label’s font family. | Class stereotype selector probes (§2 #10) |
+| `defaultFontSize` | Only the skinparam sets the class stereotype label’s font size. | Same probes; keeping it also removes the spot-size delta (§9). |
+| `defaultFontColor` | Only the skinparam sets the class stereotype label’s font colour. | Class stereotype selector probes (§2 #10) |
+| `ArrowThickness` | Dashed/dotted arrows ignore the CSS thickness. | Solid and dashed arrows at 1.5 px, eight CSS selectors (§2 #10) |
 | `roundCorner` | `root { RoundCorner }` rounds boxes only. Notes keep square corners under every CSS spelling (`note`, `hnote`, `rnote`); only `skinparam roundCorner` rounds them. Porting would visibly square off notes in the eight presets that set a corner radius. | class/package/note/component diagrams, 4 CSS spellings |
 | `padding` | No style property has any effect: `Padding` on `root`, `element`, `note` and `activity` produced byte-identical output. The skinparam itself works in raw PlantUML, but `renderer.py:26` strips it before rendering to suppress PlantUML's deprecation banner. | 4 CSS probes |
 | `Nodesep` | Graphviz node spacing; absent from `FromSkinparamToStyle`, no style property. | inventory probe (effective as a skinparam) |
 | `Ranksep` | Graphviz rank spacing; same. | as above |
 | `linetype` | Selects the edge-routing algorithm (`ortho`, `polyline`), not a style declaration. | as above |
 | `PackageStyle` | Selects the package glyph (`rectangle`/`folder`/`frame`/`cloud`/`node`) — structure, not style. | as above |
+| `ClassStereotypeFontColor` | CSS cannot reach the class stereotype label. The hardcoded `automatic` pins it to PlantUML’s automatic black; there is no UI control. | Studio default on PlantUML 1.2026.3: `«entity»` rendered black (`#000000`) with the key, `#1F2937` without it (§2 #11). |
 
-Because `roundCorner` and `padding` are emitted by the studio default, the generated block always
-carries at least those two `skinparam` lines (the default emits four: `roundCorner`, `padding`,
-`Nodesep`, `Ranksep`). A preset carries at most one (`roundCorner`); see Appendix B.
+The studio default emits nine `skinparam` lines: the three `defaultFont*` keys, `ArrowThickness`,
+`roundCorner`, `padding`, `Nodesep`, `Ranksep` and `ClassStereotypeFontColor`. Seven presets emit
+two kept lines, six emit three, and three emit four; see Appendix B.
 
-### 8.2 Keys that are dropped (12)
+### 8.2 Keys that are dropped (11)
 
 These keys are **inert in PlantUML 1.2026.3**: either PlantUML has no conversion for them, or there
 is no selector for the construct they name. Some of them have a CSS target that *does* work — but
@@ -484,28 +500,24 @@ adopting it changes rendered output, so it is deferred to a separate, visually r
 | `AbstractClassBorderColor` | as above | none exists | — |
 | `EnumBackgroundColor` | no enum selector exists (`SName` has no `enum`); the skinparam renders nothing | none exists | — |
 | `EnumBorderColor` | as above | none exists | — |
-| `ClassStereotypeFontColor` | hardcoded to the literal `automatic`, no UI control; `element { class { stereotype { FontColor } } }` had no effect | none that works | — |
 
-Implementation note: keep the twelve `StyleProperties` fields (and the preset lines are simply not
+Implementation note: keep the dropped keys’ `StyleProperties` fields (preset lines are simply not
 converted). Removing the fields would break saved styles and the API payload shape for no benefit;
 marking them deprecated belongs in the docs task (`t_ba804f11`).
 
 ## 9. Known cosmetic deltas
 
-Three differences are unavoidable or not worth avoiding. The regression suite (`t_fe9c8692`) must
-normalise the first two and must normalise the third for *every* comparison.
+The initial port exposed three cosmetic deltas. Only random filter ids still need normalising
+in the regression suite (`t_fe9c8692`); the two font deltas below are historical.
 
 | # | Delta | Where | Handling |
 |---|---|---|---|
-| 1 | **Font-name quoting.** The skinparam path writes `font-family="'Georgia'"`; the style path writes `font-family="Georgia"`. Same rendered font, different bytes. | every diagram that sets `defaultFontName` (all presets do) | normalise `font-family="'X'"` → `font-family="X"` before comparing |
-| 2 | **Spot glyph size.** The style-path `FontSize` also feeds the class spot icon, so spots render 1 px larger and class boxes grow by ~1 px. Text metrics (font size, `textLength`, positions) are identical. | class diagrams only; only when `defaultFontSize`/`ClassAttributeFontSize` is emitted (studio default, Minimal Light, Corporate, Candy Pop) | accept the ≤2 px bounding-box difference, or use the fallback below |
+| 1 | **Font-name quoting.** The skinparam path writes `font-family="'Georgia'"`; the style path writes `font-family="Georgia"`. Same rendered font, different bytes. | every diagram that sets `defaultFontName` (all presets do) | No delta under the corrected mapping: `defaultFontName` stays a skinparam. |
+| 2 | **Spot glyph size.** The style-path `FontSize` also feeds the class spot icon, so spots render 1 px larger and class boxes grow by ~1 px. Text metrics (font size, `textLength`, positions) are identical. | class diagrams only; only when `defaultFontSize`/`ClassAttributeFontSize` is emitted (studio default, Minimal Light, Corporate, Candy Pop) | No delta under the corrected mapping: `defaultFontSize` stays a skinparam. |
 | 3 | **Random filter ids.** Shadowed output embeds `filter="url(#f…)"` with a per-render id. | any diagram with `shadowing true` | rewrite `id="f[0-9a-z]+"` and `url(#f[0-9a-z]+)` to a constant |
 
-Fallback for delta 2, if the regression suite must be byte-exact: move `defaultFontSize` into the
-KEEP list (§8.1) and emit it first like the other kept keys. Measured: all four affected
-configurations then render byte-identically in every diagram family. It costs one more skinparam
-exception and one CSS rule, so it is *not* the recommended mapping — but it is a one-line change,
-and it must not be done together with moving kept keys after the block (§5.4).
+The former fallback for delta 2 is now the adopted mapping: `defaultFontSize` is on the KEEP list
+(§8.1) and is emitted before `<style>` (§5.4). No font-size spot delta remains.
 
 Also normalise `data-source-line="…"` and `codeLine="…"` before diffing: a `<style>` block changes
 line numbers without changing the drawing.
@@ -521,7 +533,7 @@ backend helpers.
 |---|---|
 | `frontend/src/lib/styleProperties.ts` | Rename `generateSkinparams(props)` → `generateStyleSheet(props)` and return the §3.2 block. Drive it from a declarative table `SKINPARAM_TO_CSS: Record<key, { rules: string[]; action: 'port' \| 'keep' \| 'drop' }>` so §6 is represented in one place. Keep `StyleProperties`, `DEFAULT_PROPERTIES` and `FONT_OPTIONS` unchanged. Update `parseSkinparams()` (currently a one-key stub) or leave it documented as legacy-only; the visual editor starts from `DEFAULT_PROPERTIES`, not from parsed text. |
 | `frontend/src/components/StyleCreator.tsx` | Line 9 import and line 177 call site: switch to `generateStyleSheet`. The "Code" tab keeps accepting free text (legacy skinparams included). |
-| `frontend/src/editor/styleBlocks.ts` | Rewrite all 16 `block` values: `<style>` rules from §6 plus the `roundCorner` skinparam where the preset sets one. Keep `STYLE_BLOCK_START/END` and `applyStylePreset()` byte-for-byte. |
+| `frontend/src/editor/styleBlocks.ts` | Rewrite all 16 `block` values: `<style>` rules from §6 plus the kept skinparams where the preset sets them. Keep `STYLE_BLOCK_START/END` and `applyStylePreset()` byte-for-byte. |
 | `frontend/src/editor/templates.ts` | The `cloud-deployment` template's `skinparam rectangle { … }` → `<style>` block (§6.10). |
 | `frontend/src/editor/plantumlSnippets.ts` | Replace the skinparam snippet with a `<style>` skeleton. |
 
@@ -564,7 +576,8 @@ OpenJDK 25), rendering `-tsvg` and diffing SVG payloads after normalising commen
 | Test | What it shows | Result |
 |---|---|---|
 | Per-key matrix (98 comparisons) | each skinparam alone vs its proposed rule alone, each against an unmodified baseline | 74 byte-identical; 4 differing only by a §9 cosmetic; every dropped key's skinparam reproduced the baseline exactly; every kept key's CSS alternative failed to reproduce the baseline — which is why those keys stay skinparams |
-| Full-block conversion, 17 configurations | studio default + all 16 presets converted with the table in §6, rendered as class/sequence/activity/component/state/use-case diagrams (102 paired renders) | 14/17 byte-identical after normalising font-name quoting; the other 3 differ only by the spot-glyph delta of §9 #2 (proven by re-running with the font-size rule kept, which made them byte-identical) |
+| Initial full-block conversion, 17 configurations | studio default + all 16 presets converted with the original mapping, rendered as class/sequence/activity/component/state/use-case diagrams (102 paired renders) | 14/17 byte-identical after normalising font-name quoting; the other 3 differ only by the spot-glyph delta of §9 #2 (proven by re-running with the font-size rule kept, which made them byte-identical) |
+| Independent correction matrix (PlantUML 1.2026.3, `plantpad:local`) | 17 configurations × 6 diagram families, before the correction | 84/102 identical. All differences traced to the class stereotype label losing the default font (layout changed in all 17 class diagrams) or Graphite’s dashed arrows rendering at 1 px instead of 1.5 px. The correction keeps those four skinparams (§2 #10). |
 | Kept-key placement | required order (§3.2 rule 4) vs kept keys after `</style>` | before: same 4 known class-only deltas, i.e. no new difference; after: 18 px layout regression on the studio default |
 | Synthetic block, one distinct value per key | catches aliasing and ordering mistakes that equal preset values would hide | sequence/activity/component/state/use-case byte-identical; class differs only by §9 #2 |
 | Precedence probes | the seven rows of §5.1 | reproduced in both orders where order matters |
@@ -589,27 +602,28 @@ to exercise every widget in §4.2.
    component-interface colours, use-case actor colours. Today a user can set them and nothing
    happens; the docs task should at least say so.
 3. **Render/export parity for `padding`**: the renderer strips it, the exporter does not.
-4. **Deprecation messaging** for the twelve dropped keys and the six kept ones — belongs to
+4. **Deprecation messaging** for the eleven dropped keys and the eleven kept ones — belongs to
    `t_ba804f11`.
 ## Appendix A — complete studio-default output
 
-This is exactly what `generateStyleSheet(DEFAULT_PROPERTIES)` must return: 78 rules, four kept
-skinparams, twelve dropped keys. Use it as the reference output when implementing §10.1.
+This is exactly what `generateStyleSheet(DEFAULT_PROPERTIES)` must return: 74 rules, nine kept
+skinparams, eleven dropped keys. Use it as the reference output when implementing §10.1.
 
 ```text
 ' PlantPad generated style: START
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 13
+skinparam defaultFontColor #1F2937
+skinparam ArrowThickness 1
 skinparam roundCorner 8
 skinparam padding 4
 skinparam Nodesep 40
 skinparam Ranksep 40
+skinparam ClassStereotypeFontColor automatic
 <style>
 root { Shadowing 0 }
 document { BackGroundColor #FFFFFF }
-root { FontName "Arial" }
-element { FontSize 13 }
-root { FontColor #1F2937 }
 arrow { LineColor #374151 }
-arrow { LineThickness 1 }
 arrow { FontColor #374151 }
 arrow { FontSize 11 }
 document { title { FontColor #0F172A } }
@@ -689,13 +703,13 @@ A preset uses the same shape but keeps the preset markers:
 
 ```text
 ' PlantPad Style: START
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontSize 13
+skinparam defaultFontColor #1F2937
 skinparam roundcorner 6
 <style>
 root { Shadowing 0 }
-root { FontName "IBM Plex Sans" }
-element { FontSize 13 }
 document { BackGroundColor #FFFFFF }
-root { FontColor #1F2937 }
 arrow { LineColor #64748B }
 element { class { BackGroundColor #FFFFFF } }
 element { class { LineColor #CBD5E1 } }
@@ -708,37 +722,39 @@ arrow { LineColor #64748B }
 ' PlantPad Style: END
 ```
 
-(That is Minimal Light, lines 27–45 of `styleBlocks.ts` after conversion. Note that `roundcorner` is
+(That is the Minimal Light preset from `styleBlocks.ts`. Note that `roundcorner` is
 kept verbatim, including its original casing, and that the duplicated `arrow { LineColor … }` rules
 are intentional — last one wins.)
 
 ## Appendix B — per-preset conversion summary
 
 Rule counts and kept skinparams per preset, produced by applying §6 to each block in
-`frontend/src/editor/styleBlocks.ts`. "dropped" counts the inert keys of §8.2 present in that preset.
+`frontend/src/editor/styleBlocks.ts` and the studio default (`default`). "Dropped" counts the
+inert keys of §8.2 present in the original block.
 
 | preset | rules emitted | kept skinparams | dropped |
 |---|---|---|---|
-| `default` | 78 | roundCorner 8, padding 4, Nodesep 40, Ranksep 40 | 12 |
-| `minimalLight` | 13 | roundcorner 6 | 1 |
-| `blueprint` | 16 | — | 1 |
-| `corporate` | 13 | — | 1 |
-| `modernSaas` | 16 | roundcorner 12 | 1 |
-| `sunsetGradient` | 12 | roundcorner 14 | 1 |
-| `oceanMist` | 12 | roundcorner 10 | 1 |
-| `candy` | 17 | roundcorner 16 | 1 |
-| `sticky` | 14 | roundcorner 4 | 1 |
-| `darkTechnical` | 64 | — | 3 |
-| `midnightNeon` | 24 | — | 1 |
-| `matrixGreen` | 17 | — | 1 |
-| `paperDocs` | 14 | — | 1 |
-| `parchment` | 14 | roundcorner 4 | 1 |
-| `homelabInfra` | 19 | — | 1 |
-| `graphite` | 15 | roundcorner 6 | 1 |
-| `forest` | 14 | — | 1 |
+| `default` | 74 | defaultFontName "Arial", defaultFontSize 13, defaultFontColor #1F2937, ArrowThickness 1, roundCorner 8, padding 4, Nodesep 40, Ranksep 40, ClassStereotypeFontColor automatic | 11 |
+| `minimalLight` | 10 | defaultFontName "IBM Plex Sans", defaultFontSize 13, defaultFontColor #1F2937, roundcorner 6 | 1 |
+| `blueprint` | 14 | defaultFontName "IBM Plex Sans", defaultFontColor #0F2A43 | 1 |
+| `corporate` | 10 | defaultFontName "Helvetica", defaultFontSize 12, defaultFontColor #111111 | 1 |
+| `modernSaas` | 14 | roundcorner 12, defaultFontName "Inter", defaultFontColor #1E293B | 1 |
+| `sunsetGradient` | 10 | roundcorner 14, defaultFontName "Inter", defaultFontColor #7C2D12 | 1 |
+| `oceanMist` | 10 | roundcorner 10, defaultFontName "Inter", defaultFontColor #134E4A | 1 |
+| `candy` | 14 | roundcorner 16, defaultFontName "Comic Sans MS", defaultFontSize 13, defaultFontColor #6B21A8 | 1 |
+| `sticky` | 12 | roundcorner 4, defaultFontName "Comic Sans MS", defaultFontColor #422006 | 1 |
+| `darkTechnical` | 61 | defaultFontName "IBM Plex Sans", defaultFontColor #E5EDF7 | 3 |
+| `midnightNeon` | 22 | defaultFontName "JetBrains Mono", defaultFontColor #F5F3FF | 1 |
+| `matrixGreen` | 15 | defaultFontName "Courier New", defaultFontColor #22FF55 | 1 |
+| `paperDocs` | 12 | defaultFontName "Georgia", defaultFontColor #2B2720 | 1 |
+| `parchment` | 12 | defaultFontName "Garamond", roundcorner 4, defaultFontColor #3B2A18 | 1 |
+| `homelabInfra` | 17 | defaultFontName "IBM Plex Sans", defaultFontColor #E2E8F0 | 1 |
+| `graphite` | 12 | roundcorner 6, defaultFontName "IBM Plex Sans", defaultFontColor #18181B, ArrowThickness 1.5 | 1 |
+| `forest` | 12 | defaultFontName "Inter", defaultFontColor #1F2937 | 1 |
 
-Presets that keep no skinparam at all (Blueprint, Corporate, Dark Technical, Midnight Neon, Matrix
-Green, Paper Docs, Homelab Infra, Forest) become a pure `<style>` block.
+Every preset keeps `defaultFontName` and `defaultFontColor`. Dark Technical emits one
+`defaultFontColor` line for the two original spellings of that key; duplicate ported rules
+for other keys are preserved.
 
 ## Appendix C — source of the mapping
 

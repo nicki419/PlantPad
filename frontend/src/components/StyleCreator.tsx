@@ -6,7 +6,7 @@ import {
   newStyleClass, normaliseStyleClassName, validateStyleClasses,
 } from '../lib/styleClassEditor';
 import {
-  DEFAULT_PROPERTIES, FONT_OPTIONS, generateSkinparams,
+  DEFAULT_PROPERTIES, FONT_OPTIONS, generateStyleSheet,
   type StyleProperties,
 } from '../lib/styleProperties';
 import { StylePreviewPane } from './StylePreviewPane';
@@ -174,7 +174,7 @@ export function StyleCreator({ initialSource, initialClasses, onSave, onCancel }
   const [selectedTemplate, setSelectedTemplate] = useState('sequence');
   const [section, setSection] = useState<SectionKey>('global');
 
-  const styleSource = rawMode ? rawSource : generateSkinparams(props);
+  const styleSource = rawMode ? rawSource : generateStyleSheet(props);
   const classes = useMemo<StyleClass[]>(() => drafts.map(({ name, description, scopes, declarations }) => ({
     name: normaliseStyleClassName(name), description, scopes, declarations: declarations.map(({ property, value }) => ({ property, value })),
   })), [drafts]);
