@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS users (
     created_at   TEXT NOT NULL,
     last_login   TEXT
 );
+CREATE TABLE IF NOT EXISTS user_emails (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(email COLLATE NOCASE)
+);
+CREATE INDEX IF NOT EXISTS idx_user_emails_user ON user_emails(user_id);
 CREATE TABLE IF NOT EXISTS invites (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     email        TEXT NOT NULL UNIQUE,
@@ -119,6 +126,10 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         _ensure_columns(conn)
         _seed_admin(conn)
+        conn.execute('''
+            INSERT OR IGNORE INTO user_emails (user_id, email, created_at)
+            SELECT id, lower(email), created_at FROM users ORDER BY id
+        ''')
         _migrate_default_user_project(conn)
 
 
