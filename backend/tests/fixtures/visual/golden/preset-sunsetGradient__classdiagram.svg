@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="CLASS" height="497px" preserveAspectRatio="none" style="width:362px;height:497px;background:#FFF7ED;" version="1.1" viewBox="0 0 362 497" width="362px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs>
+<filter height="300%" id="_filter_" width="300%" x="-1" y="-1">
+<feGaussianBlur result="blurOut" stdDeviation="2"/>
+<feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/>
+<feOffset dx="4" dy="4" in="blurOut2" result="blurOut3"/>
+<feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/>
+</filter>
+</defs>
+<g>
+<rect fill="#FFF7ED" height="497" style="stroke:none;stroke-width:1;" width="362" x="0" y="0"/>
+<!--cluster Pets-->
+<g class="cluster" data-qualified-name="Pets" id="ent0010">
+<path d="M165,6 L191.7813,6 A10.5,10.5 0 0 1 198.7813,13 L205.7813,28.2969 L255,28.2969 A7,7 0 0 1 262,35.2969 L262,98 A7,7 0 0 1 255,105 L165,105 A7,7 0 0 1 158,98 L158,13 A7,7 0 0 1 165,6" fill="none" filter="url(#_filter_)" style="stroke:#000000;stroke-width:1.5;"/>
+<line style="stroke:#000000;stroke-width:1.5;" x1="158" x2="205.7813" y1="28.2969" y2="28.2969"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" font-weight="700" lengthAdjust="spacing" textLength="34.7813" x="162" y="20.9951">Pets</text>
+</g>
+<!--class Collar-->
+<g class="entity" data-qualified-name="Pets.Collar" id="ent0011">
+<rect fill="#FFEDD5" filter="url(#_filter_)" height="48" rx="7" ry="7" style="stroke:#F97316;stroke-width:0.5;" width="72.4551" x="174" y="41"/>
+<ellipse cx="189" cy="57" fill="#ADD1B2" rx="11" ry="11" style="stroke:#181818;stroke-width:1;"/>
+<path d="M191.9688,62.6406 Q191.3906,62.9375 190.75,63.0781 Q190.1094,63.2344 189.4063,63.2344 Q186.9063,63.2344 185.5781,61.5938 Q184.2656,59.9375 184.2656,56.8125 Q184.2656,53.6875 185.5781,52.0313 Q186.9063,50.375 189.4063,50.375 Q190.1094,50.375 190.75,50.5313 Q191.4063,50.6875 191.9688,50.9844 L191.9688,53.7031 Q191.3438,53.125 190.75,52.8594 Q190.1563,52.5781 189.5313,52.5781 Q188.1875,52.5781 187.5,53.6563 Q186.8125,54.7188 186.8125,56.8125 Q186.8125,58.9063 187.5,59.9844 Q188.1875,61.0469 189.5313,61.0469 Q190.1563,61.0469 190.75,60.7813 Q191.3438,60.5 191.9688,59.9219 L191.9688,62.6406 Z " fill="#7C2D12"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="40.4551" x="203" y="61.8467">Collar</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="175" x2="245.4551" y1="73" y2="73"/>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="175" x2="245.4551" y1="81" y2="81"/>
+</g>
+<!--class Animal-->
+<g class="entity" data-qualified-name="Animal" id="ent0002">
+<rect fill="#FFEDD5" filter="url(#_filter_)" height="64.2969" rx="7" ry="7" style="stroke:#F97316;stroke-width:0.5;" width="116.6514" x="21.5" y="33"/>
+<ellipse cx="52.7923" cy="49" fill="#A9DCDF" rx="11" ry="11" style="stroke:#181818;stroke-width:1;"/>
+<path d="M52.9017,44.3438 L51.7454,49.4219 L54.0735,49.4219 L52.9017,44.3438 Z M51.4173,42.1094 L54.4017,42.1094 L57.761,54.5 L55.3079,54.5 L54.5423,51.4375 L51.261,51.4375 L50.511,54.5 L48.0735,54.5 L51.4173,42.1094 Z " fill="#7C2D12"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" font-style="italic" lengthAdjust="spacing" textLength="48.4463" x="70.4128" y="53.8467">Animal</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="22.5" x2="137.1514" y1="65" y2="65"/>
+<g data-visibility-modifier="PUBLIC_FIELD">
+<ellipse cx="32.5" cy="78.6484" fill="none" rx="3" ry="3" style="stroke:#038048;stroke-width:1;"/>
+</g>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="90.6514" x="41.5" y="81.9951">name: String</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="22.5" x2="137.1514" y1="89.2969" y2="89.2969"/>
+</g>
+<!--class Dog-->
+<g class="entity" data-qualified-name="Dog" id="ent0003">
+<rect fill="#FFEDD5" filter="url(#_filter_)" height="64.2969" rx="7" ry="7" style="stroke:#F97316;stroke-width:0.5;" width="111.3193" x="150.5" y="165.5"/>
+<ellipse cx="188.4891" cy="181.5" fill="#ADD1B2" rx="11" ry="11" style="stroke:#181818;stroke-width:1;"/>
+<path d="M191.4579,187.1406 Q190.8797,187.4375 190.2391,187.5781 Q189.5985,187.7344 188.8954,187.7344 Q186.3954,187.7344 185.0672,186.0938 Q183.7547,184.4375 183.7547,181.3125 Q183.7547,178.1875 185.0672,176.5313 Q186.3954,174.875 188.8954,174.875 Q189.5985,174.875 190.2391,175.0313 Q190.8954,175.1875 191.4579,175.4844 L191.4579,178.2031 Q190.8329,177.625 190.2391,177.3594 Q189.6454,177.0781 189.0204,177.0781 Q187.6766,177.0781 186.9891,178.1563 Q186.3016,179.2188 186.3016,181.3125 Q186.3016,183.4063 186.9891,184.4844 Q187.6766,185.5469 189.0204,185.5469 Q189.6454,185.5469 190.2391,185.2813 Q190.8329,185 191.4579,184.4219 L191.4579,187.1406 Z " fill="#7C2D12"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="28.2324" x="207.5978" y="186.3467">Dog</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="151.5" x2="260.8193" y1="197.5" y2="197.5"/>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="151.5" x2="260.8193" y1="205.5" y2="205.5"/>
+<g data-visibility-modifier="PUBLIC_METHOD">
+<ellipse cx="161.5" cy="219.1484" fill="#84BE84" rx="3" ry="3" style="stroke:#038048;stroke-width:1;"/>
+</g>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="85.3193" x="170.5" y="222.4951">fetch(): void</text>
+</g>
+<!--class Serializable-->
+<g class="entity" data-qualified-name="Serializable" id="ent0005">
+<rect fill="#FFEDD5" filter="url(#_filter_)" height="64.2969" rx="7" ry="7" style="stroke:#F97316;stroke-width:0.5;" width="145.7451" x="7" y="413.5"/>
+<ellipse cx="36.8157" cy="429.5" fill="#B4A7E5" rx="11" ry="11" style="stroke:#181818;stroke-width:1;"/>
+<path d="M32.7376,425.2656 L32.7376,423.1094 L40.1282,423.1094 L40.1282,425.2656 L37.6595,425.2656 L37.6595,433.3438 L40.1282,433.3438 L40.1282,435.5 L32.7376,435.5 L32.7376,433.3438 L35.2063,433.3438 L35.2063,425.2656 L32.7376,425.2656 Z " fill="#7C2D12"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" font-style="italic" lengthAdjust="spacing" textLength="80.8213" x="54.1081" y="434.3467">Serializable</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="8" x2="151.7451" y1="445.5" y2="445.5"/>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="8" x2="151.7451" y1="453.5" y2="453.5"/>
+<g data-visibility-modifier="PUBLIC_METHOD">
+<ellipse cx="18" cy="467.1484" fill="#84BE84" rx="3" ry="3" style="stroke:#038048;stroke-width:1;"/>
+</g>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="119.7451" x="27" y="470.4951">serialize(): String</text>
+</g>
+<!--class Cat-->
+<g class="entity" data-qualified-name="Cat" id="ent0006">
+<rect fill="#FFEDD5" filter="url(#_filter_)" height="64.2969" rx="7" ry="7" style="stroke:#F97316;stroke-width:0.5;" width="104.9893" x="27.5" y="289.5"/>
+<ellipse cx="64.6155" cy="305.5" fill="#ADD1B2" rx="11" ry="11" style="stroke:#181818;stroke-width:1;"/>
+<path d="M67.5842,311.1406 Q67.0061,311.4375 66.3655,311.5781 Q65.7249,311.7344 65.0217,311.7344 Q62.5217,311.7344 61.1936,310.0938 Q59.8811,308.4375 59.8811,305.3125 Q59.8811,302.1875 61.1936,300.5313 Q62.5217,298.875 65.0217,298.875 Q65.7249,298.875 66.3655,299.0313 Q67.0217,299.1875 67.5842,299.4844 L67.5842,302.2031 Q66.9592,301.625 66.3655,301.3594 Q65.7717,301.0781 65.1467,301.0781 Q63.803,301.0781 63.1155,302.1563 Q62.428,303.2188 62.428,305.3125 Q62.428,307.4063 63.1155,308.4844 Q63.803,309.5469 65.1467,309.5469 Q65.7717,309.5469 66.3655,309.2813 Q66.9592,309 67.5842,308.4219 L67.5842,311.1406 Z " fill="#7C2D12"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="23.8438" x="83.53" y="310.3467">Cat</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="28.5" x2="131.4893" y1="321.5" y2="321.5"/>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="28.5" x2="131.4893" y1="329.5" y2="329.5"/>
+<g data-visibility-modifier="PUBLIC_METHOD">
+<ellipse cx="38.5" cy="343.1484" fill="#84BE84" rx="3" ry="3" style="stroke:#038048;stroke-width:1;"/>
+</g>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="78.9893" x="47.5" y="346.4951">purr(): void</text>
+</g>
+<!--class Size-->
+<g class="entity" data-qualified-name="Size" id="ent0009">
+<rect fill="#FFEDD5" filter="url(#_filter_)" height="80.5938" rx="7" ry="7" style="stroke:#F97316;stroke-width:0.5;" width="60.7383" x="281.5" y="24.5"/>
+<ellipse cx="296.5" cy="40.5" fill="#EB937F" rx="11" ry="11" style="stroke:#181818;stroke-width:1;"/>
+<path d="M300.6094,46.5 L292.8906,46.5 L292.8906,34.1094 L300.6094,34.1094 L300.6094,36.2656 L295.3438,36.2656 L295.3438,38.9375 L300.1094,38.9375 L300.1094,41.0938 L295.3438,41.0938 L295.3438,44.3438 L300.6094,44.3438 L300.6094,46.5 Z " fill="#7C2D12"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="28.7383" x="310.5" y="45.3467">Size</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="282.5" x2="341.2383" y1="56.5" y2="56.5"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="46.1426" x="287.5" y="73.4951">SMALL</text>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="14" lengthAdjust="spacing" textLength="46.7988" x="287.5" y="89.792">LARGE</text>
+<line style="stroke:#F97316;stroke-width:0.5;" x1="282.5" x2="341.2383" y1="97.0938" y2="97.0938"/>
+</g>
+<g class="entity" data-qualified-name="GMN16" id="ent0017">
+<path d="M168,316 L168,317.5 L132.73,321.5 L168,325.5 L168,327.1328 A7,7 0 0 0 175,334.1328 L254.9854,334.1328 A7,7 0 0 0 261.9854,327.1328 L261.9854,319 L251.9854,309 L175,309 A7,7 0 0 0 168,316" fill="#FEFFDD" filter="url(#_filter_)" style="stroke:#181818;stroke-width:0.5;"/>
+<path d="M251.9854,309 L251.9854,315.5 A3.5,3.5 0 0 0 255.4854,319 L261.9854,319 L251.9854,309" fill="#FEFFDD" style="stroke:#181818;stroke-width:0.5;"/>
+<text fill="#7C2D12" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="72.9854" x="174" y="326.0669">indoor only</text>
+</g>
+<!--reverse link Animal to Dog-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0003" data-link-type="extension" id="lnk4">
+<path d="M122.6835,110.2085 C142.6335,130.8685 156.17,144.89 176.07,165.5" fill="none" id="Animal-backto-Dog" style="stroke:#EA580C;stroke-width:1;"/>
+<polygon fill="none" points="110.18,97.26,118.3673,114.3763,126.9996,106.0406,110.18,97.26" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+<!--reverse link Animal to Cat-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0006" data-link-type="extension" id="lnk7">
+<path d="M69.3143,115.1023 C63.9343,164.0723 65.91,240.55 71.3,289.44" fill="none" id="Animal-backto-Cat" style="stroke:#EA580C;stroke-width:1;"/>
+<polygon fill="none" points="71.28,97.21,63.3502,114.4471,75.2784,115.7576,71.28,97.21" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+<!--reverse link Animal to Cat-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0006" data-link-type="extension" id="lnk14">
+<path d="M91.3111,115.0893 C97.0111,164.0593 94.92,240.55 89.21,289.44" fill="none" id="Animal-backto-Cat-1" style="stroke:#EA580C;stroke-width:1;"/>
+<polygon fill="none" points="89.23,97.21,85.3513,115.783,97.2709,114.3956,89.23,97.21" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+<!--reverse link Serializable to Cat-->
+<g class="link" data-entity-1="ent0005" data-entity-2="ent0006" data-link-type="extension" id="lnk8">
+<path d="M93.967,395.5756 C96.057,377.2256 94.02,371.96 91.94,353.6" fill="none" id="Serializable-backto-Cat" style="stroke:#EA580C;stroke-width:1;stroke-dasharray:7,7;"/>
+<polygon fill="none" points="91.93,413.46,99.9284,396.2546,88.0055,394.8966,91.93,413.46" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+<!--link Cat to Serializable-->
+<g class="link" data-entity-1="ent0006" data-entity-2="ent0005" data-link-type="extension" id="lnk15">
+<path d="M68.72,353.6 C66.76,371.96 64.8386,377.2128 66.8086,395.5628" fill="none" id="Cat-to-Serializable" style="stroke:#EA580C;stroke-width:1;stroke-dasharray:7,7;"/>
+<polygon fill="none" points="68.73,413.46,72.7743,394.9224,60.8429,396.2033,68.73,413.46" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+<!--link Dog to Cat-->
+<g class="link" data-entity-1="ent0003" data-entity-2="ent0006" data-link-type="dependency" id="lnk12">
+<path d="M173.88,229.6 C154.92,247.96 135.3203,266.9361 116.3703,285.2861" fill="none" id="Dog-to-Cat" style="stroke:#EA580C;stroke-width:1;"/>
+<polygon fill="#EA580C" points="112.06,289.46,121.3081,286.0728,115.6519,285.9818,115.7429,280.3257,112.06,289.46" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+<!--reverse link Collar to Dog-->
+<g class="link" data-entity-1="ent0011" data-entity-2="ent0003" data-link-type="dependency" id="lnk13">
+<path d="M209.1063,95.0272 C208.4563,116.2472 207.67,141.91 206.95,165.38" fill="none" id="Collar-backto-Dog" style="stroke:#EA580C;stroke-width:1;"/>
+<polygon fill="#EA580C" points="209.29,89.03,205.0163,97.9033,209.1369,94.0277,213.0126,98.1482,209.29,89.03" style="stroke:#EA580C;stroke-width:1;"/>
+</g>
+</g>
+</svg>

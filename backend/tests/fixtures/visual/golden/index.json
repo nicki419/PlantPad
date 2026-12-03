@@ -1,0 +1,278 @@
+{
+  "baseline_ref": "main@a71ea6cbe8a460e50f04dce3e786fd9acd0f269a",
+  "cases": {
+    "distinct-values__activity": {
+      "source": "activity",
+      "theme": "distinct-values"
+    },
+    "distinct-values__classdiagram": {
+      "source": "classdiagram",
+      "theme": "distinct-values"
+    },
+    "distinct-values__component": {
+      "source": "component",
+      "theme": "distinct-values"
+    },
+    "distinct-values__notes": {
+      "source": "notes",
+      "theme": "distinct-values"
+    },
+    "distinct-values__overrides-legacy-skinparam": {
+      "source": "overrides-legacy-skinparam",
+      "theme": "distinct-values"
+    },
+    "distinct-values__overrides-user-style": {
+      "source": "overrides-user-style",
+      "theme": "distinct-values"
+    },
+    "distinct-values__sequence": {
+      "source": "sequence",
+      "theme": "distinct-values"
+    },
+    "distinct-values__state": {
+      "source": "state",
+      "theme": "distinct-values"
+    },
+    "distinct-values__usecase": {
+      "source": "usecase",
+      "theme": "distinct-values"
+    },
+    "preset-blueprint__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-blueprint"
+    },
+    "preset-blueprint__component": {
+      "source": "component",
+      "theme": "preset-blueprint"
+    },
+    "preset-blueprint__sequence": {
+      "source": "sequence",
+      "theme": "preset-blueprint"
+    },
+    "preset-candy__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-candy"
+    },
+    "preset-candy__component": {
+      "source": "component",
+      "theme": "preset-candy"
+    },
+    "preset-candy__sequence": {
+      "source": "sequence",
+      "theme": "preset-candy"
+    },
+    "preset-corporate__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-corporate"
+    },
+    "preset-corporate__component": {
+      "source": "component",
+      "theme": "preset-corporate"
+    },
+    "preset-corporate__sequence": {
+      "source": "sequence",
+      "theme": "preset-corporate"
+    },
+    "preset-darkTechnical__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-darkTechnical"
+    },
+    "preset-darkTechnical__component": {
+      "source": "component",
+      "theme": "preset-darkTechnical"
+    },
+    "preset-darkTechnical__sequence": {
+      "source": "sequence",
+      "theme": "preset-darkTechnical"
+    },
+    "preset-forest__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-forest"
+    },
+    "preset-forest__component": {
+      "source": "component",
+      "theme": "preset-forest"
+    },
+    "preset-forest__sequence": {
+      "source": "sequence",
+      "theme": "preset-forest"
+    },
+    "preset-graphite__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-graphite"
+    },
+    "preset-graphite__component": {
+      "source": "component",
+      "theme": "preset-graphite"
+    },
+    "preset-graphite__sequence": {
+      "source": "sequence",
+      "theme": "preset-graphite"
+    },
+    "preset-homelabInfra__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-homelabInfra"
+    },
+    "preset-homelabInfra__component": {
+      "source": "component",
+      "theme": "preset-homelabInfra"
+    },
+    "preset-homelabInfra__sequence": {
+      "source": "sequence",
+      "theme": "preset-homelabInfra"
+    },
+    "preset-matrixGreen__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-matrixGreen"
+    },
+    "preset-matrixGreen__component": {
+      "source": "component",
+      "theme": "preset-matrixGreen"
+    },
+    "preset-matrixGreen__sequence": {
+      "source": "sequence",
+      "theme": "preset-matrixGreen"
+    },
+    "preset-midnightNeon__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-midnightNeon"
+    },
+    "preset-midnightNeon__component": {
+      "source": "component",
+      "theme": "preset-midnightNeon"
+    },
+    "preset-midnightNeon__sequence": {
+      "source": "sequence",
+      "theme": "preset-midnightNeon"
+    },
+    "preset-minimalLight__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-minimalLight"
+    },
+    "preset-minimalLight__component": {
+      "source": "component",
+      "theme": "preset-minimalLight"
+    },
+    "preset-minimalLight__sequence": {
+      "source": "sequence",
+      "theme": "preset-minimalLight"
+    },
+    "preset-modernSaas__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-modernSaas"
+    },
+    "preset-modernSaas__component": {
+      "source": "component",
+      "theme": "preset-modernSaas"
+    },
+    "preset-modernSaas__sequence": {
+      "source": "sequence",
+      "theme": "preset-modernSaas"
+    },
+    "preset-oceanMist__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-oceanMist"
+    },
+    "preset-oceanMist__component": {
+      "source": "component",
+      "theme": "preset-oceanMist"
+    },
+    "preset-oceanMist__sequence": {
+      "source": "sequence",
+      "theme": "preset-oceanMist"
+    },
+    "preset-paperDocs__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-paperDocs"
+    },
+    "preset-paperDocs__component": {
+      "source": "component",
+      "theme": "preset-paperDocs"
+    },
+    "preset-paperDocs__sequence": {
+      "source": "sequence",
+      "theme": "preset-paperDocs"
+    },
+    "preset-parchment__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-parchment"
+    },
+    "preset-parchment__component": {
+      "source": "component",
+      "theme": "preset-parchment"
+    },
+    "preset-parchment__sequence": {
+      "source": "sequence",
+      "theme": "preset-parchment"
+    },
+    "preset-sticky__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-sticky"
+    },
+    "preset-sticky__component": {
+      "source": "component",
+      "theme": "preset-sticky"
+    },
+    "preset-sticky__sequence": {
+      "source": "sequence",
+      "theme": "preset-sticky"
+    },
+    "preset-sunsetGradient__classdiagram": {
+      "source": "classdiagram",
+      "theme": "preset-sunsetGradient"
+    },
+    "preset-sunsetGradient__component": {
+      "source": "component",
+      "theme": "preset-sunsetGradient"
+    },
+    "preset-sunsetGradient__sequence": {
+      "source": "sequence",
+      "theme": "preset-sunsetGradient"
+    },
+    "studio-default__activity": {
+      "source": "activity",
+      "theme": "studio-default"
+    },
+    "studio-default__classdiagram": {
+      "source": "classdiagram",
+      "theme": "studio-default"
+    },
+    "studio-default__component": {
+      "source": "component",
+      "theme": "studio-default"
+    },
+    "studio-default__notes": {
+      "source": "notes",
+      "theme": "studio-default"
+    },
+    "studio-default__overrides-legacy-skinparam": {
+      "source": "overrides-legacy-skinparam",
+      "theme": "studio-default"
+    },
+    "studio-default__overrides-user-style": {
+      "source": "overrides-user-style",
+      "theme": "studio-default"
+    },
+    "studio-default__sequence": {
+      "source": "sequence",
+      "theme": "studio-default"
+    },
+    "studio-default__state": {
+      "source": "state",
+      "theme": "studio-default"
+    },
+    "studio-default__usecase": {
+      "source": "usecase",
+      "theme": "studio-default"
+    }
+  },
+  "generator": "generateSkinparams",
+  "normalisers": [
+    "\\b(id|filter)=\"f[0-9a-z]{8,}\"",
+    "url\\(#f[0-9a-z]{8,}\\)",
+    " data-source-line=\"\\d+\"",
+    " codeLine=\"\\d+\"",
+    "<\\?plantuml-src [^>]*\\?>"
+  ],
+  "plantuml_version": "1.2026.3"
+}

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="ACTIVITY" height="497px" preserveAspectRatio="none" style="width:546px;height:497px;background:#FFFFFF;" version="1.1" viewBox="0 0 546 497" width="546px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs/>
+<g>
+<ellipse cx="297.5789" cy="25" fill="#22C55E" rx="10" ry="10" style="stroke:#222222;stroke-width:1;"/>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="163.3618" x="215.8979" y="55"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="143.3618" x="225.8979" y="77.0669">User submits diagram</text>
+<polygon fill="#FFF3E0" points="254.0276,110.1328,341.1301,110.1328,353.1301,122.1328,341.1301,134.1328,254.0276,134.1328,242.0276,122.1328,254.0276,110.1328" style="stroke:#D97706;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="87.1025" x="254.0276" y="126.6333">Source valid?</text>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="19.0083" x="223.0193" y="119.5386">yes</text>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="13.7017" x="353.1301" y="119.5386">no</text>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="130.5762" x="83.5313" y="144.1328"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="110.5762" x="93.5313" y="166.1997">Send to renderer</text>
+<polygon fill="#FFF3E0" points="110.4922,199.2656,187.1465,199.2656,199.1465,211.2656,187.1465,223.2656,110.4922,223.2656,98.4922,211.2656,110.4922,199.2656" style="stroke:#D97706;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="76.6543" x="110.4922" y="215.7661">Render OK?</text>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="19.0083" x="79.4839" y="208.6714">yes</text>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="27.0649" x="199.1465" y="208.6714">error</text>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="95.3022" x="16" y="233.2656"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="75.3022" x="26" y="255.3325">Return SVG</text>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="205.3706" x="131.3022" y="233.2656"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="185.3706" x="141.3022" y="255.3325">Show error with line number</text>
+<polygon fill="#FFF3E0" points="148.8193,274.3984,160.8193,286.3984,148.8193,298.3984,136.8193,286.3984,148.8193,274.3984" style="stroke:#D97706;stroke-width:0.5;"/>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="159.3311" x="366.6729" y="144.1328"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="139.3311" x="376.6729" y="166.1997">Show validation error</text>
+<polygon fill="#FFF3E0" points="297.5789,304.3984,309.5789,316.3984,297.5789,328.3984,285.5789,316.3984,297.5789,304.3984" style="stroke:#D97706;stroke-width:0.5;"/>
+<rect fill="#374151" height="6" rx="2.5" ry="2.5" style="stroke:#374151;stroke-width:1;" width="322.4907" x="136.3335" y="348.3984"/>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="139.5645" x="150.3335" y="374.3984"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="119.5645" x="160.3335" y="396.4653">Display in preview</text>
+<rect fill="#E8F4FF" height="35.1328" rx="4" ry="4" style="stroke:#5B9BD5;stroke-width:0.5;" width="126.9263" x="317.8979" y="374.3984"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="106.9263" x="327.8979" y="396.4653">Warm the cache</text>
+<rect fill="#374151" height="6" rx="2.5" ry="2.5" style="stroke:#374151;stroke-width:1;" width="322.4907" x="136.3335" y="429.5313"/>
+<ellipse cx="297.5789" cy="466.5313" fill="none" rx="11" ry="11" style="stroke:#222222;stroke-width:1;"/>
+<ellipse cx="297.5789" cy="466.5313" fill="#222222" rx="6" ry="6" style="stroke:#222222;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="297.5789" x2="297.5789" y1="35" y2="55"/>
+<polygon fill="#374151" points="293.5789,45,297.5789,55,301.5789,45,297.5789,49" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="98.4922" x2="63.6511" y1="211.2656" y2="211.2656"/>
+<line style="stroke:#374151;stroke-width:1;" x1="63.6511" x2="63.6511" y1="211.2656" y2="233.2656"/>
+<polygon fill="#374151" points="59.6511,223.2656,63.6511,233.2656,67.6511,223.2656,63.6511,227.2656" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="199.1465" x2="233.9875" y1="211.2656" y2="211.2656"/>
+<line style="stroke:#374151;stroke-width:1;" x1="233.9875" x2="233.9875" y1="211.2656" y2="233.2656"/>
+<polygon fill="#374151" points="229.9875,223.2656,233.9875,233.2656,237.9875,223.2656,233.9875,227.2656" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="63.6511" x2="63.6511" y1="268.3984" y2="286.3984"/>
+<line style="stroke:#374151;stroke-width:1;" x1="63.6511" x2="136.8193" y1="286.3984" y2="286.3984"/>
+<polygon fill="#374151" points="126.8193,282.3984,136.8193,286.3984,126.8193,290.3984,130.8193,286.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="233.9875" x2="233.9875" y1="268.3984" y2="286.3984"/>
+<line style="stroke:#374151;stroke-width:1;" x1="233.9875" x2="160.8193" y1="286.3984" y2="286.3984"/>
+<polygon fill="#374151" points="170.8193,282.3984,160.8193,286.3984,170.8193,290.3984,166.8193,286.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="148.8193" x2="148.8193" y1="179.2656" y2="199.2656"/>
+<polygon fill="#374151" points="144.8193,189.2656,148.8193,199.2656,152.8193,189.2656,148.8193,193.2656" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="242.0276" x2="148.8193" y1="122.1328" y2="122.1328"/>
+<line style="stroke:#374151;stroke-width:1;" x1="148.8193" x2="148.8193" y1="122.1328" y2="144.1328"/>
+<polygon fill="#374151" points="144.8193,134.1328,148.8193,144.1328,152.8193,134.1328,148.8193,138.1328" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="353.1301" x2="446.3384" y1="122.1328" y2="122.1328"/>
+<line style="stroke:#374151;stroke-width:1;" x1="446.3384" x2="446.3384" y1="122.1328" y2="144.1328"/>
+<polygon fill="#374151" points="442.3384,134.1328,446.3384,144.1328,450.3384,134.1328,446.3384,138.1328" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="148.8193" x2="148.8193" y1="298.3984" y2="316.3984"/>
+<line style="stroke:#374151;stroke-width:1;" x1="148.8193" x2="285.5789" y1="316.3984" y2="316.3984"/>
+<polygon fill="#374151" points="275.5789,312.3984,285.5789,316.3984,275.5789,320.3984,279.5789,316.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="446.3384" x2="446.3384" y1="179.2656" y2="316.3984"/>
+<line style="stroke:#374151;stroke-width:1;" x1="446.3384" x2="309.5789" y1="316.3984" y2="316.3984"/>
+<polygon fill="#374151" points="319.5789,312.3984,309.5789,316.3984,319.5789,320.3984,315.5789,316.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="297.5789" x2="297.5789" y1="90.1328" y2="110.1328"/>
+<polygon fill="#374151" points="293.5789,100.1328,297.5789,110.1328,301.5789,100.1328,297.5789,104.1328" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="220.1157" x2="220.1157" y1="354.3984" y2="374.3984"/>
+<polygon fill="#374151" points="216.1157,364.3984,220.1157,374.3984,224.1157,364.3984,220.1157,368.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="381.3611" x2="381.3611" y1="354.3984" y2="374.3984"/>
+<polygon fill="#374151" points="377.3611,364.3984,381.3611,374.3984,385.3611,364.3984,381.3611,368.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="220.1157" x2="220.1157" y1="409.5313" y2="429.5313"/>
+<polygon fill="#374151" points="216.1157,419.5313,220.1157,429.5313,224.1157,419.5313,220.1157,423.5313" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="381.3611" x2="381.3611" y1="409.5313" y2="429.5313"/>
+<polygon fill="#374151" points="377.3611,419.5313,381.3611,429.5313,385.3611,419.5313,381.3611,423.5313" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="297.5789" x2="297.5789" y1="328.3984" y2="348.3984"/>
+<polygon fill="#374151" points="293.5789,338.3984,297.5789,348.3984,301.5789,338.3984,297.5789,342.3984" style="stroke:#374151;stroke-width:1;"/>
+<line style="stroke:#374151;stroke-width:1;" x1="297.5789" x2="297.5789" y1="435.5313" y2="455.5313"/>
+<polygon fill="#374151" points="293.5789,445.5313,297.5789,455.5313,301.5789,445.5313,297.5789,449.5313" style="stroke:#374151;stroke-width:1;"/>
+</g>
+</svg>

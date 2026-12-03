@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="STATE" height="402px" preserveAspectRatio="none" style="width:249px;height:402px;background:#FFFFFF;" version="1.1" viewBox="0 0 249 402" width="249px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs/>
+<g>
+<g class="start_entity" data-qualified-name=".start." id="ent0002">
+<ellipse cx="116.06" cy="16" fill="#22C55E" rx="10" ry="10" style="stroke:#222222;stroke-width:1;"/>
+</g>
+<g class="entity" data-qualified-name="Idle" id="ent0003">
+<rect fill="#F0F9FF" height="50" rx="4" ry="4" style="stroke:#0EA5E9;stroke-width:0.5;" width="50" x="91.06" y="67"/>
+<line style="stroke:#0EA5E9;stroke-width:0.5;" x1="91.06" x2="141.06" y1="92.1328" y2="92.1328"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="23.6958" x="104.2121" y="84.0669">Idle</text>
+</g>
+<g class="entity" data-qualified-name="Loading" id="ent0005">
+<rect fill="#F0F9FF" height="50" rx="4" ry="4" style="stroke:#0EA5E9;stroke-width:0.5;" width="71.5176" x="80.06" y="171"/>
+<line style="stroke:#0EA5E9;stroke-width:0.5;" x1="80.06" x2="151.5776" y1="196.1328" y2="196.1328"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="51.5176" x="90.06" y="188.0669">Loading</text>
+</g>
+<g class="entity" data-qualified-name="Ready" id="ent0007">
+<rect fill="#F0F9FF" height="50" rx="4" ry="4" style="stroke:#0EA5E9;stroke-width:0.5;" width="60.9424" x="26.56" y="275"/>
+<line style="stroke:#0EA5E9;stroke-width:0.5;" x1="26.56" x2="87.5024" y1="300.1328" y2="300.1328"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="40.9424" x="36.56" y="292.0669">Ready</text>
+</g>
+<g class="entity" data-qualified-name="Error" id="ent0009">
+<rect fill="#F0F9FF" height="50" rx="4" ry="4" style="stroke:#0EA5E9;stroke-width:0.5;" width="52.2017" x="157.06" y="275"/>
+<line style="stroke:#0EA5E9;stroke-width:0.5;" x1="157.06" x2="209.2617" y1="300.1328" y2="300.1328"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="32.2017" x="167.06" y="292.0669">Error</text>
+</g>
+<g class="end_entity" data-qualified-name=".end." id="ent0013">
+<ellipse cx="57.06" cy="377" fill="none" rx="11" ry="11" style="stroke:#EF4444;stroke-width:1;"/>
+<ellipse cx="57.06" cy="377" fill="#222222" rx="6" ry="6" style="stroke:#EF4444;stroke-width:1;"/>
+</g>
+<!--link *start* to Idle-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0003" data-link-type="dependency" id="lnk4">
+<path d="M116.06,26.07 C116.06,36.19 116.06,46.95 116.06,60.91" fill="none" id="*start*-to-Idle" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="116.06,66.91,120.06,57.91,116.06,61.91,112.06,57.91,116.06,66.91" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link Idle to Loading-->
+<g class="link" data-entity-1="ent0003" data-entity-2="ent0005" data-link-type="dependency" id="lnk6">
+<path d="M116.06,117.17 C116.06,133.31 116.06,148.47 116.06,164.65" fill="none" id="Idle-to-Loading" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="116.06,170.65,120.06,161.65,116.06,165.65,112.06,161.65,116.06,170.65" style="stroke:#374151;stroke-width:1;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="36.5557" x="117.06" y="148.2104">fetch()</text>
+</g>
+<!--link Loading to Ready-->
+<g class="link" data-entity-1="ent0005" data-entity-2="ent0007" data-link-type="dependency" id="lnk8">
+<path d="M87.44,221.1 C81.67,227.1 76.14,233.87 72.06,241 C66.18,251.29 63.7534,258.0399 61.5534,268.8799" fill="none" id="Loading-to-Ready" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="60.36,274.76,66.0702,266.7354,61.3545,269.8599,58.23,265.1442,60.36,274.76" style="stroke:#374151;stroke-width:1;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="43.0278" x="73.06" y="252.2104">success</text>
+</g>
+<!--link Loading to Error-->
+<g class="link" data-entity-1="ent0005" data-entity-2="ent0009" data-link-type="dependency" id="lnk10">
+<path d="M131.94,221.17 C142.55,237.31 153.1455,253.4554 163.7755,269.6354" fill="none" id="Loading-to-Error" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="167.07,274.65,165.4713,264.9318,164.3246,270.4712,158.7852,269.3244,167.07,274.65" style="stroke:#374151;stroke-width:1;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="34.9873" x="155.06" y="252.2104">failure</text>
+</g>
+<!--link Ready to Idle-->
+<g class="link" data-entity-1="ent0007" data-entity-2="ent0003" data-link-type="dependency" id="lnk11">
+<path d="M40.53,274.54 C24.88,248.11 6,205.2 22.06,171 C36.13,141.06 62.7463,121.6094 85.4663,108.6694" fill="none" id="Ready-to-Idle" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="90.68,105.7,80.8799,106.6783,86.3353,108.1745,84.8391,113.6299,90.68,105.7" style="stroke:#374151;stroke-width:1;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="36.6846" x="23.06" y="200.2104">reset()</text>
+</g>
+<!--link Error to Idle-->
+<g class="link" data-entity-1="ent0009" data-entity-2="ent0003" data-link-type="dependency" id="lnk12">
+<path d="M195.32,274.75 C199.16,264.47 201.96,252.28 200.06,241 C191.95,192.76 190.91,177.89 164.06,137 C157.98,127.74 154.0341,123.0726 145.9141,115.9626" fill="none" id="Error-to-Idle" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="141.4,112.01,145.5361,120.9483,145.1617,115.3038,150.8062,114.9295,141.4,112.01" style="stroke:#374151;stroke-width:1;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="35.2183" x="198.06" y="200.2104">retry()</text>
+</g>
+<!--link Ready to *end*-->
+<g class="link" data-entity-1="ent0007" data-entity-2="ent0013" data-link-type="dependency" id="lnk14">
+<path d="M57.06,325.14 C57.06,338.85 57.06,349.29 57.06,359.69" fill="none" id="Ready-to-*end*" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="57.06,365.69,61.06,356.69,57.06,360.69,53.06,356.69,57.06,365.69" style="stroke:#374151;stroke-width:1;"/>
+</g>
+</g>
+</svg>

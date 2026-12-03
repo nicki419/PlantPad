@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="DESCRIPTION" height="534px" preserveAspectRatio="none" style="width:272px;height:534px;background:#FFFFFF;" version="1.1" viewBox="0 0 272 534" width="272px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs/>
+<g>
+<!--cluster PlantPad-->
+<g class="cluster" data-qualified-name="PlantPad" id="ent0004">
+<rect fill="#FAFAFA" height="513" rx="4" ry="4" style="stroke:#94A3B8;stroke-width:1;" width="173" x="85" y="7"/>
+<text fill="#1F2937" font-family="'DejaVu Sans'" font-size="13" font-weight="700" lengthAdjust="spacing" textLength="65.8315" x="138.5842" y="21.0669">PlantPad</text>
+</g>
+<!--entity Create diagram-->
+<g class="entity" data-qualified-name="PlantPad.Create diagram" id="ent0005">
+<ellipse cx="171.3678" cy="211.1736" fill="#E8F4FF" rx="66.3678" ry="15.6736" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="101.6704" x="120.5326" y="215.24">Create diagram</text>
+</g>
+<!--entity Edit diagram-->
+<g class="entity" data-qualified-name="PlantPad.Edit diagram" id="ent0007">
+<ellipse cx="171.2907" cy="280.7581" fill="#E8F4FF" rx="59.2907" ry="14.2581" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="83.3638" x="129.6088" y="284.8245">Edit diagram</text>
+</g>
+<!--entity Export diagram-->
+<g class="entity" data-qualified-name="PlantPad.Export diagram" id="ent0009">
+<ellipse cx="171.4967" cy="351.0993" fill="#E8F4FF" rx="65.9967" ry="15.5993" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="100.7437" x="121.1249" y="355.1657">Export diagram</text>
+</g>
+<!--entity Apply style-->
+<g class="entity" data-qualified-name="PlantPad.Apply style" id="ent0011">
+<ellipse cx="171.4172" cy="142.2005" fill="#E8F4FF" rx="53.9172" ry="13.7005" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="72.0078" x="135.4133" y="146.2669">Apply style</text>
+</g>
+<!--entity Invite user-->
+<g class="entity" data-qualified-name="PlantPad.Invite user" id="ent0013">
+<ellipse cx="171.2627" cy="420.2005" fill="#E8F4FF" rx="51.7627" ry="13.7005" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="68.9609" x="136.7823" y="424.2669">Invite user</text>
+</g>
+<!--entity Manage styles-->
+<g class="entity" data-qualified-name="PlantPad.Manage styles" id="ent0015">
+<ellipse cx="171.7243" cy="489.0449" fill="#E8F4FF" rx="63.2243" ry="15.0449" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="93.7168" x="124.8659" y="493.1113">Manage styles</text>
+</g>
+<!--entity Load from server-->
+<g class="entity" data-qualified-name="PlantPad.Load from server" id="ent0017">
+<ellipse cx="171.3206" cy="57.9641" fill="#E8F4FF" rx="70.3206" ry="16.4641" style="stroke:#5B9BD5;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="111.3696" x="115.6358" y="62.0305">Load from server</text>
+</g>
+<!--entity User-->
+<g class="entity" data-qualified-name="User" id="ent0002">
+<ellipse cx="26.8154" cy="217" fill="#FFF3E0" rx="8" ry="8" style="stroke:#D97706;stroke-width:0.5;"/>
+<path d="M26.8154,225 L26.8154,252 M13.8154,233 L39.8154,233 M26.8154,252 L13.8154,267 M26.8154,252 L39.8154,267" fill="none" style="stroke:#D97706;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="29.6309" x="12" y="280.5669">User</text>
+</g>
+<!--entity Admin-->
+<g class="entity" data-qualified-name="Admin" id="ent0003">
+<ellipse cx="26.8298" cy="428" fill="#FFF3E0" rx="8" ry="8" style="stroke:#D97706;stroke-width:0.5;"/>
+<path d="M26.8298,436 L26.8298,463 M13.8298,444 L39.8298,444 M26.8298,463 L13.8298,478 M26.8298,463 L39.8298,478" fill="none" style="stroke:#D97706;stroke-width:0.5;"/>
+<text fill="#0F172A" font-family="'DejaVu Sans'" font-size="13" lengthAdjust="spacing" textLength="41.6597" x="6" y="491.5669">Admin</text>
+</g>
+<!--link User to Create diagram-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0005" data-link-type="dependency" id="lnk6">
+<path d="M42.18,242.52 C61.33,237.81 90.5232,230.6412 119.1432,223.6112" fill="none" id="User-to-Create diagram" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="124.97,222.18,115.2756,220.4423,120.1143,223.3727,117.184,228.2114,124.97,222.18" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link User to Edit diagram-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0007" data-link-type="dependency" id="lnk8">
+<path d="M42.18,249.48 C62.25,254.41 93.9029,262.1901 123.2029,269.3801" fill="none" id="User-to-Edit diagram" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="129.03,270.81,121.2426,264.7804,124.1741,269.6184,119.336,272.5498,129.03,270.81" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link User to Export diagram-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0009" data-link-type="dependency" id="lnk10">
+<path d="M42.17,273.2 C50.67,287.29 62.61,303.82 77,315 C91.29,326.1 103.7204,332.1854 120.1904,337.7954" fill="none" id="User-to-Export diagram" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="125.87,339.73,118.6404,333.0418,121.137,338.1179,116.0609,340.6145,125.87,339.73" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link User to Apply style-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0011" data-link-type="dependency" id="lnk12">
+<path d="M42.09,217.48 C50.49,203.02 62.37,186.19 77,175 C92.18,163.39 106.0096,157.3186 123.3396,152.2686" fill="none" id="User-to-Apply style" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="129.1,150.59,119.3403,149.2676,124.2997,151.9888,121.5784,156.9482,129.1,150.59" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link Admin to Invite user-->
+<g class="link" data-entity-1="ent0003" data-entity-2="ent0013" data-link-type="dependency" id="lnk14">
+<path d="M48.11,451.78 C70.36,446 100.8627,438.0782 128.1627,430.9882" fill="none" id="Admin-to-Invite user" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="133.97,429.48,124.2535,427.8707,129.1305,430.7368,126.2644,435.6139,133.97,429.48" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link Admin to Manage styles-->
+<g class="link" data-entity-1="ent0003" data-entity-2="ent0015" data-link-type="dependency" id="lnk16">
+<path d="M48.11,461.52 C67.98,465.98 93.2158,471.6452 119.0858,477.4552" fill="none" id="Admin-to-Manage styles" style="stroke:#374151;stroke-width:1;"/>
+<polygon fill="#374151" points="124.94,478.77,117.0352,472.8951,120.0615,477.6744,115.2822,480.7006,124.94,478.77" style="stroke:#374151;stroke-width:1;"/>
+</g>
+<!--link Apply style to Load from server-->
+<g class="link" data-entity-1="ent0011" data-entity-2="ent0017" data-link-type="dependency" id="lnk18">
+<path d="M171.5,128.13 C171.5,113.5 171.5,96.44 171.5,80.79" fill="none" id="Apply style-to-Load from server" style="stroke:#374151;stroke-width:1;stroke-dasharray:7,7;"/>
+<polygon fill="#374151" points="171.5,74.79,167.5,83.79,171.5,79.79,175.5,83.79,171.5,74.79" style="stroke:#374151;stroke-width:1;"/>
+<text fill="#374151" font-family="'DejaVu Sans'" font-size="11" lengthAdjust="spacing" textLength="44.043" x="139.5" y="105.7104">extends</text>
+</g>
+</g>
+</svg>

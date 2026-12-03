@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="DESCRIPTION" height="370px" preserveAspectRatio="none" style="width:346px;height:370px;background:#DFBB3A;" version="1.1" viewBox="0 0 346 370" width="346px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs>
+<filter height="300%" id="_filter_" width="300%" x="-1" y="-1">
+<feGaussianBlur result="blurOut" stdDeviation="2"/>
+<feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/>
+<feOffset dx="4" dy="4" in="blurOut2" result="blurOut3"/>
+<feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/>
+</filter>
+</defs>
+<g>
+<rect fill="#DFBB3A" height="370" style="stroke:none;stroke-width:1;" width="346" x="0" y="0"/>
+<!--cluster Frontend-->
+<g class="cluster" data-qualified-name="Frontend" id="ent0002">
+<path d="M12,91 L52.4326,91 A9,9 0 0 1 58.4326,97 L65.4326,107.4766 L118,107.4766 A6,6 0 0 1 124,113.4766 L124,284 A6,6 0 0 1 118,290 L12,290 A6,6 0 0 1 6,284 L6,97 A6,6 0 0 1 12,91" fill="#3ADF4D" filter="url(#_filter_)" style="stroke:#3ADFCE;stroke-width:1.5;"/>
+<line style="stroke:#3ADFCE;stroke-width:1.5;" x1="6" x2="65.4326" y1="107.4766" y2="107.4766"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="46.4326" x="10" y="101.354">Frontend</text>
+</g>
+<!--cluster Backend-->
+<g class="cluster" data-qualified-name="Backend" id="ent0005">
+<path d="M154,6 L191.207,6 A9,9 0 0 1 197.207,12 L204.207,22.4766 L320,22.4766 A6,6 0 0 1 326,28.4766 L326,170 A6,6 0 0 1 320,176 L154,176 A6,6 0 0 1 148,170 L148,12 A6,6 0 0 1 154,6" fill="#3ADF4D" filter="url(#_filter_)" style="stroke:#3ADFCE;stroke-width:1.5;"/>
+<line style="stroke:#3ADFCE;stroke-width:1.5;" x1="148" x2="204.207" y1="22.4766" y2="22.4766"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="43.207" x="152" y="16.354">Backend</text>
+</g>
+<!--cluster Host-->
+<g class="cluster" data-qualified-name="Host" id="ent0009">
+<polygon fill="#3ADFD1" filter="url(#_filter_)" points="217,210,227,200,321,200,321,280,311,290,217,290,217,210" style="stroke:#3A6BDF;stroke-width:1;"/>
+<line style="stroke:#3A6BDF;stroke-width:1;" x1="311" x2="321" y1="210" y2="200"/>
+<line style="stroke:#3A6BDF;stroke-width:1;" x1="217" x2="311" y1="210" y2="210"/>
+<line style="stroke:#3A6BDF;stroke-width:1;" x1="311" x2="311" y1="210" y2="290"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" font-weight="700" lengthAdjust="spacing" textLength="23.3745" x="253.3127" y="221.354">Host</text>
+</g>
+<!--entity ui-->
+<g class="entity" data-qualified-name="Frontend.ui" id="ent0003">
+<rect fill="#DF6B3A" filter="url(#_filter_)" height="40.4766" rx="6" ry="6" style="stroke:#D1DF3A;stroke-width:0.5;" width="86.2261" x="22" y="120"/>
+<rect fill="#DF6B3A" height="10" style="stroke:#D1DF3A;stroke-width:0.5;" width="15" x="88.2261" y="125"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="86.2261" y="127"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="86.2261" y="131"/>
+<text fill="#50DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="46.2261" x="37" y="148.354">React App</text>
+</g>
+<!--entity apiclient-->
+<g class="entity" data-qualified-name="Frontend.apiclient" id="ent0004">
+<rect fill="#DF6B3A" filter="url(#_filter_)" height="40.4766" rx="6" ry="6" style="stroke:#D1DF3A;stroke-width:0.5;" width="83.1543" x="23.5" y="234"/>
+<rect fill="#DF6B3A" height="10" style="stroke:#D1DF3A;stroke-width:0.5;" width="15" x="86.6543" y="239"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="84.6543" y="241"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="84.6543" y="245"/>
+<text fill="#50DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="43.1543" x="38.5" y="262.354">API Client</text>
+</g>
+<!--entity api-->
+<g class="entity" data-qualified-name="Backend.api" id="ent0006">
+<rect fill="#DF6B3A" filter="url(#_filter_)" height="40.4766" rx="6" ry="6" style="stroke:#D1DF3A;stroke-width:0.5;" width="73.1479" x="198.5" y="35"/>
+<rect fill="#DF6B3A" height="10" style="stroke:#D1DF3A;stroke-width:0.5;" width="15" x="251.6479" y="40"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="249.6479" y="42"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="249.6479" y="46"/>
+<text fill="#50DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="33.1479" x="213.5" y="63.354">FastAPI</text>
+</g>
+<!--entity db-->
+<g class="entity" data-qualified-name="Backend.db" id="ent0007">
+<path d="M164.5,130.5 C164.5,120.5 189.1887,120.5 189.1887,120.5 C189.1887,120.5 213.8774,120.5 213.8774,130.5 L213.8774,149.9766 C213.8774,159.9766 189.1887,159.9766 189.1887,159.9766 C189.1887,159.9766 164.5,159.9766 164.5,149.9766 L164.5,130.5" fill="#DF3A5D" filter="url(#_filter_)" style="stroke:#DF973A;stroke-width:0.5;"/>
+<path d="M164.5,130.5 C164.5,140.5 189.1887,140.5 189.1887,140.5 C189.1887,140.5 213.8774,140.5 213.8774,130.5" fill="none" style="stroke:#DF973A;stroke-width:0.5;"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="29.3774" x="174.5" y="152.854">SQLite</text>
+</g>
+<!--entity renderer-->
+<g class="entity" data-qualified-name="Backend.renderer" id="ent0008">
+<rect fill="#DF6B3A" filter="url(#_filter_)" height="40.4766" rx="6" ry="6" style="stroke:#D1DF3A;stroke-width:0.5;" width="81.6821" x="228" y="120"/>
+<rect fill="#DF6B3A" height="10" style="stroke:#D1DF3A;stroke-width:0.5;" width="15" x="289.6821" y="125"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="287.6821" y="127"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="287.6821" y="131"/>
+<text fill="#50DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="41.6821" x="243" y="148.354">Renderer</text>
+</g>
+<!--entity plantuml-->
+<g class="entity" data-qualified-name="Host.plantuml" id="ent0010">
+<path d="M241.4684,242.5394 C245.6948,234.5817 250.7553,234.1519 256.4856,241.0155 C259.6316,235.4634 265.0509,234.6291 269.0834,239.9924 C275.0421,235.0365 280.1912,234.3023 283.2288,243.0154 C287.5927,235.6796 293.6073,235.4861 298.1487,242.835 C303.9844,246.4654 304.3389,251.2615 299.4471,255.9536 C304.9327,259.9452 305.5504,264.7575 299.0023,268.3162 C295.3627,276.0761 290.6975,277.4255 284.2164,271.3537 C281.2487,279.1671 277.1239,280.2877 271.1708,274.1442 C264.3271,280.9396 258.4562,278.531 255.5028,270.1325 C250.5331,275.127 246.3186,274.3301 243.0244,268.2453 C235.3369,267.4252 231.674,260.796 236.7781,254.2619 C232.2441,248.0333 234.3952,244.1238 241.4684,242.5394" fill="#A5DF3A" filter="url(#_filter_)" style="stroke:#3ADF50;stroke-width:0.5;"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="42.0425" x="248" y="257.354">PlantUML</text>
+</g>
+<!--entity http-->
+<g class="entity" data-qualified-name="http" id="ent0011">
+<ellipse cx="65" cy="329" fill="#B03ADF" filter="url(#_filter_)" rx="8" ry="8" style="stroke:#DF3A8C;stroke-width:0.5;"/>
+<text fill="#81DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="23.1899" x="53.405" y="354.354">HTTP</text>
+</g>
+<!--entity Browser-->
+<g class="entity" data-qualified-name="Browser" id="ent0012">
+<rect fill="#DF6B3A" filter="url(#_filter_)" height="40.4766" rx="6" ry="6" style="stroke:#D1DF3A;stroke-width:0.5;" width="76.668" x="26.5" y="35"/>
+<rect fill="#DF6B3A" height="10" style="stroke:#D1DF3A;stroke-width:0.5;" width="15" x="83.168" y="40"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="81.168" y="42"/>
+<rect fill="#DF6B3A" height="2" style="stroke:#D1DF3A;stroke-width:0.5;" width="4" x="81.168" y="46"/>
+<text fill="#50DF3A" font-family="'DejaVu Sans'" font-size="9" lengthAdjust="spacing" textLength="36.668" x="41.5" y="63.354">Browser</text>
+</g>
+<!--link Browser to ui-->
+<g class="link" data-entity-1="ent0012" data-entity-2="ent0003" data-link-type="dependency" id="lnk13">
+<path d="M65,75.14 C65,88.6 65,100.22 65,113.71" fill="none" id="Browser-to-ui" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="65,119.71,69,110.71,65,114.71,61,110.71,65,119.71" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+<!--link ui to apiclient-->
+<g class="link" data-entity-1="ent0003" data-entity-2="ent0004" data-link-type="dependency" id="lnk14">
+<path d="M65,160.12 C65,180.83 65,206.92 65,227.7" fill="none" id="ui-to-apiclient" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="65,233.7,69,224.7,65,228.7,61,224.7,65,233.7" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+<!--link apiclient to http-->
+<g class="link" data-entity-1="ent0004" data-entity-2="ent0011" data-link-type="dependency" id="lnk15">
+<path d="M65,274.1 C65,289.02 65,302.68 65,313.97" fill="none" id="apiclient-to-http" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="65,319.97,69,310.97,65,314.97,61,310.97,65,319.97" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+<!--link api to db-->
+<g class="link" data-entity-1="ent0006" data-entity-2="ent0007" data-link-type="dependency" id="lnk16">
+<path d="M206,75.14 C206,88.79 206,100.74 206,114.29" fill="none" id="api-to-db" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="206,120.29,210,111.29,206,115.29,202,111.29,206,120.29" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+<!--link api to renderer-->
+<g class="link" data-entity-1="ent0006" data-entity-2="ent0008" data-link-type="dependency" id="lnk17">
+<path d="M249.75,75.14 C249.75,88.6 249.75,100.22 249.75,113.71" fill="none" id="api-to-renderer" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="249.75,119.71,253.75,110.71,249.75,114.71,245.75,110.71,249.75,119.71" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+<!--link renderer to plantuml-->
+<g class="link" data-entity-1="ent0008" data-entity-2="ent0010" data-link-type="dependency" id="lnk18">
+<path d="M269,160.12 C269,180.83 269,206.92 269,227.7" fill="none" id="renderer-to-plantuml" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="269,233.7,273,224.7,269,228.7,265,224.7,269,233.7" style="stroke:#CEDF3A;stroke-width:10;"/>
+</g>
+</g>
+</svg>
