@@ -10,6 +10,7 @@ from fastapi import HTTPException
 import cairosvg
 
 from .config import settings
+from .fonts import align_font_families
 from .models import ExportRequest
 from .renderer import _extract_error_line
 
@@ -64,6 +65,7 @@ def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
         )
         lines.insert(insert_at, payload.global_style)
         effective_source = '\n'.join(lines)
+    effective_source = align_font_families(effective_source)
 
     with tempfile.TemporaryDirectory(prefix='plantpad-export-') as tmp:
         input_path = Path(tmp) / f'{basename}.puml'

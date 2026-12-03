@@ -10,6 +10,7 @@ from fastapi import HTTPException
 
 from . import style_sheet
 from .config import settings
+from .fonts import align_font_families
 from .models import RenderResponse, StyleClass
 
 _WIDTH_RE = re.compile(r'<svg\b[^>]*\bwidth="(?P<value>\d+)', re.IGNORECASE)
@@ -113,6 +114,7 @@ def render_svg(
         lines.insert(insert_at, composed)
         effective_source = '\n'.join(lines)
     effective_source = _sanitize_source(effective_source)
+    effective_source = align_font_families(effective_source)
 
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix='plantpad-render-') as tmp:

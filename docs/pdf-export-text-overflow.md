@@ -1,7 +1,8 @@
 # PDF export: text overflows its box
 
 Investigation report for the bug "when exporting to PDF, the boundaries of e.g. a class or
-an activity item are too narrow and the text overflows". No fix is applied here.
+an activity item are too narrow and the text overflows". Sections 1–9 describe the
+pre-fix behavior; §10 describes the font-parity fix.
 
 **Verdict in one paragraph.** The boxes are not sized by PlantPad at all — PlantUML (the
 bundled `plantuml.jar`) sizes every box and draws every label inside its own SVG, and
@@ -285,3 +286,59 @@ docs/repro/pdf-text-overflow/
 `plantpad`) plus `poppler-utils` and docker CLI on the host. The `*-mono-courier.puml`
 fixtures keep the preset's font but drop its black background so that ink extents can be
 measured; colours have no effect on layout.
+
+## 10. Fix applied: font-family parity at export time
+
+Before invoking PlantUML, the render and export paths rewrite `*FontName` skinparams in
+the effective source (including injected styles) to the physical family reported by
+`fc-match`, so AWT sizes boxes for the face CairoSVG paints. The saved source is unchanged.
+
+Only families in `RUNTIME_FONT_FAMILIES` are valid targets: DejaVu Sans, DejaVu Serif,
+and DejaVu Sans Mono. A fontconfig match alone is not enough: for example, fontconfig
+finds Latin Modern Roman, but the runtime JVM does not load it, so rewriting to that
+family would still leave AWT measuring a different face. Unresolved or unsupported
+requests are left unchanged.
+
+This fixes the geometry mismatch for the built-in presets. Enforcing SVG `textLength`
+in the CairoSVG conversion for text containment is a separate card.
+
+### Measured result
+
+Same fixtures, same export code path, measured with `measure_overflow.py`:
+`artifacts/` keeps the pre-fix output, `artifacts-font-parity/` holds the output after the
+change (regenerate with `PLANTPAD_CONTAINER=<container with this code> python3
+docs/repro/pdf-text-overflow/measure_overflow.py` and copy the files across).
+
+| fixture | label | reserved / drawn before | over before | reserved / drawn after | over after | page width |
+| --- | --- | --- | --- | --- | --- | --- |
+| `class-paper-serif` | last method signature | 753.1 / 769.1 (+2.1 %) | +10.0 | 769.1 / 769.1 (0.0 %) | −6.0 | 799 → 815 px |
+| `class-mono-courier` | last method signature | 753.1 / 775.4 (+3.0 %), tail clipped at the page edge | +16.3 | 893.4 / 893.4 (0.0 %) | −6.0 | 799 → 939 px |
+| `activity-mono-courier` | first action | 366.6 / 433.5 (+18.3 %) | +56.9 | 433.5 / 433.5 (0.0 %) | −10.0 | 670 → 779 px |
+| `activity-mono-courier` | decision | 269.5 / 331.1 (+22.9 %) | +49.6 | 331.1 / 331.1 (0.0 %) | −12.0 | — |
+| `class-default` (control) | last method signature | 753.1 / 753.1 (0.0 %) | −6.0 | 753.1 / 753.1 (0.0 %) | −6.0 | 799 → 799 px |
+| `activity-default` (control) | first action | 366.6 / 366.6 (0.0 %) | −10.0 | 366.6 / 366.6 (0.0 %) | −10.0 | 670 → 670 px |
+
+Plain-language before/after widths: the mono class box grows 753.1 → 893.4 px of reserved
+label width (page 799 → 939 px) because the box is now sized for DejaVu Sans Mono instead of
+DejaVu Sans; the serif class box grows 753.1 → 769.1 px (page 799 → 815 px); the activity
+action grows 366.6 → 433.5 px (page 670 → 779 px). Every label now ends 6–12 px *inside* its
+border, matching PlantUML's normal padding, instead of 10–57 px outside it.
+
+Short labels do not blow up: a two-line class (`A { + x: int }`) in the `paperDocs` font goes
+81 → 82 px page width, and `start :Go; stop` in the `matrixGreen` font goes 72 → 70 px. Both
+keep their `over` values in the normal padding band (−5.5 → −6.0 px, −12.2 → −10.0 px).
+
+Visual check on the post-fix PDFs (rendered at 144 dpi): the longest activity action and the
+decision label sit inside their shapes, and the longest class method stays inside the class
+border with no clipping at the page edge.
+
+### Files
+
+```text
+backend/app/fonts.py            family resolution + skinparam rewrite (new)
+backend/app/renderer.py         rewrite applied to the preview/render path
+backend/app/export.py           rewrite applied to the export path
+backend/tests/test_fonts.py     12 tests, incl. a guard that every preset font resolves
+docs/repro/pdf-text-overflow/artifacts-font-parity/   post-fix PDFs, SVGs, PNG renders
+```
+

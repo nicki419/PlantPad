@@ -5,6 +5,12 @@ Newest first.
 
 ## Unreleased
 
+### Fixed
+
+- **PDF and PNG export text overflow with built-in style presets** — PlantUML
+  measures labels using the same installed font that CairoSVG paints, so labels
+  no longer spill out of boxes or get cut off by the page due to font substitution.
+
 ### Added
 
 - **Fail-closed Microsoft sign-in with Signal alerts** — when the Microsoft
