@@ -71,6 +71,10 @@ Newest first.
 
 ### Removed
 
+- **Workspace project switcher** — the sidebar project dropdown (chip + panel +
+  its create-project dialog) is gone; project navigation now goes through the
+  projects overview page or the sidebar's `← All projects` link.
+
 - **AI assistant ("Planty")** — the whole feature is gone: the sidebar panel and
   its header toggle, `/api/planty/chat|providers|models`, the admin BYOK settings
   endpoints (`/api/admin/settings`), the per-user access toggle, the

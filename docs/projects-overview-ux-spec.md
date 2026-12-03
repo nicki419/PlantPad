@@ -196,6 +196,8 @@ unclickable".
 
 ## 5. Global project switcher (workspace only)
 
+> **Removed:** the workspace project switcher (chip, panel and its create dialog) was removed on request; the sidebar now shows only the `← All projects` link.
+
 `ProjectSwitcher.tsx` is rewritten to be **navigation only**.
 
 ```

@@ -999,10 +999,6 @@ export function App() {
           onDownload={handleDownloadNode}
           downloadingKey={downloadingKey}
           onMoveFile={handleMoveFile}
-          activeProject={activeProject}
-          projects={projects.filter(p => !p.archived_at)}
-          onProjectSwitch={project => navigate(projectPath(project.id))}
-          onCreateProject={handleCreateProject}
           onOpenProjects={() => navigate(OVERVIEW_PATH)}
         />
         <main className="main">

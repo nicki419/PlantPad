@@ -1,7 +1,6 @@
 import { useRef } from 'react';
-import type { FileNode, Project } from '../types';
+import type { FileNode } from '../types';
 import { Icon } from './Icon';
-import { ProjectSwitcher } from './ProjectSwitcher';
 
 interface SidebarProps {
   tree: FileNode[];
@@ -19,10 +18,6 @@ interface SidebarProps {
   /** `${type}:${path}` key of the node whose download is in flight. */
   downloadingKey: string | null;
   onMoveFile: (sourcePath: string, targetFolder: string) => void;
-  activeProject: Project | null;
-  projects: Project[];
-  onProjectSwitch: (project: Project) => void;
-  onCreateProject: (name: string) => Promise<void>;
   onOpenProjects?: () => void;
 }
 
@@ -129,7 +124,7 @@ function TreeNode({ node, activePath, downloadingKey, onPick, onRename, onDuplic
 export function Sidebar({
   tree, activePath, searchQuery, onSearchQueryChange,
   onPick, onNewFile, onNewFolder, onRename, onDuplicate, onDelete, onDeleteFolder, onDownload, downloadingKey, onMoveFile,
-  activeProject, projects, onProjectSwitch, onCreateProject, onOpenProjects,
+  onOpenProjects,
 }: SidebarProps) {
   const treeRef = useRef<HTMLDivElement>(null);
   const visibleTree = filterTree(tree, searchQuery);
@@ -145,13 +140,11 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <ProjectSwitcher
-        activeProject={activeProject}
-        projects={projects}
-        onSwitch={onProjectSwitch}
-        onCreateProject={onCreateProject}
-        onOpenProjects={onOpenProjects}
-      />
+      {onOpenProjects && (
+        <a className="project-all-link" href="/projects" onClick={e => { e.preventDefault(); onOpenProjects(); }}>
+          ← All projects
+        </a>
+      )}
       <div className="side-actions">
         <button className="btn sm" onClick={onNewFile}><Icon name="plus" size={12} /> File</button>
         <button className="btn sm" onClick={onNewFolder}><Icon name="folder" size={12} /> Folder</button>
