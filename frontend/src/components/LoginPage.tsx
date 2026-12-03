@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   not_invited: "That account isn't on this PlantPad. Ask an admin to invite you first.",
+  account_conflict: 'That account is already linked to a different sign-in. Ask an admin.',
   invalid_state: 'Sign-in link expired. Please try again.',
   not_configured: 'Google sign-in is not configured on this server.',
   google_unreachable: "Couldn't reach Google. Please try again.",

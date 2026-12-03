@@ -142,17 +142,13 @@ def test_password_login_accepts_alias(admin_client, anonymous_client, admin_acco
     assert result.json()['email'] == admin_account['email']
 
 
-def test_two_microsoft_subjects_can_sign_in_to_same_account(
+def test_two_microsoft_alias_subjects_sign_in_without_binding_a_subject(
     admin_client, anonymous_client, admin_account, emails_url, mock_microsoft, monkeypatch,
 ):
     monkeypatch.setattr(settings, 'app_url', ROOT + '/')
     second_alias = 'second@example.test'
     for address in (ALIAS, second_alias):
         assert admin_client.post(emails_url, json={'email': address}).status_code == 201
-
-    # An existing immutable provider link must not be overwritten by either alias.
-    with get_db() as conn:
-        conn.execute('UPDATE users SET microsoft_id = ? WHERE id = ?', ('primary-subject', admin_account['id']))
 
     for address, subject in ((ALIAS, 'subject-one'), (second_alias, 'subject-two')):
         _, params = start(anonymous_client)
@@ -161,6 +157,17 @@ def test_two_microsoft_subjects_can_sign_in_to_same_account(
         me = anonymous_client.get('/api/auth/me').json()
         assert (me['id'], me['email'], me['role']) == (admin_account['id'], admin_account['email'], 'admin')
         assert anonymous_client.post('/api/auth/logout').status_code == 200
+
+    # An alias grants a session but never creates or replaces a permanent provider link.
+    with get_db() as conn:
+        assert [row['microsoft_id'] for row in conn.execute('SELECT microsoft_id FROM users')] == [None]
+
+    # Once a subject is bound, a different subject cannot take the account through an alias.
+    with get_db() as conn:
+        conn.execute('UPDATE users SET microsoft_id = ? WHERE id = ?', ('primary-subject', admin_account['id']))
+    _, params = start(anonymous_client)
+    mock_microsoft(params, email=ALIAS, sub='subject-three')
+    assert_error(callback(anonymous_client, params), 'invalid_state')
 
     assert admin_client.delete(emails_url, params={'email': ALIAS}).status_code == 200
     _, params = start(anonymous_client)
@@ -198,3 +205,33 @@ def test_google_alias_sign_in_lands_on_existing_account(
     assert (me['id'], me['email'], me['role']) == (admin_account['id'], admin_account['email'], 'admin')
     with get_db() as conn:
         assert [row['google_id'] for row in conn.execute('SELECT google_id FROM users')] == [None]
+
+
+def test_google_alias_cannot_take_an_account_bound_to_another_subject(
+    admin_client, anonymous_client, admin_account, emails_url, monkeypatch,
+):
+    monkeypatch.setattr(settings, 'app_url', ROOT + '/')
+    monkeypatch.setattr(settings, 'google_client_id', 'test-client-id')
+    monkeypatch.setattr(settings, 'google_client_secret', 'test-client-secret')
+    assert admin_client.post(emails_url, json={'email': ALIAS}).status_code == 201
+    with get_db() as conn:
+        conn.execute('UPDATE users SET google_id = ? WHERE id = ?', ('owner-subject', admin_account['id']))
+    _clear_bootstrap_session(admin_account['id'])
+
+    def handler(request):
+        if request.method == 'POST':
+            return httpx.Response(200, json={'access_token': 'test-access-token'})
+        return httpx.Response(200, json={'email': ALIAS, 'email_verified': True, 'sub': 'other-subject'})
+
+    async_client = httpx.AsyncClient
+    monkeypatch.setattr(auth.httpx, 'AsyncClient',
+                        lambda **kwargs: async_client(transport=httpx.MockTransport(handler), **kwargs))
+    url = anonymous_client.get('/api/auth/google/url').json()['url']
+    state, = parse_qs(urlsplit(url).query)['state']
+    result = anonymous_client.get('/api/auth/google/callback', params={'code': 'abc', 'state': state},
+                                  follow_redirects=False)
+    assert result.headers['location'] == f'{ROOT}/?auth_error=account_conflict'
+    assert anonymous_client.get('/api/auth/me').status_code == 401
+    with get_db() as conn:
+        assert conn.execute('SELECT google_id FROM users WHERE id = ?',
+                            (admin_account['id'],)).fetchone()[0] == 'owner-subject'

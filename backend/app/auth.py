@@ -330,6 +330,9 @@ async def google_oauth_callback(
 
         if existing:
             user_id = existing['id']
+            if existing['google_id'] not in (None, '', google_sub):
+                # Another Google identity owns this account; an alias must not hand it over.
+                return RedirectResponse(url=f'{app_root}/?auth_error=account_conflict')
             if not existing['google_id'] and google_email == existing['email'].lower():
                 # Link primary-email sign-ins only. An alias grants revocable access by email.
                 conn.execute(
@@ -426,12 +429,14 @@ def _microsoft_user(claims: dict, email: str, now: str) -> int | None:
         existing = existing or find_user_by_email(conn, email)
         if existing:
             user_id = existing['id']
+            if existing['microsoft_id'] not in (None, '', subject):
+                # A different Microsoft identity already owns this account; an alias must not
+                # hand it to another subject.
+                raise microsoft_auth.MicrosoftAuthError('invalid_id_token')
             if email != existing['email'].lower():
                 # Do not let an alias create or replace a permanent subject link.
                 conn.execute('UPDATE users SET last_login = ? WHERE id = ?', (now, user_id))
                 return user_id
-            if existing['microsoft_id'] not in (None, '', subject):
-                raise microsoft_auth.MicrosoftAuthError('invalid_id_token')
             conn.execute('UPDATE users SET microsoft_id = ?, last_login = ? WHERE id = ?',
                          (subject, now, user_id))
             return user_id
