@@ -36,7 +36,7 @@ result below is a live API response, not a guess.
 | --- | --- |
 | **Workers scripts** (`GET /accounts/{id}/workers/scripts`) | `200`, `result: []` — **zero Workers in the account** |
 | **Workers Secrets** | Nothing to attach a secret to. Cloudflare documents secret values as invisible after creation ("secret values are not visible within Wrangler or Cloudflare dashboard after you define them"), so the API can list names but never return a value. |
-| **Secrets Store** (`/accounts/{id}/secrets_store/stores`) | `Authentication error` — token lacks the scope. Values are write-only regardless; there is no read-a-value endpoint, only bindings read inside a Worker. No Worker exists to hold one. |
+| **Secrets Store** (`/accounts/{id}/secrets_store/stores`) | `Authentication error` — token lacks the scope. Even with it, the API returns stores and secret *metadata* (`Get a secret by ID` carries name/scopes, not the value); the value is only readable through a binding inside a Worker, and no Worker exists to hold one. |
 | **Workers KV** (`/accounts/{id}/storage/kv/namespaces`) | `Authentication error` — token lacks `Workers KV Storage: Read`, so namespaces cannot be enumerated from here. KV values *are* readable (API or `env.KV.get(key)`), but only a Worker can bind one, and there are none. |
 | **Durable Object storage** | Readable only from inside the Durable Object. No Workers ⇒ no Durable Objects. |
 | **R2** (`/accounts/{id}/r2/buckets`) | `Authentication error` — token lacks R2 scope. Bucket objects are only readable with R2/S3 credentials, which the PlantPad container does not have. |
