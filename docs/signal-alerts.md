@@ -49,16 +49,21 @@ automatic retries run, and restarting the process resets the de-duplication stat
 
 ## Host relay
 
-The host signal-cli HTTP daemon binds `127.0.0.1:8081`. The host-network
-`signal-relay` service forwards `172.24.0.1:8081` on the `cloudflare-net` bridge
-to the daemon. Set `PLANTPAD_SIGNAL_API_URL=http://172.24.0.1:8081`. If you change
-`SIGNAL_RELAY_BIND`, `SIGNAL_RELAY_PORT` or `SIGNAL_RELAY_TARGET_PORT` in the shell
-or `.env`, keep the API URL in sync with the listener address and port. Apply with
-`docker compose -f docker-compose.host.yml up -d --build`.
+The host signal-cli HTTP daemon binds `127.0.0.1:8081`. The host-network nginx
+`signal-relay` service listens on `172.24.0.1:8081`, the `cloudflare-net` bridge
+gateway, and only allows client addresses in `172.24.0.0/16`. Set
+`PLANTPAD_SIGNAL_API_URL=http://172.24.0.1:8081`.
 
-The relay is unauthenticated: anything on `cloudflare-net` can reach it and send
-as the bot. Keep that bridge trusted; do not bind the relay to a public address
-or expose it through the tunnel.
+nginx proxies requests to the daemon and rewrites `Host` to `127.0.0.1:8081`
+because signal-cli accepts only a loopback `Host` header. If the relay stops
+rewriting `Host` and forwards the client's `172.24.0.1:8081` instead, Signal RPC
+requests will fail with HTTP 421 (Misdirected Request).
+
+Apply with `docker compose -f docker-compose.host.yml up -d --build`.
+
+The relay is unauthenticated: any container on the allowed bridge subnet can
+send as the bot. Keep that bridge trusted; do not bind the relay to a public
+address or expose it through the tunnel.
 
 ## Manual verification
 
@@ -75,5 +80,7 @@ With Microsoft credentials configured, expect HTTP 200 from `/url`, then HTTP
 302 to `<app root>/?auth_error=invalid_state` and a `microsoft_invalid_state`
 Signal message. Without Microsoft credentials, expect 503 then 302 to
 `<app root>/?auth_error=microsoft_not_configured`, with one alert for that reason.
-At INFO log level, look for `Signal alert delivered` with the reason and RPC
-timestamp if present. If INFO is filtered, verify receipt in Signal itself.
+`Signal alert delivered` (with the reason and, when the daemon returns one, the
+RPC timestamp) is logged at INFO by the app's own stderr handler, so it shows up
+in `docker logs plantpad`. Suppressed repeats log `Signal alert suppressed ...`
+at INFO and delivery failures log at ERROR.

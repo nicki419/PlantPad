@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from secrets import token_urlsafe
 
@@ -17,6 +18,17 @@ def api_app(tmp_path_factory):
         from app.main import app
 
     return app
+
+
+@pytest.fixture
+def caplog(caplog, api_app):
+    # App records stop at the package logger rather than reaching pytest's root handler.
+    logger = logging.getLogger('app')
+    logger.addHandler(caplog.handler)
+    try:
+        yield caplog
+    finally:
+        logger.removeHandler(caplog.handler)
 
 
 @pytest.fixture

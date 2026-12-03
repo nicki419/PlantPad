@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Response
@@ -14,6 +15,24 @@ from .projects import require_project_access, router as projects_router
 from .security import sanitize_download_filename
 from .styles import router as styles_router
 from .models import CreateFileRequest, CreateFolderRequest, DuplicateFileRequest, ExportRequest, FileContent, FileResponse, FileVersionsResponse, RenameFileRequest, RenderRequest, RenderResponse, RestoreVersionRequest, WorkspaceTree
+
+
+def _configure_app_logging() -> None:
+    logger = logging.getLogger('app')
+    if logger.handlers:
+        return
+
+    # Uvicorn configures only its own loggers, so app INFO records need their own
+    # handler to reach container logs. Disabling propagation avoids duplicate
+    # records if a root handler is added later.
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(levelname)s %(name)s: %(message)s'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+
+_configure_app_logging()
 
 app = FastAPI(title='PlantPad API', version=settings.app_version)
 app.include_router(admin_router)
