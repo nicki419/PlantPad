@@ -234,12 +234,120 @@ const FONT_OPTIONS = [
 ];
 export { FONT_OPTIONS };
 
-function q(value: string): string {
-  return `"${value}"`;
-}
+type SkinparamMapping = { action: 'port' | 'keep' | 'drop'; rules: string[] };
 
-export function generateSkinparams(props: StyleProperties): string {
-  const lines: string[] = [];
+// PlantUML widget mappings from docs/skinparam-to-css-mapping.md §6.
+// Render diffs on PlantUML 1.2026.3 show CSS equivalents of defaultFont*
+// miss class stereotype labels and ArrowThickness misses dashed arrows.
+// Keep ClassStereotypeFontColor automatic to pin the class stereotype label
+// to PlantUML's automatic black instead of inheriting defaultFontColor.
+export const SKINPARAM_TO_CSS = {
+  shadowing: { action: 'port', rules: ['root { Shadowing {value} }'] },
+  backgroundColor: { action: 'port', rules: ['document { BackGroundColor {value} }'] },
+  defaultFontName: { action: 'keep', rules: ['skinparam defaultFontName {value}'] },
+  defaultFontSize: { action: 'keep', rules: ['skinparam defaultFontSize {value}'] },
+  defaultFontColor: { action: 'keep', rules: ['skinparam defaultFontColor {value}'] },
+  ArrowColor: { action: 'port', rules: ['arrow { LineColor {value} }'] },
+  ArrowThickness: { action: 'keep', rules: ['skinparam ArrowThickness {value}'] },
+  ArrowFontColor: { action: 'port', rules: ['arrow { FontColor {value} }'] },
+  ArrowFontSize: { action: 'port', rules: ['arrow { FontSize {value} }'] },
+  roundCorner: { action: 'keep', rules: ['skinparam roundCorner {value}'] },
+  padding: { action: 'keep', rules: ['skinparam padding {value}'] },
+  Nodesep: { action: 'keep', rules: ['skinparam Nodesep {value}'] },
+  Ranksep: { action: 'keep', rules: ['skinparam Ranksep {value}'] },
+  DefaultBorderColor: { action: 'drop', rules: [] },
+  TitleFontColor: { action: 'port', rules: ['document { title { FontColor {value} } }'] },
+  TitleFontSize: { action: 'port', rules: ['document { title { FontSize {value} } }'] },
+  linetype: { action: 'keep', rules: ['skinparam linetype {value}'] },
+  SequenceParticipantBackgroundColor: { action: 'port', rules: ['participant { BackGroundColor {value} }'] },
+  SequenceParticipantBorderColor: { action: 'port', rules: ['participant { LineColor {value} }'] },
+  SequenceParticipantFontColor: { action: 'port', rules: ['participant { FontColor {value} }'] },
+  SequenceActorBackgroundColor: { action: 'port', rules: ['actor { BackGroundColor {value} }'] },
+  SequenceActorBorderColor: { action: 'port', rules: ['actor { LineColor {value} }'] },
+  SequenceActorFontColor: { action: 'port', rules: ['actor { FontColor {value} }'] },
+  SequenceArrowColor: { action: 'port', rules: ['arrow { LineColor {value} }'] },
+  SequenceArrowFontColor: { action: 'port', rules: ['arrow { FontColor {value} }'] },
+  SequenceArrowFontSize: { action: 'port', rules: ['arrow { FontSize {value} }'] },
+  SequenceLifeLineBorderColor: { action: 'port', rules: ['lifeline { LineColor {value} }'] },
+  SequenceLifeLineBackgroundColor: { action: 'port', rules: ['activationBox { BackGroundColor {value} }'] },
+  SequenceGroupBackgroundColor: { action: 'port', rules: ['groupHeader { BackGroundColor {value} }'] },
+  SequenceGroupBorderColor: { action: 'port', rules: ['group { LineColor {value} }', 'groupHeader { LineColor {value} }'] },
+  SequenceGroupHeaderFontColor: { action: 'port', rules: ['groupHeader { FontColor {value} }'] },
+  SequenceDividerBackgroundColor: { action: 'port', rules: ['separator { BackGroundColor {value} }'] },
+  SequenceDividerBorderColor: { action: 'port', rules: ['separator { LineColor {value} }'] },
+  SequenceBoxBackgroundColor: { action: 'port', rules: ['box { BackGroundColor {value} }'] },
+  SequenceBoxBorderColor: { action: 'port', rules: ['box { LineColor {value} }'] },
+  ClassBackgroundColor: { action: 'port', rules: ['element { class { BackGroundColor {value} } }'] },
+  ClassBorderColor: { action: 'port', rules: ['element { class { LineColor {value} } }'] },
+  ClassFontColor: { action: 'port', rules: ['element { class { header { FontColor {value} } } }'] },
+  ClassHeaderBackgroundColor: { action: 'port', rules: ['element { class { header { BackGroundColor {value} } } }'] },
+  ClassAttributeFontSize: { action: 'port', rules: ['element { class { FontSize {value} } }'] },
+  ClassAttributeFontColor: { action: 'port', rules: ['element { class { FontColor {value} } }'] },
+  InterfaceBackgroundColor: { action: 'port', rules: ['interface { BackGroundColor {value} }'] },
+  InterfaceBorderColor: { action: 'port', rules: ['interface { LineColor {value} }'] },
+  AbstractClassBackgroundColor: { action: 'drop', rules: [] },
+  AbstractClassBorderColor: { action: 'drop', rules: [] },
+  EnumBackgroundColor: { action: 'drop', rules: [] },
+  EnumBorderColor: { action: 'drop', rules: [] },
+  ClassArrowColor: { action: 'port', rules: ['arrow { LineColor {value} }'] },
+  ClassArrowFontColor: { action: 'port', rules: ['arrow { FontColor {value} }'] },
+  ClassStereotypeFontColor: { action: 'keep', rules: ['skinparam ClassStereotypeFontColor automatic'] },
+  StereotypeABackgroundColor: { action: 'port', rules: ['spotAbstractClass { BackGroundColor {value} }'] },
+  StereotypeCBackgroundColor: { action: 'port', rules: ['spotClass { BackGroundColor {value} }'] },
+  StereotypeEBackgroundColor: { action: 'port', rules: ['spotEnum { BackGroundColor {value} }'] },
+  StereotypeIBackgroundColor: { action: 'port', rules: ['spotInterface { BackGroundColor {value} }'] },
+  PackageBackgroundColor: { action: 'port', rules: ['group { BackGroundColor {value} }'] },
+  PackageBorderColor: { action: 'port', rules: ['group { LineColor {value} }'] },
+  ActivityBackgroundColor: { action: 'port', rules: ['activity { BackGroundColor {value} }'] },
+  ActivityBorderColor: { action: 'port', rules: ['activity { LineColor {value} }'] },
+  ActivityFontColor: { action: 'port', rules: ['activity { FontColor {value} }'] },
+  ActivityDiamondBackgroundColor: { action: 'port', rules: ['diamond { BackGroundColor {value} }'] },
+  ActivityDiamondBorderColor: { action: 'port', rules: ['diamond { LineColor {value} }'] },
+  ActivityDiamondFontColor: { action: 'port', rules: ['diamond { FontColor {value} }'] },
+  ActivityStartColor: { action: 'port', rules: ['circle { start { BackGroundColor {value} } }'] },
+  ActivityEndColor: { action: 'port', rules: ['circle { end { LineColor {value} } }'] },
+  ActivityBarColor: { action: 'port', rules: ['activityBar { BackGroundColor {value} }'] },
+  ActivityArrowColor: { action: 'port', rules: ['arrow { LineColor {value} }'] },
+  ActivityArrowFontColor: { action: 'port', rules: ['arrow { FontColor {value} }'] },
+  ComponentBackgroundColor: { action: 'port', rules: ['component { BackGroundColor {value} }'] },
+  ComponentBorderColor: { action: 'port', rules: ['component { LineColor {value} }'] },
+  ComponentFontColor: { action: 'port', rules: ['component { FontColor {value} }'] },
+  ComponentInterfaceBackgroundColor: { action: 'drop', rules: [] },
+  ComponentInterfaceBorderColor: { action: 'drop', rules: [] },
+  DatabaseBackgroundColor: { action: 'port', rules: ['database { BackGroundColor {value} }'] },
+  DatabaseBorderColor: { action: 'port', rules: ['database { LineColor {value} }'] },
+  CloudBackgroundColor: { action: 'port', rules: ['cloud { BackGroundColor {value} }'] },
+  CloudBorderColor: { action: 'port', rules: ['cloud { LineColor {value} }'] },
+  NodeBackgroundColor: { action: 'port', rules: ['node { BackGroundColor {value} }'] },
+  NodeBorderColor: { action: 'port', rules: ['node { LineColor {value} }'] },
+  PackageStyle: { action: 'keep', rules: ['skinparam PackageStyle {value}'] },
+  StateBackgroundColor: { action: 'port', rules: ['state { BackGroundColor {value} }'] },
+  StateBorderColor: { action: 'port', rules: ['state { LineColor {value} }'] },
+  StateFontColor: { action: 'port', rules: ['state { FontColor {value} }'] },
+  StateStartColor: { action: 'drop', rules: [] },
+  StateEndColor: { action: 'drop', rules: [] },
+  StateArrowColor: { action: 'port', rules: ['arrow { LineColor {value} }'] },
+  UsecaseActorBackgroundColor: { action: 'drop', rules: [] },
+  UsecaseActorBorderColor: { action: 'drop', rules: [] },
+  UsecaseBackgroundColor: { action: 'port', rules: ['usecase { BackGroundColor {value} }'] },
+  UsecaseBorderColor: { action: 'port', rules: ['usecase { LineColor {value} }'] },
+  UsecaseFontColor: { action: 'port', rules: ['usecase { FontColor {value} }'] },
+  UsecaseArrowColor: { action: 'port', rules: ['arrow { LineColor {value} }'] },
+  NoteBackgroundColor: { action: 'port', rules: ['note { BackGroundColor {value} }'] },
+  NoteBorderColor: { action: 'port', rules: ['note { LineColor {value} }'] },
+  NoteFontColor: { action: 'port', rules: ['note { FontColor {value} }'] },
+  NoteFontSize: { action: 'port', rules: ['note { FontSize {value} }'] },
+} satisfies Record<string, SkinparamMapping>;
+
+export function generateStyleSheet(props: StyleProperties): string {
+  const kept: string[] = [];
+  const rules: string[] = [];
+  const emit = (key: keyof typeof SKINPARAM_TO_CSS, value: string | number) => {
+    const mapping = SKINPARAM_TO_CSS[key];
+    if (mapping.action === 'drop') return;
+    const output = mapping.action === 'keep' ? kept : rules;
+    for (const rule of mapping.rules) output.push(rule.replace('{value}', () => String(value)));
+  };
   const G = props.global;
   const S = props.sequence;
   const C = props.classdiagram;
@@ -250,119 +358,116 @@ export function generateSkinparams(props: StyleProperties): string {
   const N = props.notes;
 
   // Global (apply broadly)
-  lines.push(`skinparam shadowing ${G.shadowing ? 'true' : 'false'}`);
-  lines.push(`skinparam backgroundColor ${G.backgroundColor}`);
-  lines.push(`skinparam defaultFontName ${q(G.fontName)}`);
-  lines.push(`skinparam defaultFontSize ${G.fontSize}`);
-  lines.push(`skinparam defaultFontColor ${G.fontColor}`);
-  lines.push(`skinparam ArrowColor ${G.arrowColor}`);
-  lines.push(`skinparam ArrowThickness ${G.arrowThickness}`);
-  lines.push(`skinparam ArrowFontColor ${G.arrowFontColor}`);
-  lines.push(`skinparam ArrowFontSize ${G.arrowFontSize}`);
-  lines.push(`skinparam roundCorner ${G.roundCorner}`);
-  lines.push(`skinparam padding ${G.padding}`);
-  lines.push(`skinparam Nodesep ${G.nodesep}`);
-  lines.push(`skinparam Ranksep ${G.ranksep}`);
-  lines.push(`skinparam DefaultBorderColor ${G.defaultBorderColor}`);
-  lines.push(`skinparam TitleFontColor ${G.titleFontColor}`);
-  lines.push(`skinparam TitleFontSize ${G.titleFontSize}`);
-  if (G.lineType) lines.push(`skinparam linetype ${G.lineType}`);
+  emit('shadowing', G.shadowing ? 3 : 0);
+  emit('backgroundColor', G.backgroundColor);
+  emit('defaultFontName', `"${G.fontName}"`);
+  emit('defaultFontSize', G.fontSize);
+  emit('defaultFontColor', G.fontColor);
+  emit('ArrowColor', G.arrowColor);
+  emit('ArrowThickness', G.arrowThickness);
+  emit('ArrowFontColor', G.arrowFontColor);
+  emit('ArrowFontSize', G.arrowFontSize);
+  emit('roundCorner', G.roundCorner);
+  emit('padding', G.padding);
+  emit('Nodesep', G.nodesep);
+  emit('Ranksep', G.ranksep);
+  emit('TitleFontColor', G.titleFontColor);
+  emit('TitleFontSize', G.titleFontSize);
+  if (G.lineType) emit('linetype', G.lineType);
 
   // Sequence
-  lines.push(`skinparam SequenceParticipantBackgroundColor ${S.participantBg}`);
-  lines.push(`skinparam SequenceParticipantBorderColor ${S.participantBorder}`);
-  lines.push(`skinparam SequenceParticipantFontColor ${S.participantFontColor}`);
-  lines.push(`skinparam SequenceActorBackgroundColor ${S.actorBg}`);
-  lines.push(`skinparam SequenceActorBorderColor ${S.actorBorder}`);
-  lines.push(`skinparam SequenceActorFontColor ${S.actorFontColor}`);
-  lines.push(`skinparam SequenceArrowColor ${S.arrowColor}`);
-  lines.push(`skinparam SequenceArrowFontColor ${S.arrowFontColor}`);
-  lines.push(`skinparam SequenceArrowFontSize ${S.arrowFontSize}`);
-  lines.push(`skinparam SequenceLifeLineBorderColor ${S.lifelineBorder}`);
-  lines.push(`skinparam SequenceLifeLineBackgroundColor ${S.lifelineBackground}`);
-  lines.push(`skinparam SequenceGroupBackgroundColor ${S.groupBg}`);
-  lines.push(`skinparam SequenceGroupBorderColor ${S.groupBorder}`);
-  lines.push(`skinparam SequenceGroupHeaderFontColor ${S.groupHeaderFontColor}`);
-  lines.push(`skinparam SequenceDividerBackgroundColor ${S.dividerBg}`);
-  lines.push(`skinparam SequenceDividerBorderColor ${S.dividerBorder}`);
-  lines.push(`skinparam SequenceBoxBackgroundColor ${S.boxBg}`);
-  lines.push(`skinparam SequenceBoxBorderColor ${S.boxBorder}`);
+  emit('SequenceParticipantBackgroundColor', S.participantBg);
+  emit('SequenceParticipantBorderColor', S.participantBorder);
+  emit('SequenceParticipantFontColor', S.participantFontColor);
+  emit('SequenceActorBackgroundColor', S.actorBg);
+  emit('SequenceActorBorderColor', S.actorBorder);
+  emit('SequenceActorFontColor', S.actorFontColor);
+  emit('SequenceArrowColor', S.arrowColor);
+  emit('SequenceArrowFontColor', S.arrowFontColor);
+  emit('SequenceArrowFontSize', S.arrowFontSize);
+  emit('SequenceLifeLineBorderColor', S.lifelineBorder);
+  emit('SequenceLifeLineBackgroundColor', S.lifelineBackground);
+  emit('SequenceGroupBackgroundColor', S.groupBg);
+  emit('SequenceGroupBorderColor', S.groupBorder);
+  emit('SequenceGroupHeaderFontColor', S.groupHeaderFontColor);
+  emit('SequenceDividerBackgroundColor', S.dividerBg);
+  emit('SequenceDividerBorderColor', S.dividerBorder);
+  emit('SequenceBoxBackgroundColor', S.boxBg);
+  emit('SequenceBoxBorderColor', S.boxBorder);
 
   // Class
-  lines.push(`skinparam ClassBackgroundColor ${C.classBg}`);
-  lines.push(`skinparam ClassBorderColor ${C.classBorder}`);
-  lines.push(`skinparam ClassFontColor ${C.classFontColor}`);
-  lines.push(`skinparam ClassHeaderBackgroundColor ${C.classHeaderBg}`);
-  lines.push(`skinparam ClassAttributeFontSize ${C.classAttributeFontSize}`);
-  lines.push(`skinparam ClassAttributeFontColor ${C.classAttributeFontColor}`);
-  lines.push(`skinparam InterfaceBackgroundColor ${C.interfaceBg}`);
-  lines.push(`skinparam InterfaceBorderColor ${C.interfaceBorder}`);
-  lines.push(`skinparam AbstractClassBackgroundColor ${C.abstractBg}`);
-  lines.push(`skinparam AbstractClassBorderColor ${C.abstractBorder}`);
-  lines.push(`skinparam EnumBackgroundColor ${C.enumBg}`);
-  lines.push(`skinparam EnumBorderColor ${C.enumBorder}`);
-  lines.push(`skinparam ClassArrowColor ${C.arrowColor}`);
-  lines.push(`skinparam ClassArrowFontColor ${C.arrowFontColor}`);
-  lines.push(`skinparam ClassStereotypeFontColor automatic`);
-  lines.push(`skinparam StereotypeABackgroundColor ${C.stereotypeABg}`);
-  lines.push(`skinparam StereotypeCBackgroundColor ${C.stereotypeCBg}`);
-  lines.push(`skinparam StereotypeEBackgroundColor ${C.stereotypeEBg}`);
-  lines.push(`skinparam StereotypeIBackgroundColor ${C.stereotypeIBg}`);
-  lines.push(`skinparam PackageBackgroundColor ${C.packageBg}`);
-  lines.push(`skinparam PackageBorderColor ${C.packageBorder}`);
+  emit('ClassBackgroundColor', C.classBg);
+  emit('ClassBorderColor', C.classBorder);
+  emit('ClassFontColor', C.classFontColor);
+  emit('ClassHeaderBackgroundColor', C.classHeaderBg);
+  emit('ClassAttributeFontSize', C.classAttributeFontSize);
+  emit('ClassAttributeFontColor', C.classAttributeFontColor);
+  emit('InterfaceBackgroundColor', C.interfaceBg);
+  emit('InterfaceBorderColor', C.interfaceBorder);
+  emit('ClassArrowColor', C.arrowColor);
+  emit('ClassArrowFontColor', C.arrowFontColor);
+  emit('ClassStereotypeFontColor', 'automatic');
+  emit('StereotypeABackgroundColor', C.stereotypeABg);
+  emit('StereotypeCBackgroundColor', C.stereotypeCBg);
+  emit('StereotypeEBackgroundColor', C.stereotypeEBg);
+  emit('StereotypeIBackgroundColor', C.stereotypeIBg);
+  emit('PackageBackgroundColor', C.packageBg);
+  emit('PackageBorderColor', C.packageBorder);
 
   // Activity
-  lines.push(`skinparam ActivityBackgroundColor ${A.bg}`);
-  lines.push(`skinparam ActivityBorderColor ${A.border}`);
-  lines.push(`skinparam ActivityFontColor ${A.fontColor}`);
-  lines.push(`skinparam ActivityDiamondBackgroundColor ${A.diamondBg}`);
-  lines.push(`skinparam ActivityDiamondBorderColor ${A.diamondBorder}`);
-  lines.push(`skinparam ActivityDiamondFontColor ${A.diamondFontColor}`);
-  lines.push(`skinparam ActivityStartColor ${A.startColor}`);
-  lines.push(`skinparam ActivityEndColor ${A.endColor}`);
-  lines.push(`skinparam ActivityBarColor ${A.barColor}`);
-  lines.push(`skinparam ActivityArrowColor ${A.arrowColor}`);
-  lines.push(`skinparam ActivityArrowFontColor ${A.arrowFontColor}`);
+  emit('ActivityBackgroundColor', A.bg);
+  emit('ActivityBorderColor', A.border);
+  emit('ActivityFontColor', A.fontColor);
+  emit('ActivityDiamondBackgroundColor', A.diamondBg);
+  emit('ActivityDiamondBorderColor', A.diamondBorder);
+  emit('ActivityDiamondFontColor', A.diamondFontColor);
+  emit('ActivityStartColor', A.startColor);
+  emit('ActivityEndColor', A.endColor);
+  emit('ActivityBarColor', A.barColor);
+  emit('ActivityArrowColor', A.arrowColor);
+  emit('ActivityArrowFontColor', A.arrowFontColor);
 
   // Component
-  lines.push(`skinparam ComponentBackgroundColor ${Comp.componentBg}`);
-  lines.push(`skinparam ComponentBorderColor ${Comp.componentBorder}`);
-  lines.push(`skinparam ComponentFontColor ${Comp.componentFontColor}`);
-  lines.push(`skinparam ComponentInterfaceBackgroundColor ${Comp.interfaceBg}`);
-  lines.push(`skinparam ComponentInterfaceBorderColor ${Comp.interfaceBorder}`);
-  lines.push(`skinparam DatabaseBackgroundColor ${Comp.databaseBg}`);
-  lines.push(`skinparam DatabaseBorderColor ${Comp.databaseBorder}`);
-  lines.push(`skinparam CloudBackgroundColor ${Comp.cloudBg}`);
-  lines.push(`skinparam CloudBorderColor ${Comp.cloudBorder}`);
-  lines.push(`skinparam NodeBackgroundColor ${Comp.nodeBg}`);
-  lines.push(`skinparam NodeBorderColor ${Comp.nodeBorder}`);
-  if (Comp.packageStyle) lines.push(`skinparam PackageStyle ${Comp.packageStyle}`);
+  emit('ComponentBackgroundColor', Comp.componentBg);
+  emit('ComponentBorderColor', Comp.componentBorder);
+  emit('ComponentFontColor', Comp.componentFontColor);
+  emit('DatabaseBackgroundColor', Comp.databaseBg);
+  emit('DatabaseBorderColor', Comp.databaseBorder);
+  emit('CloudBackgroundColor', Comp.cloudBg);
+  emit('CloudBorderColor', Comp.cloudBorder);
+  emit('NodeBackgroundColor', Comp.nodeBg);
+  emit('NodeBorderColor', Comp.nodeBorder);
+  if (Comp.packageStyle) emit('PackageStyle', Comp.packageStyle);
 
   // State
-  lines.push(`skinparam StateBackgroundColor ${St.stateBg}`);
-  lines.push(`skinparam StateBorderColor ${St.stateBorder}`);
-  lines.push(`skinparam StateFontColor ${St.stateFontColor}`);
-  lines.push(`skinparam StateStartColor ${St.startColor}`);
-  lines.push(`skinparam StateEndColor ${St.endColor}`);
-  lines.push(`skinparam StateArrowColor ${St.arrowColor}`);
+  emit('StateBackgroundColor', St.stateBg);
+  emit('StateBorderColor', St.stateBorder);
+  emit('StateFontColor', St.stateFontColor);
+  emit('StateArrowColor', St.arrowColor);
 
   // Use Case
-  lines.push(`skinparam UsecaseActorBackgroundColor ${U.actorBg}`);
-  lines.push(`skinparam UsecaseActorBorderColor ${U.actorBorder}`);
-  lines.push(`skinparam UsecaseBackgroundColor ${U.usecaseBg}`);
-  lines.push(`skinparam UsecaseBorderColor ${U.usecaseBorder}`);
-  lines.push(`skinparam UsecaseFontColor ${U.usecaseFontColor}`);
-  lines.push(`skinparam UsecaseArrowColor ${U.arrowColor}`);
+  emit('UsecaseBackgroundColor', U.usecaseBg);
+  emit('UsecaseBorderColor', U.usecaseBorder);
+  emit('UsecaseFontColor', U.usecaseFontColor);
+  emit('UsecaseArrowColor', U.arrowColor);
 
   // Notes
-  lines.push(`skinparam NoteBackgroundColor ${N.bg}`);
-  lines.push(`skinparam NoteBorderColor ${N.border}`);
-  lines.push(`skinparam NoteFontColor ${N.fontColor}`);
-  lines.push(`skinparam NoteFontSize ${N.fontSize}`);
+  emit('NoteBackgroundColor', N.bg);
+  emit('NoteBorderColor', N.border);
+  emit('NoteFontColor', N.fontColor);
+  emit('NoteFontSize', N.fontSize);
 
-  return lines.join('\n');
+  return [
+    "' PlantPad generated style: START",
+    ...kept,
+    '<style>',
+    ...rules,
+    '</style>',
+    "' PlantPad generated style: END",
+  ].join('\n');
 }
 
+// Legacy-only parser; the visual style editor starts from DEFAULT_PROPERTIES.
 export function parseSkinparams(source: string): Partial<StyleProperties> {
   const result: Partial<StyleProperties> = {};
   const get = (key: string): string | undefined => {

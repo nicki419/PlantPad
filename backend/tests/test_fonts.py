@@ -102,25 +102,59 @@ def test_repeated_family_is_resolved_once(mock_fc_match) -> None:
     assert calls == ['Georgia']
 
 
+@pytest.mark.parametrize(('rule', 'expected', 'family'), [
+    ('element { class { FontName "Georgia" } }', 'element { class { FontName "DejaVu Serif" } }', 'Georgia'),
+    ("  FontName 'Times New Roman' \t", "  FontName 'DejaVu Serif' \t", 'Times New Roman'),
+    ('root { fOnTnAmE Georgia }', 'root { fOnTnAmE DejaVu Serif }', 'Georgia'),
+    ('  FontName "Times New Roman"', '  FontName "DejaVu Serif"', 'Times New Roman'),
+])
+def test_style_font_names_preserve_quoting_and_layout(mock_fc_match, rule, expected, family) -> None:
+    calls = mock_fc_match()
+    assert fonts.align_font_families(f'<style>\r\n{rule}\r\n</style>') == f'<style>\r\n{expected}\r\n</style>'
+    assert calls == [family]
+
+
+def test_unresolved_style_font_name_is_untouched(mock_fc_match) -> None:
+    calls = mock_fc_match(stdout='Latin Modern Roman')
+    source = '<style>root { FontName "Mystery Family" }</style>'
+    assert fonts.align_font_families(source) is source
+    assert calls == ['Mystery Family']
+
+
+def test_only_style_font_names_are_rewritten(mock_fc_match) -> None:
+    calls = mock_fc_match()
+    source = ('FontName Georgia\n<style>\nroot {\n  BackGroundColor #FFFFFF  \n'
+              "  ' FontName Ignored\n"
+              '  FontSize 13\n  FontName Georgia  \n}\n</style>\nFontName Georgia')
+    assert fonts.align_font_families(source) == source.replace('  FontName Georgia  ', '  FontName DejaVu Serif  ')
+    assert calls == ['Georgia']
+
+
 def test_preset_fonts_resolve_to_runtime_families() -> None:
     if shutil.which('fc-match') is None:
         pytest.skip('fc-match is not installed')
     presets = Path(__file__).resolve().parents[2] / 'frontend' / 'src' / 'editor' / 'styleBlocks.ts'
     if not presets.is_file():
         pytest.skip('Frontend style presets are not available')
-    families = re.findall(r'^\s*skinparam\s+defaultFontName\s+"([^"\r\n]+)"',
-                          presets.read_text(encoding='utf-8'), re.IGNORECASE | re.MULTILINE)
+    source = presets.read_text(encoding='utf-8')
+    families = re.findall(r'\bskinparam[ \t]+defaultFontName[ \t]+"([^"\r\n]+)"',
+                          source, re.IGNORECASE)
+    for block in re.findall(r'<style>(.*?)</style>', source, re.IGNORECASE | re.DOTALL):
+        families.extend(re.findall(r'\bFontName[ \t]+"([^"\r\n]+)"', block, re.IGNORECASE))
     assert families, 'No preset font declarations found'
     for family in set(families):
         assert fonts.resolve_font_family(family) in fonts.RUNTIME_FONT_FAMILIES, family
 
 
 @pytest.mark.parametrize('path', ['export', 'render'])
+@pytest.mark.parametrize('style', [
+    'skinparam defaultFontName "Georgia"',
+    '<style>\nroot { FontName "Georgia" }\n</style>',
+])
 def test_plantuml_receives_aligned_global_style(
-    monkeypatch: pytest.MonkeyPatch, path: str,
+    monkeypatch: pytest.MonkeyPatch, path: str, style: str,
 ) -> None:
     source = '@startuml\nclass Example\n@enduml'
-    style = 'skinparam defaultFontName "Georgia"'
     written_sources: list[str] = []
 
     def fake_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -137,5 +171,5 @@ def test_plantuml_receives_aligned_global_style(
     else:
         assert render_svg(source, global_style=style).ok
 
-    assert written_sources == ['@startuml\nskinparam defaultFontName "DejaVu Serif"\n'
-                               'class Example\n@enduml']
+    expected_style = style.replace('Georgia', 'DejaVu Serif')
+    assert written_sources == [f'@startuml\n{expected_style}\nclass Example\n@enduml']

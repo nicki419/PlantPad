@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { STYLE_BLOCK_END, STYLE_BLOCK_START } from '../editor/styleBlocks';
+import { DEFAULT_PROPERTIES, generateStyleSheet } from './styleProperties';
 import type { StyleClass } from '../api/client';
 import { classDefinitionWarnings, newStyleClass, normaliseStyleClassName, splitAppliedClassStyle, styleClassesInSource, validateStyleClasses } from './styleClassEditor';
 
 describe('style classes in source', () => {
+  it('does not mistake generated markers for applied preset markers', () => {
+    const block = generateStyleSheet(DEFAULT_PROPERTIES);
+    const lines = block.split('\n');
+    expect(lines[0]).not.toBe(STYLE_BLOCK_START);
+    expect(lines[lines.length - 1]).not.toBe(STYLE_BLOCK_END);
+    // Even a generated-wrapper lookalike with a leading class marker is not a preset.
+    const source = block.replace('\n', "\n' PlantPad classes: START\n");
+    expect(splitAppliedClassStyle(source)).toEqual({ diagramSource: source });
+  });
+
   it('finds a class in an applied style block', () => {
     const source = `@startuml
 ' PlantPad Style: START

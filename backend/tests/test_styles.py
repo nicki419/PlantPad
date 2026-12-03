@@ -1,5 +1,12 @@
+GENERATED_SOURCE = (
+    "' PlantPad generated style: START\r\n"
+    "<style>\r\nroot { Shadowing 0 }  \r\n</style>\r\n"
+    "' PlantPad generated style: END"
+)
+
+
 def test_create_and_list_styles(user_client):
-    style = {'name': 'My Style', 'source': 'skinparam shadowing false', 'description': 'test'}
+    style = {'name': 'My Style', 'source': GENERATED_SOURCE, 'description': 'test'}
     created = user_client.post('/api/styles', json=style)
     assert created.status_code == 201
     record = created.json()
@@ -57,12 +64,13 @@ def test_style_classes_round_trip(user_client):
 
     classes = [class_payload(), class_payload('quiet', 'FontColor', 'gray')]
     response = user_client.post('/api/styles', json={
-        'name': 'My classes', 'source': LEGACY_SOURCE, 'classes': classes,
+        'name': 'My classes', 'source': GENERATED_SOURCE, 'classes': classes,
     })
     assert response.status_code == 201
     record = response.json()
     assert record['classes'] == classes
-    assert record['resolved_source'] == compose_global_style([StyleClass(**c) for c in classes], LEGACY_SOURCE)
+    assert record['source'] == GENERATED_SOURCE
+    assert record['resolved_source'] == compose_global_style([StyleClass(**c) for c in classes], GENERATED_SOURCE)
     assert record['warnings'] == []
     fetched = user_client.get(f"/api/styles/{record['id']}")
     assert fetched.status_code == 200

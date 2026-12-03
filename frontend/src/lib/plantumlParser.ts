@@ -1,4 +1,5 @@
 // packages/plantpad/frontend/src/lib/plantumlParser.ts
+import { styleRegions } from './plantumlStyleRegions';
 import {
   type SequenceDiagram, type ClassDiagram, type VisualDiagram,
   type ClassElement, type SequenceParticipant,
@@ -47,7 +48,26 @@ export function extractClassRefs(tokens: readonly string[]): { stereotype?: stri
 }
 
 
-function parseSequence(lines: string[]): SequenceDiagram {
+type DiagramLine = string | { style: string };
+
+// Keep sheets out of the parser without changing their order relative to preserved directives.
+function* diagramLines(lines: DiagramLine[], diagram: VisualDiagram): Generator<string> {
+  // Class and sequence previously ignored legacy directives. Keep simple skinparams
+  // in mixed documents, where moving or losing one could change which rule wins.
+  const mixed = (diagram.type === 'class' || diagram.type === 'sequence')
+    && lines.some(line => typeof line !== 'string');
+  for (const line of lines) {
+    if (typeof line !== 'string') {
+      (diagram.preserved ??= []).push(line.style);
+    } else if (mixed && /^\s*skinparam\s+\w+\s+\S/i.test(line) && !/\{\s*$/.test(line)) {
+      (diagram.preserved ??= []).push(line);
+    } else {
+      yield line;
+    }
+  }
+}
+
+function parseSequence(lines: DiagramLine[]): SequenceDiagram {
   const diagram = emptySequenceDiagram();
   const participantIndex: Record<string, string> = {};
 
@@ -60,7 +80,7 @@ function parseSequence(lines: string[]): SequenceDiagram {
     return id;
   }
 
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, diagram)) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
 
@@ -102,12 +122,12 @@ function parseSequence(lines: string[]): SequenceDiagram {
   return diagram;
 }
 
-function parseClass(lines: string[]): ClassDiagram {
+function parseClass(lines: DiagramLine[]): ClassDiagram {
   const diagram = emptyClassDiagram();
   let current: ClassElement | null = null;
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
+  for (const raw of diagramLines(lines, diagram)) {
+    const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
 
     // class / interface / abstract class / enum
@@ -200,7 +220,7 @@ function splitArgs(input: string): string[] {
 // PlantUML directives we never try to interpret but always preserve verbatim.
 const PRESERVE_LINE_RE = /^\s*(!include|!includesub|!includeurl|!define|!definelong|!undef|!option|!pragma|!startsub|!endsub|!ifdef|!ifndef|!if\b|!elseif|!else|!endif|!log|!assert|!function|!return|!procedure|!endfunction|!endprocedure|skinparam\b|hide\b|show\b|left to right direction|top to bottom direction|scale\b|legend\b)/i;
 
-function parseComponent(lines: string[]): ComponentDiagram {
+function parseComponent(lines: DiagramLine[]): ComponentDiagram {
   const diagram = emptyComponentDiagram();
   diagram.preserved = [];
   const refIndex: Record<string, string> = {}; // name or alias → id
@@ -216,7 +236,7 @@ function parseComponent(lines: string[]): ComponentDiagram {
     return id;
   }
 
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, diagram)) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
 
@@ -392,7 +412,7 @@ function parseComponent(lines: string[]): ComponentDiagram {
 
 // ─── Activity ─────────────────────────────────────────────────────────────
 
-function parseActivity(lines: string[]): ActivityDiagram {
+function parseActivity(lines: DiagramLine[]): ActivityDiagram {
   const d = emptyActivityDiagram();
   d.preserved = [];
   // Stack tracks the latest emitted node in each branch so we can connect sequential nodes.
@@ -410,7 +430,7 @@ function parseActivity(lines: string[]): ActivityDiagram {
     return id;
   }
 
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, d)) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
 
@@ -484,7 +504,7 @@ function parseActivity(lines: string[]): ActivityDiagram {
 
 // ─── State ────────────────────────────────────────────────────────────────
 
-function parseState(lines: string[]): StateDiagram {
+function parseState(lines: DiagramLine[]): StateDiagram {
   const d = emptyStateDiagram();
   d.preserved = [];
   const ref: Record<string, string> = {}; // alias/name → id
@@ -516,7 +536,7 @@ function parseState(lines: string[]): StateDiagram {
     return id;
   }
 
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, d)) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
     if (PRESERVE_LINE_RE.test(line)) { d.preserved!.push(raw); continue; }
@@ -556,7 +576,7 @@ function parseState(lines: string[]): StateDiagram {
 
 // ─── Use case ─────────────────────────────────────────────────────────────
 
-function parseUseCase(lines: string[]): UseCaseDiagram {
+function parseUseCase(lines: DiagramLine[]): UseCaseDiagram {
   const d = emptyUseCaseDiagram();
   d.preserved = [];
   const ref: Record<string, string> = {};
@@ -581,7 +601,7 @@ function parseUseCase(lines: string[]): UseCaseDiagram {
     return id;
   }
 
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, d)) {
     const line = raw.trim();
     if (!line || line.startsWith("'") || line.startsWith('@')) continue;
     if (PRESERVE_LINE_RE.test(line)) { d.preserved!.push(raw); continue; }
@@ -650,12 +670,12 @@ function parseUseCase(lines: string[]): UseCaseDiagram {
 
 // ─── Mindmap ──────────────────────────────────────────────────────────────
 
-function parseMindmap(lines: string[]): MindmapDiagram {
+function parseMindmap(lines: DiagramLine[]): MindmapDiagram {
   const d: MindmapDiagram = { type: 'mindmap', nodes: [], preserved: [] };
   // PlantUML mindmaps use `* label`, `** label`, `***_ label` (left side), etc.
   // Lines on the LEFT side use `*_` `**_` etc. with a trailing underscore on stars.
   const stack: { id: string; depth: number }[] = []; // open ancestors
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, d)) {
     const line = raw.replace(/\r$/, '');
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("'") || /^@(start|end)mindmap/i.test(trimmed)) continue;
@@ -694,7 +714,7 @@ function parseMindmap(lines: string[]): MindmapDiagram {
 
 // ─── Gantt ────────────────────────────────────────────────────────────────
 
-function parseGantt(lines: string[]): GanttDiagram {
+function parseGantt(lines: DiagramLine[]): GanttDiagram {
   const d: GanttDiagram = { type: 'gantt', tasks: [], preserved: [] };
   const ref: Record<string, string> = {};
   function refOf(name: string): string {
@@ -704,7 +724,7 @@ function parseGantt(lines: string[]): GanttDiagram {
     ref[name] = id;
     return id;
   }
-  for (const raw of lines) {
+  for (const raw of diagramLines(lines, d)) {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("'") || /^@(start|end)gantt/i.test(trimmed)) continue;
     if (PRESERVE_LINE_RE.test(trimmed)) { d.preserved!.push(raw); continue; }
@@ -748,8 +768,20 @@ function parseGantt(lines: string[]): GanttDiagram {
 }
 
 export function parsePlantUML(source: string): VisualDiagram | null {
-  const lines = source.split('\n');
-  const type = detectDiagramType(source);
+  const rawLines = source.split('\n');
+  const regions = styleRegions(rawLines);
+  const lines: DiagramLine[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const end = regions.get(i);
+    if (end === undefined) {
+      lines.push(rawLines[i]);
+    } else {
+      lines.push({ style: rawLines.slice(i, end + 1).join('\n') });
+      i = end;
+    }
+  }
+
+  const type = detectDiagramType(lines.filter(line => typeof line === 'string').join('\n'));
   if (type === 'sequence') return parseSequence(lines);
   if (type === 'class') return parseClass(lines);
   if (type === 'component') return parseComponent(lines);

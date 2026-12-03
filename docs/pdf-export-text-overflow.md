@@ -289,9 +289,10 @@ measured; colours have no effect on layout.
 
 ## 10. Fix applied: font-family parity at export time
 
-Before invoking PlantUML, the render and export paths rewrite `*FontName` skinparams in
-the effective source (including injected styles) to the physical family reported by
-`fc-match`, so AWT sizes boxes for the face CairoSVG paints. The saved source is unchanged.
+Before invoking PlantUML, the render and export paths rewrite `*FontName` skinparams and
+`FontName` declarations inside `<style>` blocks in the effective source (including injected
+styles) to the physical family reported by `fc-match`, so AWT sizes boxes for the face
+CairoSVG paints. The saved source is unchanged.
 
 Only families in `RUNTIME_FONT_FAMILIES` are valid targets: DejaVu Sans, DejaVu Serif,
 and DejaVu Sans Mono. A fontconfig match alone is not enough: for example, fontconfig
@@ -335,7 +336,7 @@ border with no clipping at the page edge.
 ### Files
 
 ```text
-backend/app/fonts.py            family resolution + skinparam rewrite (new)
+backend/app/fonts.py            family resolution + font-name rewrite (skinparams + CSS)
 backend/app/renderer.py         rewrite applied to the preview/render path
 backend/app/export.py           rewrite applied to the export path
 backend/tests/test_fonts.py     12 tests, incl. a guard that every preset font resolves

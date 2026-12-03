@@ -136,68 +136,19 @@ const STDLIB_PATHS: Completion[] = [
   { label: 'logos/nginx.puml',      type: 'module', detail: 'Nginx logo' },
 ];
 
-// ── skinparam property keys ───────────────────────────────────────────────────
-const SKINPARAM_KEYS: Completion[] = [
-  { label: 'backgroundColor',               type: 'property', detail: 'Diagram background color' },
-  { label: 'ArrowColor',                    type: 'property', detail: 'Arrow color' },
-  { label: 'ArrowFontColor',                type: 'property', detail: 'Arrow label color' },
-  { label: 'ArrowFontSize',                 type: 'property', detail: 'Arrow label size' },
-  { label: 'ArrowThickness',                type: 'property', detail: 'Arrow stroke width' },
-  { label: 'ActorBackgroundColor',          type: 'property', detail: 'Actor fill' },
-  { label: 'ActorBorderColor',              type: 'property', detail: 'Actor border' },
-  { label: 'ActorFontColor',                type: 'property', detail: 'Actor text' },
-  { label: 'ActorFontSize',                 type: 'property', detail: 'Actor font size' },
-  { label: 'ClassBackgroundColor',          type: 'property', detail: 'Class fill' },
-  { label: 'ClassBorderColor',              type: 'property', detail: 'Class border' },
-  { label: 'ClassFontColor',                type: 'property', detail: 'Class text' },
-  { label: 'ClassFontSize',                 type: 'property', detail: 'Class font size' },
-  { label: 'ClassHeaderBackgroundColor',    type: 'property', detail: 'Class header fill' },
-  { label: 'ClassAttributeBackgroundColor', type: 'property', detail: 'Class attribute fill' },
-  { label: 'ComponentBackgroundColor',      type: 'property', detail: 'Component fill' },
-  { label: 'ComponentBorderColor',          type: 'property', detail: 'Component border' },
-  { label: 'ComponentFontColor',            type: 'property', detail: 'Component text' },
-  { label: 'DatabaseBackgroundColor',       type: 'property', detail: 'Database fill' },
-  { label: 'DatabaseBorderColor',           type: 'property', detail: 'Database border' },
-  { label: 'DefaultFontColor',              type: 'property', detail: 'Default text color' },
-  { label: 'DefaultFontName',               type: 'property', detail: 'Default font family' },
-  { label: 'DefaultFontSize',               type: 'property', detail: 'Default font size' },
-  { label: 'DefaultTextAlignment',          type: 'property', detail: 'left / center / right' },
-  { label: 'FontColor',                     type: 'property', detail: 'Font color' },
-  { label: 'FontName',                      type: 'property', detail: 'Font family' },
-  { label: 'FontSize',                      type: 'property', detail: 'Font size' },
-  { label: 'monochrome',                    type: 'property', detail: 'true / false / reverse' },
-  { label: 'handwritten',                   type: 'property', detail: 'Handwritten style (true/false)' },
-  { label: 'linetype',                      type: 'property', detail: 'ortho / polyline / curved' },
-  { label: 'nodesep',                       type: 'property', detail: 'Node separation' },
-  { label: 'ranksep',                       type: 'property', detail: 'Rank separation' },
-  { label: 'padding',                       type: 'property', detail: 'Internal padding' },
-  { label: 'roundCorner',                   type: 'property', detail: 'Corner radius' },
-  { label: 'dpi',                           type: 'property', detail: 'Output resolution' },
-  { label: 'Shadowing',                     type: 'property', detail: 'true / false' },
-  { label: 'NoteBorderColor',               type: 'property', detail: 'Note border' },
-  { label: 'NoteBackgroundColor',           type: 'property', detail: 'Note fill' },
-  { label: 'NoteFontColor',                 type: 'property', detail: 'Note text' },
-  { label: 'NoteFontSize',                  type: 'property', detail: 'Note font size' },
-  { label: 'PackageBackgroundColor',        type: 'property', detail: 'Package fill' },
-  { label: 'PackageBorderColor',            type: 'property', detail: 'Package border' },
-  { label: 'ParticipantBackgroundColor',    type: 'property', detail: 'Participant fill' },
-  { label: 'ParticipantBorderColor',        type: 'property', detail: 'Participant border' },
-  { label: 'ParticipantFontColor',          type: 'property', detail: 'Participant text' },
-  { label: 'SequenceArrowThickness',        type: 'property', detail: 'Sequence arrow width' },
-  { label: 'SequenceBoxBackgroundColor',    type: 'property', detail: 'Sequence box fill' },
-  { label: 'SequenceBoxBorderColor',        type: 'property', detail: 'Sequence box border' },
-  { label: 'SequenceGroupBackgroundColor',  type: 'property', detail: 'Group header fill' },
-  { label: 'SequenceGroupBorderColor',      type: 'property', detail: 'Group border' },
-  { label: 'SequenceGroupFontColor',        type: 'property', detail: 'Group font' },
-  { label: 'SequenceLifeLineBorderColor',   type: 'property', detail: 'Lifeline border' },
-  { label: 'SequenceLifeLineBackgroundColor', type: 'property', detail: 'Lifeline fill' },
-  { label: 'TitleFontColor',                type: 'property', detail: 'Title text' },
-  { label: 'TitleFontName',                 type: 'property', detail: 'Title font' },
-  { label: 'TitleFontSize',                 type: 'property', detail: 'Title size' },
-  { label: 'TitleBackgroundColor',          type: 'property', detail: 'Title background' },
-  { label: 'TitleBorderRoundCorner',        type: 'property', detail: 'Title corner radius' },
-  { label: 'TitleBorderThickness',          type: 'property', detail: 'Title border width' },
-];
+// ── style sheet widgets and properties ────────────────────────────────────────
+const STYLE_WIDGETS: Completion[] = [
+  'root', 'document', 'element', 'interface', 'group', 'package', 'note',
+  'spotClass', 'spotAbstractClass', 'spotEnum', 'spotInterface', 'arrow',
+  'participant', 'actor', 'lifeline', 'activationBox', 'groupHeader', 'separator',
+  'box', 'activity', 'activityBar', 'diamond', 'circle', 'component', 'database',
+  'cloud', 'node', 'queue', 'state', 'usecase',
+].map(label => ({ label, type: 'class' }));
+
+const STYLE_PROPERTIES: Completion[] = [
+  'BackGroundColor', 'LineColor', 'FontColor', 'FontName', 'FontSize',
+  'LineThickness', 'RoundCorner', 'Shadowing',
+].map(label => ({ label, type: 'property' }));
 
 // ── general keywords with snippet templates ───────────────────────────────────
 const KEYWORD_COMPLETIONS: Completion[] = [
@@ -363,12 +314,20 @@ function plantumlCompletionSource(context: CompletionContext): CompletionResult 
     };
   }
 
-  // 4. skinparam <key> on the same line → property names
-  const skinparamLine = textBefore.match(/^\s*skinparam\s+(\w*)$/i);
-  if (skinparamLine) {
+  // 4. Inside <style>, complete properties after an opening brace, otherwise widgets.
+  const preceding = context.state.sliceDoc(0, context.pos);
+  let inStyle = false;
+  for (const [, open] of preceding.matchAll(/^[ \t]*(<style>)|(<\/style>)/gim)) {
+    inStyle = open !== undefined;
+  }
+  if (inStyle) {
+    const property = textBefore.match(/\b\w+\s*\{[ \t]+(\w*)$/);
+    const word = textBefore.match(/\w+$/)?.[0];
+    if (!property && !word && !context.explicit) return null;
+    const prefix = property?.[1] ?? word ?? '';
     return {
-      from: context.pos - skinparamLine[1].length,
-      options: SKINPARAM_KEYS,
+      from: context.pos - prefix.length,
+      options: property ? STYLE_PROPERTIES : STYLE_WIDGETS,
       validFor: /^\w*$/,
     };
   }

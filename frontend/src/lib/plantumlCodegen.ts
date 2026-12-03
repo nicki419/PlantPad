@@ -11,7 +11,8 @@ import { emittableClassNames } from './visualModel';
  * Class-reference tokens for one element: ` <<pp-a>> <<pp-b>>` in list order,
  * or '' when the element has no (valid) classes. Emitted after the kind/alias
  * and semantic stereotype and before the inline colour, so the documented
- * precedence holds: inline colour > first class on the element > skinparam.
+ * precedence holds: inline colour > first class on the element > generated
+ * widget style rule (CSS) > legacy skinparam.
  */
 export function classRefs(el: ClassCarrier): string {
   return emittableClassNames(el).map((name) => ` <<pp-${name}>>`).join('');
@@ -63,6 +64,7 @@ export function generateSequence(diagram: SequenceDiagram): string {
   const lines: string[] = ['@startuml'];
   if (diagram.title) lines.push(`title ${diagram.title}`);
   lines.push('');
+  if (diagram.preserved?.length) lines.push(...diagram.preserved, '');
   for (const p of diagram.participants) {
     lines.push(generateParticipant(p));
   }
@@ -93,6 +95,7 @@ export function generateClass_(diagram: ClassDiagram): string {
   const lines: string[] = ['@startuml'];
   if (diagram.title) lines.push(`title ${diagram.title}`);
   lines.push('');
+  if (diagram.preserved?.length) lines.push(...diagram.preserved, '');
   for (const c of diagram.classes) {
     lines.push(generateClass(c));
     lines.push('');

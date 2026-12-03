@@ -79,6 +79,17 @@ def test_compose_prepends_sheet_without_altering_legacy():
     assert style_sheet.compose_global_style(classes, None) == sheet
 
 
+def test_compose_prepends_classes_without_altering_generated_css():
+    classes = [make_class()]
+    generated = (
+        "' PlantPad generated style: START\r\n"
+        "<style>\r\nroot { Shadowing 0 }  \r\n</style>\r\n"
+        "' PlantPad generated style: END"
+    )
+    assert style_sheet.compose_global_style([], generated) == generated
+    assert style_sheet.compose_global_style(classes, generated) == style_sheet.serialize_style_sheet(classes) + generated
+
+
 def test_validation_normalizes_name_value_and_scopes():
     original = make_class(' WarN ', [('fontColor', ' red ')], ['USECASE', 'CLASSDIAGRAM', 'usecase'])
     original.description = '  Keep this verbatim  '
