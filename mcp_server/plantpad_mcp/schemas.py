@@ -258,3 +258,7 @@ class RenderPlantumlOutput(BaseModel):
         description="Project-relative path the image was written to, when one was requested.",
     )
     warnings: list[str] = Field(default_factory=list, description="Non-fatal warnings from PlantUML or styling.")
+    caption: str | None = Field(
+        default=None,
+        description="Short human-readable summary of the render, suitable as a tool-result caption.",
+    )

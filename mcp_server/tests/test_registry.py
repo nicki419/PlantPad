@@ -110,6 +110,10 @@ def test_output_schema_carries_the_data_payload():
     assert "FileNode" in file_schema["$defs"]
     assert error_schema() == file_schema["properties"]["error"]
 
+    render = registry.get("render_plantuml")
+    assert render is not None
+    assert "caption" in render.output_schema()["properties"]["data"]["properties"]
+
 
 def test_annotations_flag_destructive_and_read_only_tools():
     registry = build_registry()
@@ -181,8 +185,8 @@ def test_unimplemented_tool_returns_structured_not_implemented(context: ToolCont
     assert error["retryable"] is False
 
 
-def test_every_declared_tool_is_not_implemented_yet(context: ToolContext):
-    """Scaffold guard: flip this test when the implementation tasks land."""
+def test_remaining_stub_tools_return_not_implemented(context: ToolContext):
+    """Keep the structured error contract for the project and file stubs."""
     registry = build_registry()
     arguments = {
         "list_projects": {},
@@ -193,7 +197,6 @@ def test_every_declared_tool_is_not_implemented_yet(context: ToolContext):
         "delete_file": {"project_id": 1, "path": "a.puml"},
         "create_folder": {"project_id": 1, "path": "flows"},
         "delete_folder": {"project_id": 1, "path": "flows", "recursive": True},
-        "render_plantuml": {"source": "@startuml\n@enduml"},
     }
     for name, args in arguments.items():
         assert error_of(call(registry, name, args, context))["code"] == "not_implemented", name

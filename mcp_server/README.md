@@ -9,11 +9,10 @@ SQLite schema, the same workspace/path guards, the same Java + PlantUML render
 pipeline — so files created through MCP show up in the web app immediately and
 renders match the editor preview pixel for pixel.
 
-> **Status: scaffold.** All nine tools are declared with full input/output
-> schemas, but their handlers are not implemented yet: every call returns a
-> structured `not_implemented` error. The tool surface, transport, config and
-> error contract below are stable and are what the implementation work plugs
-> into.
+> `render_plantuml` is implemented end-to-end: it renders SVG or PNG,
+> returns the image inline as base64 or writes it to `output_path`, and reports
+> structured syntax errors. The project and file tools still return structured
+> `not_implemented` errors until their handlers are implemented.
 
 ---
 
@@ -43,8 +42,7 @@ mcp_server/
 
 - Python 3.11+ (the repository and CI use 3.13)
 - Java + the PlantUML jar for rendering (`PLANTPAD_PLANTUML_JAR_PATH`,
-  default `/opt/plantuml/plantuml.jar`) — only needed once `render_plantuml`
-  is implemented
+  default `/opt/plantuml/plantuml.jar`)
 - The backend's Python dependencies, because handlers import `backend/app`
 
 ## Install
@@ -141,7 +139,7 @@ CLI flags shown.
 | Variable | Default | Meaning |
 |---|---|---|
 | `PLANTPAD_MCP_STORAGE_ROOT` | `PLANTPAD_DATA_DIR`, else `<repo>/data` | PlantPad data directory (contains `auth.db` and `projects/`). |
-| `PLANTPAD_MCP_RENDER_OUTPUT_DIR` | `<storage root>/renders` | Where rendered images are written when no `output_path` is given. |
+| `PLANTPAD_MCP_RENDER_OUTPUT_DIR` | `<storage root>/renders` | Reserved for server-side render artifacts. `render_plantuml` returns inline base64 unless `output_path` is set to write into a project. |
 | `PLANTPAD_MCP_LOG_LEVEL` | `INFO` | `DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`, on stderr. |
 | `PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS` | `30` | Default render timeout; also exported to the renderer. |
 | `PLANTPAD_MCP_MAX_SOURCE_BYTES` | `1048576` | Largest accepted PlantUML source. |
@@ -181,7 +179,7 @@ and `structuredContent`, so both text-only and structured clients work.
 | `delete_file` | `project_id: int`, `path: string` | `path`, `type`, `deleted` |
 | `create_folder` | `project_id: int`, `path: string`, `create_parents?: bool = false` | `path`, `type`, `created` |
 | `delete_folder` | `project_id: int`, `path: string`, `recursive?: bool = false` | `path`, `type`, `deleted`, `removed_entries` |
-| `render_plantuml` | `source?: string` XOR `path?: string`, `project_id?: int`, `format?: "svg" \| "png" = "svg"`, `output_path?: string`, `timeout_seconds?: number` | `format`, `mime_type`, `width`, `height`, `byte_size`, `render_ms`, `content_base64`, `output_path`, `warnings[]` |
+| `render_plantuml` | `source?: string` XOR `path?: string`, `project_id?: int`, `format?: "svg" \| "png" = "svg"`, `output_path?: string`, `timeout_seconds?: number` | `format`, `mime_type`, `width`, `height`, `byte_size`, `render_ms`, `content_base64`, `output_path`, `warnings[]`, `caption` |
 
 Notes:
 
@@ -192,9 +190,12 @@ Notes:
 - `delete_project` and `delete_folder` are destructive and annotated as such;
   `delete_project` additionally requires `confirm: true`.
 - `render_plantuml` takes exactly one of `source` / `path` (enforced by the
-  schema) and returns the image inline as base64 unless `output_path` is given.
-  Invalid diagrams fail with `plantuml_syntax_error` and `details.line` when
-  PlantUML reports a line.
+  schema). A project input path must end in `.puml` or `.plantuml`. The result
+  includes a `caption` and returns the image inline as base64 unless
+  `output_path` is given, which must end in `.svg` or `.png` to match `format`.
+  The render timeout and source-size limit are configurable. Invalid diagrams
+  fail with `plantuml_syntax_error` and `details.line` when PlantUML reports a
+  line.
 - `create_file` only creates parent folders with `create_parents: true` and
   only replaces existing files with `overwrite: true`.
 
@@ -261,5 +262,7 @@ The suite covers config parsing and validation, schema/annotation generation,
 argument validation, the error contract, the CLI, the `backend/app` bridge, and
 a real end-to-end session: it spawns `python -m plantpad_mcp` over stdio,
 performs `initialize` and `tools/list`, and asserts every unimplemented tool
-returns a structured `not_implemented` error. All tests run against temporary
-storage roots (`tmp_path`), never the real `data/` directory.
+returns a structured `not_implemented` error. Render integration tests use a
+real PlantUML jar; set `PLANTPAD_TEST_PLANTUML_JAR` to select it. Tests requiring
+it are skipped if the jar is absent. All tests run against temporary storage
+roots (`tmp_path`), never the real `data/` directory.
