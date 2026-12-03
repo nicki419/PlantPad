@@ -14,7 +14,7 @@ from passlib.context import CryptContext
 from . import alerts
 from . import microsoft_auth
 from .config import settings
-from .database import get_db
+from .database import find_user_by_email, get_db
 from .email import send_google_linked, send_google_welcome, send_password_reset
 from .models import (
     AcceptInviteRequest, LoginRequest, PasswordResetComplete, PasswordResetRequest,
@@ -62,10 +62,7 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 @router.post('/login')
 def login(payload: LoginRequest, response: Response) -> UserResponse:
     with get_db() as conn:
-        row = conn.execute(
-            'SELECT id, email, display_name, password_hash, role FROM users WHERE email = ?',
-            (payload.email.lower().strip(),)
-        ).fetchone()
+        row = find_user_by_email(conn, payload.email)
     # A Google-bootstrapped admin has no password_hash yet; treat it as bad
     # credentials instead of letting passlib blow up on None.
     if not row or not row['password_hash'] or not pwd_ctx.verify(payload.password, row['password_hash']):
@@ -191,20 +188,22 @@ def password_reset_complete(payload: PasswordResetComplete, response: Response) 
 
 @router.post('/accept-invite', response_model=UserResponse)
 def accept_invite(payload: AcceptInviteRequest, response: Response) -> UserResponse:
+    now = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
         invite = conn.execute(
             'SELECT id, email, role FROM invites WHERE token = ? AND accepted_at IS NULL',
             (payload.token,)
         ).fetchone()
-    if not invite:
-        raise HTTPException(status_code=404, detail='Invalid or already used invite token')
-    now = datetime.now(timezone.utc).isoformat()
-    with get_db() as conn:
-        conn.execute(
+        if not invite:
+            raise HTTPException(status_code=404, detail='Invalid or already used invite token')
+        if find_user_by_email(conn, invite['email']):
+            raise HTTPException(status_code=409, detail='A user with this email already exists')
+        user_id = conn.execute(
             'INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
             (invite['email'], payload.display_name, pwd_ctx.hash(payload.password), invite['role'], now)
-        )
-        user_id = conn.execute('SELECT id FROM users WHERE email = ?', (invite['email'],)).fetchone()['id']
+        ).lastrowid
+        assert user_id is not None
         conn.execute('UPDATE invites SET accepted_at = ? WHERE id = ?', (now, invite['id']))
     token = _make_token(user_id)
     exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
@@ -322,16 +321,17 @@ async def google_oauth_callback(
 
     now = datetime.now(timezone.utc).isoformat()
     is_newly_linked = False
+    is_new_user = False
     with get_db() as conn:
-        existing = conn.execute(
-            'SELECT id, email, role, google_id FROM users WHERE lower(email) = ? OR google_id = ?',
-            (google_email, google_sub),
-        ).fetchone()
+        conn.execute('BEGIN IMMEDIATE')
+        # Prefer an already linked Google subject, then fall back to email.
+        existing = conn.execute('SELECT * FROM users WHERE google_id = ?', (google_sub,)).fetchone()
+        existing = existing or find_user_by_email(conn, google_email)
 
         if existing:
             user_id = existing['id']
-            if not existing['google_id']:
-                # Link Google ID to existing account (covers email-only invite + password account flows).
+            if not existing['google_id'] and google_email == existing['email'].lower():
+                # Link primary-email sign-ins only. An alias grants revocable access by email.
                 conn.execute(
                     'UPDATE users SET google_id = ?, last_login = ? WHERE id = ?',
                     (google_sub, now, user_id),
@@ -346,17 +346,18 @@ async def google_oauth_callback(
                 (google_email,),
             ).fetchone()
             if invite is None:
-                # Block unknown Google accounts — only invited users get in.
                 return RedirectResponse(url=f'{app_root}/?auth_error=not_invited')
-            conn.execute(
+            user_id = conn.execute(
                 'INSERT INTO users (email, display_name, google_id, role, created_at, last_login) VALUES (?, ?, ?, ?, ?, ?)',
                 (google_email, google_name, google_sub, invite['role'], now, now),
-            )
-            user_id = conn.execute('SELECT id FROM users WHERE lower(email) = ?', (google_email,)).fetchone()['id']
+            ).lastrowid
+            assert user_id is not None
             conn.execute('UPDATE invites SET accepted_at = ? WHERE id = ?', (now, invite['id']))
-            send_google_welcome(google_email)
+            is_new_user = True
 
-    if is_newly_linked:
+    if is_new_user:
+        send_google_welcome(google_email)
+    elif is_newly_linked:
         send_google_linked(google_email)
 
     # Issue session cookie + redirect home.
@@ -421,14 +422,16 @@ def _microsoft_user(claims: dict, email: str, now: str) -> int | None:
         raise microsoft_auth.MicrosoftAuthError('invalid_id_token')
     with get_db() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        existing = conn.execute('''
-            SELECT id, microsoft_id FROM users WHERE lower(email) = ? OR microsoft_id = ?
-            ORDER BY microsoft_id IS NOT ? LIMIT 1
-        ''', (email, subject, subject)).fetchone()
+        existing = conn.execute('SELECT * FROM users WHERE microsoft_id = ?', (subject,)).fetchone()
+        existing = existing or find_user_by_email(conn, email)
         if existing:
+            user_id = existing['id']
+            if email != existing['email'].lower():
+                # Do not let an alias create or replace a permanent subject link.
+                conn.execute('UPDATE users SET last_login = ? WHERE id = ?', (now, user_id))
+                return user_id
             if existing['microsoft_id'] not in (None, '', subject):
                 raise microsoft_auth.MicrosoftAuthError('invalid_id_token')
-            user_id = existing['id']
             conn.execute('UPDATE users SET microsoft_id = ?, last_login = ? WHERE id = ?',
                          (subject, now, user_id))
             return user_id

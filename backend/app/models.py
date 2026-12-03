@@ -141,6 +141,13 @@ class UserResponse(BaseModel):
     has_google: bool = False
     avatar_url: str | None = None
 
+class UserEmailRequest(BaseModel):
+    email: str
+
+class UserEmailResponse(BaseModel):
+    email: str
+    primary: bool
+
 class InviteRequest(BaseModel):
     email: str
     role: str = 'user'

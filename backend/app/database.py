@@ -120,6 +120,16 @@ def get_db():
     finally:
         conn.close()
 
+def find_user_by_email(conn: sqlite3.Connection, email: str) -> sqlite3.Row | None:
+    email = email.strip().lower()
+    return conn.execute('''
+        SELECT * FROM users
+        WHERE email = ? COLLATE NOCASE
+           OR id = (SELECT user_id FROM user_emails WHERE email = ? COLLATE NOCASE)
+        ORDER BY (email = ? COLLATE NOCASE) DESC, id LIMIT 1
+    ''', (email, email, email)).fetchone()
+
+
 def init_db() -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with get_db() as conn:

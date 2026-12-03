@@ -1,5 +1,6 @@
 import secrets
 import shutil
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -8,9 +9,12 @@ from passlib.context import CryptContext
 
 from .auth import require_admin, get_current_user
 from .config import settings
-from .database import get_db
+from .database import find_user_by_email, get_db
 from .email import send_welcome_password, send_welcome_google_only
-from .models import StorageOverview, UserStorageStats, InviteRequest, InviteResponse, UserResponse
+from .models import (
+    InviteRequest, InviteResponse, StorageOverview, UserEmailRequest, UserEmailResponse,
+    UserResponse, UserStorageStats,
+)
 from .security import resolve_workspace_file
 
 router = APIRouter(prefix='/api/admin', tags=['admin'])
@@ -88,50 +92,96 @@ def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
     ]
 
 
+def _user_primary_email(conn: sqlite3.Connection, user_id: int) -> str:
+    row = conn.execute('SELECT email FROM users WHERE id = ?', (user_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='User not found')
+    return row['email']
+
+
+@router.get('/users/{user_id}/emails', response_model=list[UserEmailResponse])
+def list_user_emails(user_id: int, admin: dict = Depends(require_admin)) -> list[UserEmailResponse]:
+    with get_db() as conn:
+        primary = _user_primary_email(conn, user_id)
+        rows = conn.execute('''
+            SELECT email FROM user_emails WHERE user_id = ? AND email <> ? COLLATE NOCASE
+            ORDER BY email COLLATE NOCASE
+        ''', (user_id, primary)).fetchall()
+    return [UserEmailResponse(email=primary, primary=True),
+            *(UserEmailResponse(email=row['email'], primary=False) for row in rows)]
+
+
+@router.post('/users/{user_id}/emails', response_model=UserEmailResponse, status_code=201)
+def add_user_email(user_id: int, payload: UserEmailRequest, admin: dict = Depends(require_admin)) -> UserEmailResponse:
+    email = payload.email.lower().strip()
+    local, separator, domain = email.partition('@')
+    if not (local and separator and domain) or '@' in domain or any(c.isspace() for c in email):
+        raise HTTPException(status_code=400, detail='Valid email required')
+    with get_db() as conn:
+        # Reserve the write lock before checking ownership across both tables.
+        conn.execute('BEGIN IMMEDIATE')
+        _user_primary_email(conn, user_id)
+        if find_user_by_email(conn, email):
+            raise HTTPException(status_code=409, detail='A user with this email already exists')
+        conn.execute('INSERT INTO user_emails (user_id, email, created_at) VALUES (?, ?, ?)',
+                     (user_id, email, datetime.now(timezone.utc).isoformat()))
+    return UserEmailResponse(email=email, primary=False)
+
+
+@router.delete('/users/{user_id}/emails')
+def delete_user_email(user_id: int, email: str, admin: dict = Depends(require_admin)) -> dict:
+    email = email.lower().strip()
+    with get_db() as conn:
+        primary = _user_primary_email(conn, user_id)
+        if email == primary.lower():
+            raise HTTPException(status_code=400, detail='Cannot remove the primary email')
+        result = conn.execute('DELETE FROM user_emails WHERE user_id = ? AND email = ? COLLATE NOCASE',
+                              (user_id, email))
+        if not result.rowcount:
+            raise HTTPException(status_code=404, detail='Email alias not found')
+    return {'ok': True}
+
+
 @router.post('/users/invite', response_model=InviteResponse, status_code=201)
 def invite_user(payload: InviteRequest, admin: dict = Depends(require_admin)) -> InviteResponse:
     email = payload.email.lower().strip()
     if not email or '@' not in email:
         raise HTTPException(status_code=400, detail='Valid email required')
     now = datetime.now(timezone.utc).isoformat()
-
-    if payload.password:
-        # Flow B: admin sets initial password. Create user immediately, send welcome email.
-        with get_db() as conn:
-            existing = conn.execute('SELECT id FROM users WHERE lower(email) = ?', (email,)).fetchone()
-            if existing:
-                raise HTTPException(status_code=409, detail='A user with this email already exists')
-            # Wipe any stale invite row for this email so re-inviting after delete works.
-            conn.execute('DELETE FROM invites WHERE lower(email) = ?', (email,))
-            conn.execute(
-                'INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
-                (email, None, _pwd_ctx.hash(payload.password), payload.role, now),
-            )
-            user_id = conn.execute('SELECT id FROM users WHERE lower(email) = ?', (email,)).fetchone()['id']
-        send_welcome_password(email, payload.password)
-        return InviteResponse(id=user_id, email=email, role=payload.role, token='', accepted=True)
-
-    # Flow A: email-only invite. Generate token, user picks Google or password on accept.
-    token = secrets.token_urlsafe(32)
+    password = payload.password
     with get_db() as conn:
-        existing_user = conn.execute('SELECT id FROM users WHERE lower(email) = ?', (email,)).fetchone()
-        if existing_user:
+        conn.execute('BEGIN IMMEDIATE')
+        if find_user_by_email(conn, email):
             raise HTTPException(status_code=409, detail='A user with this email already exists')
-        existing_invite = conn.execute(
-            'SELECT id, accepted_at FROM invites WHERE lower(email) = ?', (email,)
-        ).fetchone()
-        if existing_invite and existing_invite['accepted_at'] is None:
-            raise HTTPException(status_code=409, detail='Invite already exists for this email')
-        # Replace any orphaned accepted-invite row (user was deleted) with a fresh invite.
-        if existing_invite:
-            conn.execute('DELETE FROM invites WHERE id = ?', (existing_invite['id'],))
-        conn.execute(
-            'INSERT INTO invites (email, token, role, created_at) VALUES (?, ?, ?, ?)',
-            (email, token, payload.role, now)
-        )
-        row = conn.execute('SELECT id FROM invites WHERE token = ?', (token,)).fetchone()
-    send_welcome_google_only(email, accept_token=token)
-    return InviteResponse(id=row['id'], email=email, role=payload.role, token=token, accepted=False)
+        if password:
+            # Flow B: create a password account immediately.
+            conn.execute('DELETE FROM invites WHERE lower(email) = ?', (email,))
+            record_id = conn.execute(
+                'INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
+                (email, None, _pwd_ctx.hash(password), payload.role, now),
+            ).lastrowid
+            token = ''
+        else:
+            # Flow A: email-only invite; the user picks a sign-in method when accepting.
+            token = secrets.token_urlsafe(32)
+            existing_invite = conn.execute(
+                'SELECT id, accepted_at FROM invites WHERE lower(email) = ?', (email,)
+            ).fetchone()
+            if existing_invite and existing_invite['accepted_at'] is None:
+                raise HTTPException(status_code=409, detail='Invite already exists for this email')
+            # Replace any orphaned accepted-invite row (user was deleted) with a fresh invite.
+            if existing_invite:
+                conn.execute('DELETE FROM invites WHERE id = ?', (existing_invite['id'],))
+            record_id = conn.execute(
+                'INSERT INTO invites (email, token, role, created_at) VALUES (?, ?, ?, ?)',
+                (email, token, payload.role, now),
+            ).lastrowid
+        assert record_id is not None
+    if password:
+        send_welcome_password(email, password)
+    else:
+        send_welcome_google_only(email, accept_token=token)
+    return InviteResponse(id=record_id, email=email, role=payload.role, token=token, accepted=bool(password))
 
 
 @router.get('/users/invites', response_model=list[InviteResponse])
