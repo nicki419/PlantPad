@@ -153,6 +153,16 @@ def _select_project(conn, project_id: int):
 @router.get('', response_model=list[ProjectOut])
 def list_projects(include_archived: bool = False, user: dict = Depends(get_current_user)) -> list[ProjectOut]:
     _ensure_personal_project(user)
+    return list_projects_for_user(user, include_archived)
+
+
+def list_projects_for_user(user: dict, include_archived: bool = False) -> list[ProjectOut]:
+    """Projects the user owns or is a member of, without changing any state.
+
+    Split out of the route so read-only callers (the MCP server) can list
+    projects without triggering the first-visit 'My Diagrams' bootstrap that
+    ``_ensure_personal_project`` performs for the web app.
+    """
     with get_db() as conn:
         rows = conn.execute(
             '''
