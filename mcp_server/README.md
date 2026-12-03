@@ -10,10 +10,12 @@ pipeline — so files created through MCP show up in the web app immediately and
 renders match the editor preview pixel for pixel.
 
 > **Status: partially implemented.** The project tools (`list_projects`,
-> `create_project`, `delete_project`) are live and covered by tests. The file and
-> render tools are still declared without handlers: calling one returns a
-> structured `not_implemented` error. The tool surface, transport, config and
-> error contract below are stable and are what the remaining implementation work
+> `create_project`, `delete_project`) and the file/folder tools (`list_files`,
+> `read_file`, `create_file`, `rename_file`, `delete_file`, `create_folder`,
+> `delete_folder`) are live and covered by tests. `render_plantuml` is still
+> declared without a handler: calling it returns a structured
+> `not_implemented` error. The tool surface, transport, config and error
+> contract below are stable and are what the remaining implementation work
 > plugs into.
 
 ---
@@ -33,8 +35,8 @@ mcp_server/
 │   ├── server.py       MCP Server assembly + stdio runner + CLI
 │   └── tools/
 │       ├── projects.py list_projects, create_project, delete_project
-│       ├── files.py    list_files, create_file, delete_file,
-│       │               create_folder, delete_folder
+│       ├── files.py    list_files, read_file, create_file, rename_file,
+│       │               delete_file, create_folder, delete_folder
 │       └── render.py   render_plantuml
 ├── tests/              unit, CLI, bridge and end-to-end stdio tests
 └── pyproject.toml
@@ -178,10 +180,12 @@ and `structuredContent`, so both text-only and structured clients work.
 | `create_project` | `name: string` (1–120 chars) | `id`, `name`, `path`, `created_at` |
 | `delete_project` | `project_id: int`, `confirm: bool` (must be `true`) | `id`, `name`, `deleted` |
 | `list_files` | `project_id: int`, `path?: string`, `recursive?: bool = true` | `project_id`, `path`, `nodes[]` (`type`, `name`, `path`, `size`, `modified`, `children`), `file_count`, `folder_count` |
+| `read_file` | `project_id: int`, `path: string` | `path`, `type`, `size`, `modified`, `content` |
 | `create_file` | `project_id: int`, `path: string`, `content?: string = ""`, `create_parents?: bool = false`, `overwrite?: bool = false` | `path`, `type`, `size`, `modified`, `created` |
-| `delete_file` | `project_id: int`, `path: string` | `path`, `type`, `deleted` |
-| `create_folder` | `project_id: int`, `path: string`, `create_parents?: bool = false` | `path`, `type`, `created` |
-| `delete_folder` | `project_id: int`, `path: string`, `recursive?: bool = false` | `path`, `type`, `deleted`, `removed_entries` |
+| `rename_file` | `project_id: int`, `path: string`, `new_path: string`, `create_parents?: bool = false` | `path`, `previous_path`, `type`, `size`, `modified` |
+| `delete_file` | `project_id: int`, `path: string` | `path`, `type`, `deleted`, `size`, `modified` |
+| `create_folder` | `project_id: int`, `path: string`, `create_parents?: bool = false` | `path`, `type`, `created`, `size`, `modified` |
+| `delete_folder` | `project_id: int`, `path: string`, `recursive?: bool = false` | `path`, `type`, `deleted`, `removed_entries`, `size`, `modified` |
 | `render_plantuml` | `source?: string` XOR `path?: string`, `project_id?: int`, `format?: "svg" \| "png" = "svg"`, `output_path?: string`, `timeout_seconds?: number` | `format`, `mime_type`, `width`, `height`, `byte_size`, `render_ms`, `content_base64`, `output_path`, `warnings[]` |
 
 Notes:
@@ -205,8 +209,26 @@ Notes:
   it once with `PLANTPAD_ADMIN_EMAIL` set.
 - All paths are project-relative POSIX paths. Absolute paths, `..`, hidden
   `.folder` components and disallowed extensions are rejected (the reused
-  `backend/app/security.py` guard), so a client cannot escape the project or
-  write outside PlantPad's data directory.
+  `backend/app/security.py` guard), which also resolves symlinks and refuses any
+  that lead outside the project, so a client cannot escape the project or write
+  outside PlantPad's data directory.
+- File tools reuse `backend/app/workspace.py`, so `list_files` sees (and
+  `create_file` writes into) exactly the tree the app's sidebar shows. `list_files`
+  reports `size`/`modified` per entry, hides hidden entries and file types the
+  editor does not open, and nests children when `recursive` (the default).
+- Read-only calls (`list_files`, `read_file`) need viewer access; every mutating
+  call needs editor/owner, using the same project ACL as the HTTP API
+  (`forbidden` otherwise, `not_found` for projects the user cannot see).
+- `create_folder` and `rename_file` honour `create_parents` just like
+  `create_file`: a missing parent is `not_found`, and a component that is
+  already a file is `conflict`. Creating an existing path is `conflict`.
+- `delete_folder` refuses a non-empty folder with `validation_failed` unless
+  `recursive: true`; `removed_entries` reports how many files and folders went
+  with it. Missing paths (or a folder where a file is expected and vice versa)
+  are structured `not_found` errors, never a crash.
+- Overwriting a file (`overwrite: true`) snapshots the previous content through
+  `workspace.write_file`, so the app's version-history endpoint keeps working
+  for MCP edits.
 - `delete_project` and `delete_folder` are destructive and annotated as such;
   `delete_project` additionally requires `confirm: true`.
 - `render_plantuml` takes exactly one of `source` / `path` (enforced by the
@@ -228,7 +250,8 @@ list is embedded in each tool's `outputSchema`.
 ## Adding or implementing a tool
 
 A tool group is one module under `plantpad_mcp/tools/`. Registration is
-declarative — the entrypoint never changes:
+declarative — the entrypoint never changes. The real `read_file` in
+`tools/files.py` has this shape:
 
 ```python
 # plantpad_mcp/tools/files.py
@@ -278,9 +301,11 @@ mcp_server/.venv/bin/python -m pytest mcp_server
 The suite covers config parsing and validation, schema/annotation generation,
 argument validation, the error contract, the CLI, the `backend/app` bridge, the
 project tools against a real temporary SQLite database (create → list → delete →
-list, duplicate names, the `confirm` gate, archived projects), and a real
-end-to-end session: it spawns `python -m plantpad_mcp` over stdio, performs
-`initialize` and `tools/list`, drives the project round-trip over the protocol,
-and asserts still-unimplemented tools return a structured `not_implemented`
-error. All tests run against temporary storage roots (`tmp_path`), never the real
-`data/` directory.
+list, duplicate names, the `confirm` gate, archived projects), the file/folder
+tools (nesting, file-in-folder creation, `create_parents`/`overwrite`, version
+snapshots, traversal and symlink escapes, recursive vs non-recursive folder
+delete, missing-path errors, ACLs), and real end-to-end sessions: they spawn
+`python -m plantpad_mcp` over stdio, perform `initialize` and `tools/list`, drive
+the project and file round-trips over the protocol, and assert the remaining
+unimplemented tool returns a structured `not_implemented` error. All tests run
+against temporary storage roots (`tmp_path`), never the real `data/` directory.

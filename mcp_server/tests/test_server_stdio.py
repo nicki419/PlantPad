@@ -18,7 +18,9 @@ REQUIRED_TOOLS = {
     "create_project",
     "delete_project",
     "list_files",
+    "read_file",
     "create_file",
+    "rename_file",
     "delete_file",
     "create_folder",
     "delete_folder",
@@ -87,18 +89,13 @@ def test_tools_list_contains_every_declared_tool(tmp_path: Path):
 
 def test_unimplemented_tools_return_clean_structured_errors(tmp_path: Path):
     async def body(session: ClientSession, init: types.InitializeResult) -> None:
-        result = await session.call_tool("list_files", {"project_id": 1})
+        result = await session.call_tool("render_plantuml", {"source": "@startuml\n@enduml"})
         assert result.isError is True
         payload = json.loads(result.content[0].text)
         assert payload["ok"] is False
-        assert payload["tool"] == "list_files"
+        assert payload["tool"] == "render_plantuml"
         assert payload["error"]["code"] == "not_implemented"
         assert result.structuredContent == payload
-
-        result = await session.call_tool("create_file", {"project_id": 1, "path": "demo.puml"})
-        assert result.isError is True
-        assert result.structuredContent is not None
-        assert result.structuredContent["error"]["code"] == "not_implemented"
 
     with_server(tmp_path / "data", body)
 
@@ -164,10 +161,97 @@ def test_bad_arguments_and_unknown_tools_are_structured_errors(tmp_path: Path):
     with_server(tmp_path / "data", body)
 
 
+def test_file_tools_round_trip_over_stdio(tmp_path: Path):
+    """create folder -> file in it -> read -> list -> rename -> delete, over real MCP."""
+
+    async def body(session: ClientSession, init: types.InitializeResult) -> None:
+        created_project = await session.call_tool("create_project", {"name": "Files E2E"})
+        assert created_project.isError is False, created_project.content
+        project_id = created_project.structuredContent["data"]["id"]
+        diagrams = tmp_path / "data" / f"projects/{project_id}/diagrams"
+
+        folder = await session.call_tool(
+            "create_folder", {"project_id": project_id, "path": "flows/sub"}
+        )
+        assert folder.isError is True
+        assert folder.structuredContent["error"]["code"] == "not_found"
+
+        folder = await session.call_tool(
+            "create_folder",
+            {"project_id": project_id, "path": "flows/sub", "create_parents": True},
+        )
+        assert folder.isError is False, folder.content
+        assert folder.structuredContent["data"]["path"] == "flows/sub"
+        assert (diagrams / "flows" / "sub").is_dir()
+
+        source = "@startuml\nAlice -> Bob: hi\n@enduml\n"
+        created = await session.call_tool(
+            "create_file",
+            {"project_id": project_id, "path": "flows/sub/login.puml", "content": source},
+        )
+        assert created.isError is False, created.content
+        file_data = created.structuredContent["data"]
+        assert file_data["size"] == len(source.encode("utf-8"))
+        assert (diagrams / "flows" / "sub" / "login.puml").read_text(encoding="utf-8") == source
+
+        read = await session.call_tool(
+            "read_file", {"project_id": project_id, "path": "flows/sub/login.puml"}
+        )
+        assert read.isError is False, read.content
+        assert read.structuredContent["data"]["content"] == source
+
+        listed = await session.call_tool("list_files", {"project_id": project_id})
+        listing = listed.structuredContent["data"]
+        assert listing["file_count"] == 1
+        assert listing["folder_count"] == 2
+        assert listing["nodes"][0]["path"] == "flows"
+        assert listing["nodes"][0]["children"][0]["path"] == "flows/sub"
+
+        renamed = await session.call_tool(
+            "rename_file",
+            {
+                "project_id": project_id,
+                "path": "flows/sub/login.puml",
+                "new_path": "flows/login.puml",
+            },
+        )
+        assert renamed.isError is False, renamed.content
+        assert renamed.structuredContent["data"]["path"] == "flows/login.puml"
+
+        traversal = await session.call_tool(
+            "create_file",
+            {"project_id": project_id, "path": "../escape.puml", "content": source},
+        )
+        assert traversal.isError is True
+        assert traversal.structuredContent["error"]["code"] == "invalid_arguments"
+        assert not (tmp_path / "data" / "escape.puml").exists()
+
+        refused = await session.call_tool(
+            "delete_folder", {"project_id": project_id, "path": "flows"}
+        )
+        assert refused.isError is True
+        assert refused.structuredContent["error"]["code"] == "validation_failed"
+
+        deleted = await session.call_tool(
+            "delete_folder", {"project_id": project_id, "path": "flows", "recursive": True}
+        )
+        assert deleted.isError is False, deleted.content
+        assert deleted.structuredContent["data"]["removed_entries"] == 2
+        assert not (diagrams / "flows").exists()
+
+        missing = await session.call_tool(
+            "delete_file", {"project_id": project_id, "path": "flows/login.puml"}
+        )
+        assert missing.isError is True
+        assert missing.structuredContent["error"]["code"] == "not_found"
+
+    with_server(tmp_path / "data", body, extra_env={"PLANTPAD_ADMIN_EMAIL": "mcp-files@example.com"})
+
+
 def test_two_sessions_can_run_against_different_roots(tmp_path: Path):
     async def first(session: ClientSession, init: types.InitializeResult) -> None:
         listed = await session.list_tools()
-        assert len(listed.tools) == 9
+        assert len(listed.tools) == 11
 
     with_server(tmp_path / "one", first)
     with_server(tmp_path / "two", first)

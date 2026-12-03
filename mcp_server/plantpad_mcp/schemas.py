@@ -161,6 +161,10 @@ class DeleteFileOutput(BaseModel):
     path: PathString = Field(description="Project-relative path that was removed.")
     type: Literal["file"] = Field(default="file", description="Always 'file'.")
     deleted: Literal[True] = Field(default=True, description="Always true on success.")
+    size: int | None = Field(default=None, description="Size in bytes the file had before deletion.")
+    modified: str | None = Field(
+        default=None, description="ISO-8601 modification timestamp the file had before deletion."
+    )
 
 
 class CreateFolderInput(_Input):
@@ -176,6 +180,10 @@ class CreateFolderOutput(BaseModel):
     path: PathString = Field(description="Project-relative path of the folder.")
     type: Literal["folder"] = Field(default="folder", description="Always 'folder'.")
     created: Literal[True] = Field(default=True, description="Always true on success.")
+    size: int | None = Field(default=None, description="Always null: folders have no size.")
+    modified: str | None = Field(
+        default=None, description="ISO-8601 modification timestamp of the created folder."
+    )
 
 
 class DeleteFolderInput(_Input):
@@ -195,6 +203,44 @@ class DeleteFolderOutput(BaseModel):
     type: Literal["folder"] = Field(default="folder", description="Always 'folder'.")
     deleted: Literal[True] = Field(default=True, description="Always true on success.")
     removed_entries: int = Field(default=0, description="Number of files and folders removed with it.")
+    size: int | None = Field(default=None, description="Always null: folders have no size.")
+    modified: str | None = Field(
+        default=None, description="ISO-8601 modification timestamp the folder had before deletion."
+    )
+
+
+class ReadFileInput(_Input):
+    project_id: int = Field(ge=1, description="Project containing the file.")
+    path: PathString = Field(min_length=1, description="Project-relative path of the file to read.")
+
+
+class ReadFileOutput(BaseModel):
+    path: PathString = Field(description="Project-relative path of the file that was read.")
+    type: Literal["file"] = Field(default="file", description="Always 'file'.")
+    size: int = Field(description="File size in bytes.")
+    modified: str = Field(description="ISO-8601 modification timestamp.")
+    content: str = Field(description="UTF-8 file contents (PlantUML source, Markdown or plain text).")
+
+
+class RenameFileInput(_Input):
+    project_id: int = Field(ge=1, description="Project containing the file.")
+    path: PathString = Field(min_length=1, description="Project-relative path of the file to rename.")
+    new_path: PathString = Field(
+        min_length=1,
+        description="Project-relative path the file should move to, for example 'archive/login.puml'.",
+    )
+    create_parents: bool = Field(
+        default=False,
+        description="Create missing parent folders of 'new_path'. When false, a missing parent is an error.",
+    )
+
+
+class RenameFileOutput(BaseModel):
+    path: PathString = Field(description="Project-relative path the file now has.")
+    previous_path: PathString = Field(description="Project-relative path the file had before the rename.")
+    type: Literal["file"] = Field(default="file", description="Always 'file'.")
+    size: int = Field(description="Size of the renamed file in bytes.")
+    modified: str = Field(description="ISO-8601 modification timestamp.")
 
 
 # ---------------------------------------------------------------------------

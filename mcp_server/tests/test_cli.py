@@ -43,7 +43,7 @@ def test_check_prints_effective_config(tmp_path: Path):
     assert payload["transport"] == "stdio"
     assert payload["storage_root"] == str(root.resolve())
     assert payload["render_output_dir"] == str(root.resolve() / "renders")
-    assert payload["tool_count"] == 9
+    assert payload["tool_count"] == 11
     assert "Traceback" not in result.stderr
 
 
@@ -52,13 +52,15 @@ def test_list_tools_emits_a_complete_catalogue(tmp_path: Path):
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     tools = payload["tools"]
-    assert len(tools) == 9
+    assert len(tools) == 11
     assert [tool["name"] for tool in tools] == [
         "list_projects",
         "create_project",
         "delete_project",
         "list_files",
+        "read_file",
         "create_file",
+        "rename_file",
         "delete_file",
         "create_folder",
         "delete_folder",

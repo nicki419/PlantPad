@@ -21,7 +21,9 @@ REQUIRED_TOOLS = [
     "create_project",
     "delete_project",
     "list_files",
+    "read_file",
     "create_file",
+    "rename_file",
     "delete_file",
     "create_folder",
     "delete_folder",
@@ -50,7 +52,7 @@ def error_of(result: Any) -> dict[str, Any]:
 def test_required_tools_are_registered():
     registry = build_registry()
     assert registry.tool_names == REQUIRED_TOOLS
-    assert len(registry) == 9
+    assert len(registry) == 11
 
 
 def test_every_tool_is_fully_documented():
@@ -120,6 +122,7 @@ def test_annotations_flag_destructive_and_read_only_tools():
         return tool.annotations
 
     assert annotations("list_projects").readOnlyHint is True
+    assert annotations("read_file").readOnlyHint is True
     assert annotations("delete_project").destructiveHint is True
     assert annotations("delete_folder").destructiveHint is True
     assert annotations("create_file").readOnlyHint is False
@@ -174,31 +177,37 @@ def test_register_rejects_duplicates():
 
 
 def test_unimplemented_tool_returns_structured_not_implemented(context: ToolContext):
-    result = call(build_registry(), "list_files", {"project_id": 1}, context)
+    result = call(build_registry(), "render_plantuml", {"source": "@startuml\n@enduml"}, context)
     error = error_of(result)
     assert error["code"] == "not_implemented"
-    assert error["details"]["tool"] == "list_files"
+    assert error["details"]["tool"] == "render_plantuml"
     assert error["retryable"] is False
 
 
 def test_tools_still_waiting_for_a_handler_return_not_implemented(context: ToolContext):
-    """Scaffold guard: shrink this set as the file and render tasks land."""
+    """Scaffold guard: shrink this set as the remaining tasks land."""
     registry = build_registry()
     arguments = {
-        "list_files": {"project_id": 1},
-        "create_file": {"project_id": 1, "path": "a.puml"},
-        "delete_file": {"project_id": 1, "path": "a.puml"},
-        "create_folder": {"project_id": 1, "path": "flows"},
-        "delete_folder": {"project_id": 1, "path": "flows", "recursive": True},
         "render_plantuml": {"source": "@startuml\n@enduml"},
     }
     for name, args in arguments.items():
         assert error_of(call(registry, name, args, context))["code"] == "not_implemented", name
 
 
-def test_project_tools_are_implemented():
+def test_project_and_file_tools_are_implemented():
     registry = build_registry()
-    for name in ("list_projects", "create_project", "delete_project"):
+    for name in (
+        "list_projects",
+        "create_project",
+        "delete_project",
+        "list_files",
+        "read_file",
+        "create_file",
+        "rename_file",
+        "delete_file",
+        "create_folder",
+        "delete_folder",
+    ):
         spec = registry.get(name)
         assert spec is not None
         assert spec.implemented is True, name
