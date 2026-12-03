@@ -510,3 +510,29 @@ the suite runs there too; locally both PDF tests skip with an explicit reason wh
 The rasterised pages inspected above are committed under
 `docs/repro/pdf-text-overflow/artifacts-verify/` (`<fixture>.pdf-raster.png`, 150 dpi from
 the exported PDF, so the check can be repeated by eye without re-running the stack).
+
+## 13. Live deployment and post-deploy verification
+
+The fix only reaches users once the image is rebuilt — the running containers were still
+on the pre-fix build. On 2026-12-03 all three environments were rebuilt and restarted
+(`docker compose -f docker-compose.host.yml up -d --build`,
+`docker compose -f docker-compose.staging.yml build && … up -d`); live and both staging
+containers report `{"ok":"true"}` on `/api/health`, and the live image contains
+`app/svg_text.py` and `app/fonts.py`.
+
+The seven fixtures were then exported **through the deployed live container**
+(`measure_overflow.py` with `PLANTPAD_CONTAINER=plantpad`) and their PDF text layers
+measured with `pdftotext -bbox`:
+
+| metric | result |
+| --- | --- |
+| diagrams | 7 |
+| labels measured | 29 |
+| drawn vs reserved width | ±0.0 % on every label |
+| worst distance past the node border | **−6.0 px** (inside, none positive) |
+| labels clipped at the page edge | 0 |
+
+That is the same result the pre-deploy tests asserted, so the image that now serves
+plantpad.dreamsasi.de paints every label inside its shape. `class-mono-courier`, which
+previously ran off the page (799 px wide, tail cut), now exports a 939 px page with the
+full method signature 6 px inside the border.
