@@ -55,6 +55,19 @@ def test_required_tools_are_registered():
     assert len(registry) == 11
 
 
+def test_every_declared_tool_is_implemented():
+    """Acceptance guard: no tool may ship as a stub."""
+    registry = build_registry()
+    unimplemented = []
+    for name in registry.tool_names:
+        spec = registry.get(name)
+        assert spec is not None, name
+        assert spec.handler is not None, name
+        if not spec.implemented:
+            unimplemented.append(name)
+    assert unimplemented == []
+
+
 def test_every_tool_is_fully_documented():
     for tool in build_registry().list_tools():
         assert tool.description and len(tool.description) > 60, f"{tool.name} needs a real description"
@@ -111,6 +124,10 @@ def test_output_schema_carries_the_data_payload():
     file_schema = list_files.output_schema()
     assert "FileNode" in file_schema["$defs"]
     assert error_schema() == file_schema["properties"]["error"]
+
+    render = registry.get("render_plantuml")
+    assert render is not None
+    assert "caption" in render.output_schema()["properties"]["data"]["properties"]
 
 
 def test_annotations_flag_destructive_and_read_only_tools():
@@ -174,44 +191,6 @@ def test_register_rejects_duplicates():
 # ---------------------------------------------------------------------------
 # Dispatch and errors
 # ---------------------------------------------------------------------------
-
-
-def test_unimplemented_tool_returns_structured_not_implemented(context: ToolContext):
-    result = call(build_registry(), "render_plantuml", {"source": "@startuml\n@enduml"}, context)
-    error = error_of(result)
-    assert error["code"] == "not_implemented"
-    assert error["details"]["tool"] == "render_plantuml"
-    assert error["retryable"] is False
-
-
-def test_tools_still_waiting_for_a_handler_return_not_implemented(context: ToolContext):
-    """Scaffold guard: shrink this set as the remaining tasks land."""
-    registry = build_registry()
-    arguments = {
-        "render_plantuml": {"source": "@startuml\n@enduml"},
-    }
-    for name, args in arguments.items():
-        assert error_of(call(registry, name, args, context))["code"] == "not_implemented", name
-
-
-def test_project_and_file_tools_are_implemented():
-    registry = build_registry()
-    for name in (
-        "list_projects",
-        "create_project",
-        "delete_project",
-        "list_files",
-        "read_file",
-        "create_file",
-        "rename_file",
-        "delete_file",
-        "create_folder",
-        "delete_folder",
-    ):
-        spec = registry.get(name)
-        assert spec is not None
-        assert spec.implemented is True, name
-        assert spec.handler is not None, name
 
 
 def test_unknown_tool_returns_structured_error(context: ToolContext):

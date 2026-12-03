@@ -44,6 +44,9 @@ def test_check_prints_effective_config(tmp_path: Path):
     assert payload["storage_root"] == str(root.resolve())
     assert payload["render_output_dir"] == str(root.resolve() / "renders")
     assert payload["tool_count"] == 11
+    assert payload["plantuml_jar_path"].endswith(".jar")
+    assert payload["plantuml_jar_found"] is Path(payload["plantuml_jar_path"]).is_file()
+    assert payload["java_binary"]
     assert "Traceback" not in result.stderr
 
 

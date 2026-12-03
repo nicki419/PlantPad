@@ -34,6 +34,18 @@ Newest first.
 
 ### Added
 
+- **MCP server for projects, files and rendering** — `mcp_server/` exposes eleven
+  tools over stdio (`list_projects`, `create_project`, `delete_project`,
+  `list_files`, `read_file`, `create_file`, `rename_file`, `delete_file`,
+  `create_folder`, `delete_folder`, `render_plantuml`) so MCP clients such as
+  Claude Desktop can drive a PlantPad workspace directly. Handlers reuse
+  `backend/app` for storage, ACLs, the path guard and the render pipeline, so
+  MCP edits appear in the web app immediately and renders match the preview.
+  Destructive calls need `confirm: true` / `recursive: true`, every call returns
+  a structured `{ok, tool, data|error}` envelope, and an end-to-end smoke test
+  drives create project → folder → `.puml` → SVG render → list → delete over a
+  real stdio session. See `mcp_server/README.md`.
+
 - **PDF/PNG text-containment regression tests** — `backend/tests/test_pdf_containment.py`
   runs the reproduction diagrams (long class name/members, long activity action, decision
   and edge labels, the two built-in font presets, short-label controls) through the

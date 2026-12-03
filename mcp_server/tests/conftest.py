@@ -7,6 +7,7 @@ PlantPad's real ``data/`` directory.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +26,37 @@ from plantpad_mcp.context import ToolContext  # noqa: E402
 def config(tmp_path: Path) -> ServerConfig:
     root = tmp_path / "plantpad-data"
     return ServerConfig(storage_root=root, render_output_dir=root / "renders")
+
+
+@pytest.fixture(autouse=True)
+def restore_plantpad_env(monkeypatch: pytest.MonkeyPatch):
+    """Undo ``apply_environment()``'s ``os.environ`` writes after each test.
+
+    The bridge exports ``PLANTPAD_*`` variables process-wide; without this,
+    one test's temporary storage root or renderer settings would leak into the
+    next test and into any subprocess it spawns.
+    """
+    snapshot = {key: value for key, value in os.environ.items() if key.startswith("PLANTPAD_")}
+    yield
+    for key in [key for key in os.environ if key.startswith("PLANTPAD_")]:
+        monkeypatch.delenv(key, raising=False)
+    for key, value in snapshot.items():
+        monkeypatch.setenv(key, value)
+
+
+@pytest.fixture(autouse=True)
+def isolate_backend_settings(config: ServerConfig, monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = str(MCP_ROOT.parent / "backend")
+    if backend not in sys.path:
+        monkeypatch.syspath_prepend(backend)
+    try:
+        from app.config import settings
+    except ImportError:
+        return  # Scaffold-only tests can run without the backend dependencies.
+
+    monkeypatch.setattr(settings, "data_dir", config.storage_root)
+    monkeypatch.setattr(settings, "plantuml_jar_path", config.plantuml_jar_path)
+    monkeypatch.setattr(settings, "java_binary", config.java_binary)
 
 
 @pytest.fixture

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import json
+import base64
 import os
 import sys
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 
+import pytest
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
@@ -31,9 +32,12 @@ Body = Callable[[ClientSession, types.InitializeResult], Awaitable[None]]
 
 
 def _server_params(storage_root: Path, extra_env: Mapping[str, str] | None = None) -> StdioServerParameters:
-    env = {**os.environ, "PYTHONPATH": str(MCP_ROOT), **(extra_env or {})}
-    env.pop("PLANTPAD_DATA_DIR", None)
-    env.pop("PLANTPAD_MCP_STORAGE_ROOT", None)
+    # Start from a clean PLANTPAD_* slate: in-process tests export PLANTPAD_*
+    # variables via apply_environment(), and inheriting them would point the
+    # subprocess at a previous test's temporary root or renderer settings.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PLANTPAD_")}
+    env["PYTHONPATH"] = str(MCP_ROOT)
+    env.update(extra_env or {})
     return StdioServerParameters(
         command=sys.executable,
         args=["-m", "plantpad_mcp", "--storage-root", str(storage_root), "--log-level", "WARNING"],
@@ -87,17 +91,125 @@ def test_tools_list_contains_every_declared_tool(tmp_path: Path):
     with_server(tmp_path / "data", body)
 
 
-def test_unimplemented_tools_return_clean_structured_errors(tmp_path: Path):
-    async def body(session: ClientSession, init: types.InitializeResult) -> None:
-        result = await session.call_tool("render_plantuml", {"source": "@startuml\n@enduml"})
-        assert result.isError is True
-        payload = json.loads(result.content[0].text)
-        assert payload["ok"] is False
-        assert payload["tool"] == "render_plantuml"
-        assert payload["error"]["code"] == "not_implemented"
-        assert result.structuredContent == payload
+def _test_plantuml_jar() -> Path:
+    jar = Path(
+        os.environ.get("PLANTPAD_TEST_PLANTUML_JAR", "/home/hermes/.hermes/tools/plantuml-1.2026.3.jar")
+    )
+    if not jar.is_file():
+        pytest.skip(f"PlantUML jar not found: {jar} (set PLANTPAD_TEST_PLANTUML_JAR)")
+    return jar.resolve()
 
-    with_server(tmp_path / "data", body)
+
+def test_full_flow_over_stdio(tmp_path: Path):
+    """The acceptance smoke test: every tool group in one real MCP session.
+
+    initialize -> tools/list -> create project -> create folder + ``.puml`` file
+    -> render SVG -> list files -> delete project, asserting each call succeeds.
+    """
+    jar = _test_plantuml_jar()
+    source = "@startuml\nAlice -> Bob: hello\n@enduml\n"
+
+    async def body(session: ClientSession, init: types.InitializeResult) -> None:
+        # 1. initialize
+        assert init.serverInfo.name == "plantpad"
+        assert init.capabilities.tools is not None
+
+        # 2. tools/list: eleven tools, all implemented
+        listed = await session.list_tools()
+        assert {tool.name for tool in listed.tools} == REQUIRED_TOOLS
+        for tool in listed.tools:
+            assert tool.description, tool.name
+            assert tool.inputSchema["type"] == "object"
+            assert tool.outputSchema is not None, tool.name
+
+        # 3. create a project
+        created_project = await session.call_tool("create_project", {"name": "Smoke Test"})
+        assert created_project.isError is False, created_project.content
+        project = created_project.structuredContent["data"]
+        project_id = project["id"]
+        diagrams = tmp_path / "data" / f"projects/{project_id}/diagrams"
+
+        # 4. create a folder and a .puml file inside it
+        folder = await session.call_tool(
+            "create_folder", {"project_id": project_id, "path": "flows"}
+        )
+        assert folder.isError is False, folder.content
+        assert (diagrams / "flows").is_dir()
+
+        created_file = await session.call_tool(
+            "create_file",
+            {"project_id": project_id, "path": "flows/login.puml", "content": source},
+        )
+        assert created_file.isError is False, created_file.content
+        assert created_file.structuredContent["data"]["size"] == len(source.encode())
+        assert (diagrams / "flows" / "login.puml").read_text(encoding="utf-8") == source
+
+        # 5. render the file to SVG, inline and written into the project
+        rendered = await session.call_tool(
+            "render_plantuml",
+            {"project_id": project_id, "path": "flows/login.puml", "format": "svg"},
+        )
+        assert rendered.isError is False, rendered.content
+        render_data = rendered.structuredContent["data"]
+        assert render_data["format"] == "svg"
+        assert render_data["mime_type"] == "image/svg+xml"
+        svg = base64.b64decode(render_data["content_base64"], validate=True)
+        assert b"<svg" in svg
+        assert render_data["byte_size"] == len(svg) > 0
+        assert render_data["width"] > 0 and render_data["height"] > 0
+        assert render_data["caption"]
+
+        written = await session.call_tool(
+            "render_plantuml",
+            {
+                "project_id": project_id,
+                "path": "flows/login.puml",
+                "format": "svg",
+                "output_path": "renders/login.svg",
+            },
+        )
+        assert written.isError is False, written.content
+        output = written.structuredContent["data"]
+        assert output["content_base64"] is None
+        assert output["output_path"] == "renders/login.svg"
+        assert b"<svg" in (diagrams / "renders" / "login.svg").read_bytes()
+
+        # 6. list files: the folder and the source are visible. The rendered
+        # `.svg` is written to disk but, like in the web app's tree, only
+        # editor-openable extensions (.puml/.iuml/.md/.txt) are listed.
+        listing = (await session.call_tool("list_files", {"project_id": project_id})).structuredContent[
+            "data"
+        ]
+        assert listing["file_count"] == 1
+        assert listing["folder_count"] == 2
+        paths = {node["path"] for node in listing["nodes"]}
+        assert paths == {"flows", "renders"}
+        flows = next(node for node in listing["nodes"] if node["path"] == "flows")
+        assert [child["path"] for child in flows["children"]] == ["flows/login.puml"]
+
+        # 7. delete the project (confirm gate, then the real delete)
+        refused = await session.call_tool("delete_project", {"project_id": project_id})
+        assert refused.isError is True
+        assert refused.structuredContent["error"]["code"] == "validation_failed"
+
+        deleted = await session.call_tool(
+            "delete_project", {"project_id": project_id, "confirm": True}
+        )
+        assert deleted.isError is False, deleted.content
+        assert deleted.structuredContent["data"]["deleted"] is True
+        assert not (tmp_path / "data" / "projects" / str(project_id)).exists()
+
+        remaining = await session.call_tool("list_projects", {})
+        assert remaining.structuredContent["data"]["projects"] == []
+
+    with_server(
+        tmp_path / "data",
+        body,
+        extra_env={
+            "PLANTPAD_ADMIN_EMAIL": "mcp-smoke@example.com",
+            "PLANTPAD_PLANTUML_JAR_PATH": str(jar),
+        },
+    )
 
 
 def test_project_tools_round_trip_over_stdio(tmp_path: Path):

@@ -9,16 +9,33 @@ SQLite schema, the same workspace/path guards, the same Java + PlantUML render
 pipeline — so files created through MCP show up in the web app immediately and
 renders match the editor preview pixel for pixel.
 
-> **Status: partially implemented.** The project tools (`list_projects`,
-> `create_project`, `delete_project`) and the file/folder tools (`list_files`,
-> `read_file`, `create_file`, `rename_file`, `delete_file`, `create_folder`,
-> `delete_folder`) are live and covered by tests. `render_plantuml` is still
-> declared without a handler: calling it returns a structured
-> `not_implemented` error. The tool surface, transport, config and error
-> contract below are stable and are what the remaining implementation work
-> plugs into.
+> **Status: implemented.** All eleven tools are live and covered by tests: the
+> project tools (`list_projects`, `create_project`, `delete_project`), the
+> file/folder tools (`list_files`, `read_file`, `create_file`, `rename_file`,
+> `delete_file`, `create_folder`, `delete_folder`) and `render_plantuml`
+> (SVG/PNG, inline base64 or `output_path`, structured syntax errors). The
+> transport, config and error contract below are stable.
 
 ---
+
+## Quick start (under five minutes)
+
+```bash
+# 1. Install once, from the repository root
+python -m venv mcp_server/.venv
+mcp_server/.venv/bin/pip install -r backend/requirements.txt -r mcp_server/requirements.txt
+mcp_server/.venv/bin/pip install -e mcp_server
+
+# 2. Point it at the data directory the web app uses and check it
+mcp_server/.venv/bin/python -m plantpad_mcp --storage-root ./data --check
+
+# 3. Add the JSON from "Connect a client" to your MCP client and restart it
+# 4. Ask the client to run:  list_projects
+```
+
+`--check` prints the effective storage root, render output directory, PlantUML
+jar (with `plantuml_jar_found`) and tool count to stdout, so a bad path or a
+missing jar shows up before a client connects.
 
 ## Layout
 
@@ -46,8 +63,7 @@ mcp_server/
 
 - Python 3.11+ (the repository and CI use 3.13)
 - Java + the PlantUML jar for rendering (`PLANTPAD_PLANTUML_JAR_PATH`,
-  default `/opt/plantuml/plantuml.jar`) — only needed once `render_plantuml`
-  is implemented
+  default `/opt/plantuml/plantuml.jar`)
 - The backend's Python dependencies, because handlers import `backend/app`
 
 ## Install
@@ -144,7 +160,7 @@ CLI flags shown.
 | Variable | Default | Meaning |
 |---|---|---|
 | `PLANTPAD_MCP_STORAGE_ROOT` | `PLANTPAD_DATA_DIR`, else `<repo>/data` | PlantPad data directory (contains `auth.db` and `projects/`). |
-| `PLANTPAD_MCP_RENDER_OUTPUT_DIR` | `<storage root>/renders` | Where rendered images are written when no `output_path` is given. |
+| `PLANTPAD_MCP_RENDER_OUTPUT_DIR` | `<storage root>/renders` | Reserved for server-side render artifacts. `render_plantuml` returns inline base64 unless `output_path` is set to write into a project. |
 | `PLANTPAD_MCP_LOG_LEVEL` | `INFO` | `DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`, on stderr. |
 | `PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS` | `30` | Default render timeout; also exported to the renderer. |
 | `PLANTPAD_MCP_MAX_SOURCE_BYTES` | `1048576` | Largest accepted PlantUML source. |
@@ -186,7 +202,7 @@ and `structuredContent`, so both text-only and structured clients work.
 | `delete_file` | `project_id: int`, `path: string` | `path`, `type`, `deleted`, `size`, `modified` |
 | `create_folder` | `project_id: int`, `path: string`, `create_parents?: bool = false` | `path`, `type`, `created`, `size`, `modified` |
 | `delete_folder` | `project_id: int`, `path: string`, `recursive?: bool = false` | `path`, `type`, `deleted`, `removed_entries`, `size`, `modified` |
-| `render_plantuml` | `source?: string` XOR `path?: string`, `project_id?: int`, `format?: "svg" \| "png" = "svg"`, `output_path?: string`, `timeout_seconds?: number` | `format`, `mime_type`, `width`, `height`, `byte_size`, `render_ms`, `content_base64`, `output_path`, `warnings[]` |
+| `render_plantuml` | `source?: string` XOR `path?: string`, `project_id?: int`, `format?: "svg" \| "png" = "svg"`, `output_path?: string`, `timeout_seconds?: number` | `format`, `mime_type`, `width`, `height`, `byte_size`, `render_ms`, `content_base64`, `output_path`, `caption`, `warnings[]` |
 
 Notes:
 
@@ -232,11 +248,100 @@ Notes:
 - `delete_project` and `delete_folder` are destructive and annotated as such;
   `delete_project` additionally requires `confirm: true`.
 - `render_plantuml` takes exactly one of `source` / `path` (enforced by the
-  schema) and returns the image inline as base64 unless `output_path` is given.
-  Invalid diagrams fail with `plantuml_syntax_error` and `details.line` when
-  PlantUML reports a line.
+  schema). A project input path must end in `.puml` or `.plantuml`. The result
+  includes a `caption` and returns the image inline as base64 unless
+  `output_path` is given, which must end in `.svg` or `.png` to match `format`.
+  The render timeout and source-size limit are configurable. Invalid diagrams
+  fail with `plantuml_syntax_error` and `details.line` when PlantUML reports a
+  line.
 - `create_file` only creates parent folders with `create_parents: true` and
   only replaces existing files with `overwrite: true`.
+
+### Example session
+
+Real request/response payloads from one stdio session (abridged — base64 and
+timestamps trimmed), against a fresh storage root:
+
+```text
+initialize                -> serverInfo {"name": "plantpad", "version": "0.1.0"}
+tools/list                -> 11 tools, each with inputSchema and outputSchema
+
+create_project            {"name": "Onboarding"}
+  -> {"ok": true, "tool": "create_project", "data": {
+        "id": 1, "name": "Onboarding", "path": "projects/1/diagrams",
+        "created_at": "2026-12-03T17:04:07.289199+00:00"}}
+
+create_folder             {"project_id": 1, "path": "flows"}
+  -> {"ok": true, "tool": "create_folder", "data": {
+        "path": "flows", "type": "folder", "created": true,
+        "size": null, "modified": "2026-12-03T17:04:07.353407+00:00"}}
+
+create_file               {"project_id": 1, "path": "flows/login.puml",
+                           "content": "@startuml\nactor User\n@enduml\n"}
+  -> {"ok": true, "tool": "create_file", "data": {
+        "path": "flows/login.puml", "type": "file", "size": 85,
+        "modified": "2026-12-03T17:04:07.380408+00:00", "created": true}}
+
+render_plantuml           {"project_id": 1, "path": "flows/login.puml",
+                           "format": "svg", "output_path": "renders/login.svg"}
+  -> {"ok": true, "tool": "render_plantuml", "data": {
+        "format": "svg", "mime_type": "image/svg+xml",
+        "width": 196, "height": 241, "byte_size": 4139, "render_ms": 632,
+        "content_base64": null, "output_path": "renders/login.svg",
+        "warnings": [],
+        "caption": "Rendered SVG diagram (196x241, 4.0 KB) from
+                    flows/login.puml. Written to renders/login.svg."}}
+
+list_files                {"project_id": 1}
+  -> {"ok": true, "tool": "list_files", "data": {
+        "project_id": 1, "path": "", "file_count": 1, "folder_count": 2,
+        "nodes": [
+          {"type": "folder", "name": "flows", "path": "flows", "children": [
+            {"type": "file", "name": "login.puml", "path": "flows/login.puml",
+             "size": 85, "children": null}]},
+          {"type": "folder", "name": "renders", "path": "renders", "children": []}]}}
+
+delete_project            {"project_id": 1}
+  -> isError: true,
+     {"ok": false, "tool": "delete_project", "error": {
+        "code": "validation_failed",
+        "message": "Deleting a project removes its database row and every
+                    diagram file. Repeat the call with confirm=true to proceed.",
+        "retryable": false,
+        "details": {"field": "confirm", "project_id": 1}}}
+
+delete_project            {"project_id": 1, "confirm": true}
+  -> {"ok": true, "tool": "delete_project", "data": {
+        "id": 1, "name": "Onboarding", "deleted": true}}
+```
+
+Omitting `output_path` instead returns the image in `content_base64` (same
+`format`/`width`/`height`/`byte_size`/`caption` fields). Rendering also accepts
+inline `source` without a project, which is handy for throwaway previews.
+
+### Security notes
+
+- **Path traversal guard.** Every path is a project-relative POSIX path. The
+  reused `backend/app/security.py` guard rejects absolute paths, `..`, hidden
+  `.components`, backslashes and extensions outside
+  `.puml/.plantuml/.iuml/.md/.txt`, resolves symlinks and refuses any path that
+  leaves the project's `diagrams/` directory. The same guard backs the HTTP API,
+  so MCP cannot be used to reach files the app itself cannot.
+- **Destructive operations need explicit consent.** `delete_project` fails with
+  `validation_failed` unless `confirm: true`; `delete_folder` refuses a
+  non-empty folder unless `recursive: true`. Both are annotated
+  `destructiveHint: true`, which MCP clients surface as a confirmation prompt.
+  `create_file` refuses to clobber an existing file unless `overwrite: true`,
+  and overwrites snapshot the old content into the app's version history.
+- **ACLs match the web app.** The server acts as `PLANTPAD_MCP_USER_ID`
+  (default `1`). Read-only tools need viewer access, mutating tools need
+  editor/owner; unknown projects are `not_found`, other people's projects are
+  `forbidden`.
+- **No network listener, no secrets.** Only the stdio transport is supported,
+  so the server is reachable only by the client that spawned it. It needs no
+  API keys: access is whatever the OS user running the process can read. Run it
+  as the same user as PlantPad and grant that user nothing more than the data
+  directory, and never point it at a world-writable root you do not control.
 
 ### Error codes
 
@@ -247,7 +352,7 @@ Notes:
 Every code has a one-line description in `plantpad_mcp/errors.py`; the same
 list is embedded in each tool's `outputSchema`.
 
-## Adding or implementing a tool
+## Adding a tool
 
 A tool group is one module under `plantpad_mcp/tools/`. Registration is
 declarative — the entrypoint never changes. The real `read_file` in
@@ -288,9 +393,11 @@ success envelope, and maps errors:
 | raises a FastAPI `HTTPException` (via reused backend code) | mapped code (`404 → not_found`, `409 → conflict`, …) |
 | raises anything else | `internal_error` (details in the server log) |
 
-Start the implementation of a stub by adding the handler function, setting
-`handler=...` on its `ToolSpec` and flipping `implemented=True`. Until then the
-registry returns `not_implemented` without calling anything.
+Start a new tool by adding its pydantic models to `schemas.py` and a `ToolSpec`
+with a handler in the right module; the registry derives and validates the rest.
+`ToolSpec(implemented=False)` exists as a scaffold seam that returns a
+structured `not_implemented` error without calling a handler, but no shipped
+tool uses it — a test asserts the surface is fully implemented.
 
 ## Tests
 
@@ -304,8 +411,12 @@ project tools against a real temporary SQLite database (create → list → dele
 list, duplicate names, the `confirm` gate, archived projects), the file/folder
 tools (nesting, file-in-folder creation, `create_parents`/`overwrite`, version
 snapshots, traversal and symlink escapes, recursive vs non-recursive folder
-delete, missing-path errors, ACLs), and real end-to-end sessions: they spawn
-`python -m plantpad_mcp` over stdio, perform `initialize` and `tools/list`, drive
-the project and file round-trips over the protocol, and assert the remaining
-unimplemented tool returns a structured `not_implemented` error. All tests run
-against temporary storage roots (`tmp_path`), never the real `data/` directory.
+delete, missing-path errors, ACLs), rendering (inline SVG/PNG, `path` input,
+`output_path` output, syntax-error lines, size and timeout limits), and real
+end-to-end sessions: they spawn `python -m plantpad_mcp` over stdio, perform
+`initialize` and `tools/list`, and drive the full
+project → folder → `.puml` file → render → list → delete flow over the protocol.
+Render integration tests use a real PlantUML jar; set
+`PLANTPAD_TEST_PLANTUML_JAR` to select it, and those tests are skipped if the jar
+is absent. All tests run against temporary storage roots (`tmp_path`), never the
+real `data/` directory.
