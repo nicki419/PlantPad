@@ -27,6 +27,12 @@ REFRESH = 'fake-microsoft-refresh-token'
 
 @pytest.fixture(autouse=True)
 def reset_microsoft(monkeypatch):
+    from app import alerts
+
+    monkeypatch.setattr(settings, 'signal_api_url', None)
+    monkeypatch.setattr(settings, 'signal_account', None)
+    monkeypatch.setattr(settings, 'signal_recipients', None)
+    alerts.reset_for_tests()
     monkeypatch.setattr(settings, 'microsoft_client_id', None)
     monkeypatch.setattr(settings, 'microsoft_client_secret', None)
     monkeypatch.setattr(settings, 'microsoft_tenant', 'common')
@@ -245,7 +251,7 @@ def test_token_exchange_failure_is_sanitized(anonymous_client, configured, monke
 
     monkeypatch.setattr(configured, '_transport', httpx.MockTransport(handler))
     response = callback(anonymous_client, params)
-    assert_error(response, 'microsoft_token_exchange_failed')
+    assert_error(response, 'microsoft_unavailable')
     assert 'microsoft sign-in failed: token_exchange_failed' in caplog.text
     for secret in ('invalid_grant', 'private upstream error'):
         assert all(secret not in value for value in [response.text, caplog.text, *response.headers.values()])
@@ -258,7 +264,7 @@ def test_network_failure_redirects(anonymous_client, configured, monkeypatch):
         raise httpx.ConnectError('private request details', request=request)
 
     monkeypatch.setattr(configured, '_transport', httpx.MockTransport(handler))
-    assert_error(callback(anonymous_client, params), 'microsoft_unreachable')
+    assert_error(callback(anonymous_client, params), 'microsoft_unavailable')
 
 
 def test_tenant_mismatch(anonymous_client, mock_microsoft, monkeypatch):
@@ -389,3 +395,85 @@ def test_legacy_db_migrates_without_losing_users(data_dir):
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute('INSERT INTO users (email, microsoft_id, created_at) VALUES (?, ?, ?)',
                          ('other@example.test', SUBJECT, datetime.now(UTC).isoformat()))
+
+
+@pytest.fixture
+def signal_requests(monkeypatch):
+    from app import alerts
+
+    monkeypatch.setattr(settings, 'signal_api_url', 'http://signal.test:8081')
+    monkeypatch.setattr(settings, 'signal_account', '+12025550100')
+    monkeypatch.setattr(settings, 'signal_recipients', '+12025550101')
+    monkeypatch.setattr(settings, 'signal_alert_window_seconds', 300)
+    requests = []
+    threads = []
+    thread_class = alerts.Thread
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={'result': {}})
+
+    def capture_thread(**kwargs):
+        thread = thread_class(**kwargs)
+        threads.append(thread)
+        return thread
+
+    def collect():
+        for thread in threads:
+            thread.join(timeout=5)
+            assert not thread.is_alive()
+        return requests
+
+    monkeypatch.setattr(alerts, '_transport', httpx.MockTransport(handler))
+    monkeypatch.setattr(alerts, 'Thread', capture_thread)
+    yield collect
+    collect()
+
+
+def test_token_exchange_failure_sends_one_signal_alert(anonymous_client, configured, monkeypatch, signal_requests):
+    import json
+
+    def handler(request):
+        return httpx.Response(500, json={'error': 'upstream error', 'error_description': EMAIL + ' ' + ACCESS})
+
+    monkeypatch.setattr(configured, '_transport', httpx.MockTransport(handler))
+    for _ in range(2):
+        _, params = start(anonymous_client)
+        response = callback(anonymous_client, params, code='private-oauth-code')
+        assert_error(response, 'microsoft_unavailable')
+        request, = signal_requests()
+        message = json.loads(request.content)['params']['message']
+        assert 'reason: ms_token_exchange_failed' in message
+        for private in (EMAIL, ACCESS, 'private-oauth-code', settings.microsoft_client_secret):
+            assert private not in message
+
+
+@pytest.mark.parametrize('case', ['mismatch', 'consumed'])
+def test_invalid_state_sends_signal_alert(anonymous_client, configured, signal_requests, case):
+    import json
+
+    _, params = start(anonymous_client)
+    if case == 'mismatch':
+        response = callback(anonymous_client, params, state='mismatched-state')
+    else:
+        assert configured.consume_sign_in_state(params['state'][0]) is not None
+        response = callback(anonymous_client, params)
+    assert_error(response, 'invalid_state')
+    request, = signal_requests()
+    assert 'reason: microsoft_invalid_state' in json.loads(request.content)['params']['message']
+
+
+def test_invalid_id_token_sends_signal_alert(anonymous_client, mock_microsoft, signal_requests):
+    import json
+
+    _, params = start(anonymous_client)
+    mock_microsoft(params, nonce='wrong-nonce')
+    assert_error(callback(anonymous_client, params), 'invalid_state')
+    request, = signal_requests()
+    assert 'reason: microsoft_invalid_id_token' in json.loads(request.content)['params']['message']
+
+
+def test_cancellation_does_not_send_signal_alert(anonymous_client, configured, signal_requests):
+    _, params = start(anonymous_client)
+    assert_error(callback(anonymous_client, error='access_denied', state=params['state'][0]), 'microsoft_cancelled')
+    assert signal_requests() == []

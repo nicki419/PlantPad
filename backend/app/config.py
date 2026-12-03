@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     microsoft_client_secret: str | None = None
     microsoft_tenant: str = 'common'
     microsoft_allowed_tenants: str | None = None
+    signal_api_url: str | None = None
+    signal_account: str | None = None
+    signal_recipients: str | None = None
+    signal_alert_window_seconds: int = 300
+    signal_timeout_seconds: float = 5.0
+    environment: str = 'unknown'
     auth_enabled: bool = False
 
     @property

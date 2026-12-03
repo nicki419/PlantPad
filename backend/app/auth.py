@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
+from . import alerts
 from . import microsoft_auth
 from .config import settings
 from .database import get_db
@@ -393,6 +394,7 @@ logging.getLogger('uvicorn.access').addFilter(_MicrosoftCallbackLogFilter())
 @router.get('/microsoft/url')
 def microsoft_oauth_url(response: Response) -> dict:
     if not microsoft_auth.is_microsoft_configured():
+        alerts.notify_signin_unavailable('microsoft_not_configured')
         raise HTTPException(status_code=503, detail='Microsoft sign-in is not configured')
     url = microsoft_auth.microsoft_authorize_url()
     state = parse_qs(urlsplit(url).query)['state'][0]
@@ -454,21 +456,27 @@ async def microsoft_oauth_callback(
     if error is not None:
         return _microsoft_redirect('microsoft_cancelled' if error == 'access_denied' else 'microsoft_sign_in_failed')
     if not microsoft_auth.is_microsoft_configured():
+        alerts.notify_signin_unavailable('microsoft_not_configured')
         return _microsoft_redirect('microsoft_not_configured')
     try:
         if not code or not state or request.cookies.get(MICROSOFT_STATE_COOKIE) != state:
+            alerts.notify_signin_unavailable('microsoft_invalid_state')
             return _microsoft_redirect('invalid_state')
         sign_in = microsoft_auth.consume_sign_in_state(state)
         if sign_in is None:
+            alerts.notify_signin_unavailable('microsoft_invalid_state')
             return _microsoft_redirect('invalid_state')
         try:
             tokens = await microsoft_auth.acquire_microsoft_tokens(code, sign_in['code_verifier'])
         except microsoft_auth.MicrosoftAuthError as exc:
             logger.warning('microsoft sign-in failed: %s', exc.reason)
-            return _microsoft_redirect({
-                'token_exchange_failed': 'microsoft_token_exchange_failed',
-                'microsoft_unreachable': 'microsoft_unreachable',
-            }.get(exc.reason, 'microsoft_sign_in_failed'))
+            if exc.reason == 'microsoft_unreachable':
+                alerts.notify_signin_unavailable('microsoft_unreachable')
+                return _microsoft_redirect('microsoft_unavailable')
+            alerts.notify_signin_unavailable('ms_token_exchange_failed')
+            if exc.reason == 'token_exchange_failed':
+                return _microsoft_redirect('microsoft_unavailable')
+            return _microsoft_redirect('microsoft_sign_in_failed')
 
         claims = await microsoft_auth.verify_microsoft_id_token(tokens.get('id_token', ''), sign_in['nonce'])
         tenant = settings.microsoft_tenant.lower()
@@ -482,7 +490,8 @@ async def microsoft_oauth_callback(
         if not isinstance(email, str) or '@' not in email:
             return _microsoft_redirect('microsoft_no_email')
         if not settings.jwt_secret:
-            return _microsoft_redirect('microsoft_sign_in_failed')
+            alerts.notify_signin_unavailable('microsoft_missing_session_secret')
+            return _microsoft_redirect('microsoft_unavailable')
         now = datetime.now(timezone.utc).isoformat()
         user_id = _microsoft_user(claims, email.lower().strip(), now)
         if user_id is None:
@@ -504,7 +513,9 @@ async def microsoft_oauth_callback(
         response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
         return response
     except microsoft_auth.MicrosoftAuthError:
+        alerts.notify_signin_unavailable('microsoft_invalid_id_token')
         return _microsoft_redirect('invalid_state')
     except Exception:
         logger.warning('microsoft sign-in failed: internal_error')
-        return _microsoft_redirect('microsoft_sign_in_failed')
+        alerts.notify_signin_unavailable('microsoft_internal_error')
+        return _microsoft_redirect('microsoft_unavailable')

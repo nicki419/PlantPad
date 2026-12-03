@@ -14,6 +14,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   microsoft_unreachable: "Couldn't reach Microsoft. Please try again.",
   microsoft_token_exchange_failed: 'Sign-in failed. Please try again.',
   microsoft_sign_in_failed: 'Sign-in failed. Please try again.',
+  microsoft_unavailable: 'Sign-in is temporarily unavailable. The team has been notified.',
   microsoft_invalid_id_token: 'Sign-in failed. Please try again.',
   tenant_mismatch: 'That Microsoft account is not allowed to sign in here.',
   microsoft_no_email: 'Microsoft did not return an email address for that account.',
