@@ -19,6 +19,7 @@ A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed 
 | **Multi-user** | Email/password and Google OAuth. Admin invites either as email-only (recipient picks Google or sets a password on accept) or with a starter password. Pending-invite manager: copy link, resend, cancel. Per-project member roles (owner / editor / viewer) with collab notification emails. Per-user storage with admin-side storage panel. |
 | **Profile** | Gravatar avatar with optional custom URL. Create-password (for Google-only accounts), change-password, forgot-password (signed reset link, 30 min TTL). Sign-in-method chips. |
 | **Exports** | SVG, PNG (Cairo), PDF (XeTeX), and PGF/TikZ `.tex`. Global style is bundled into the exported source. |
+| **MCP server** | stdio [Model Context Protocol](https://modelcontextprotocol.io) server so agents can list/create/delete projects, files and folders and render diagrams. Python package in [`mcp_server/`](mcp_server/README.md). |
 
 ## Stack
 
