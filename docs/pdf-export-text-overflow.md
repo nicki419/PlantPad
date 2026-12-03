@@ -421,3 +421,88 @@ docs/repro/pdf-text-overflow/artifacts-containment/        before/after PDFs + P
 docs/repro/pdf-text-overflow/artifacts-long-labels/        fixtures exported by the app
 ```
 
+
+## 12. Regression tests and end-to-end verification
+
+`backend/tests/test_pdf_containment.py` locks the fix in. It checks containment twice, from
+two independent directions, on every reproduction case from §4 and §11:
+
+1. **Layout model** — the SVG after the containment pass, i.e. exactly what CairoSVG
+   receives. Each `<text>` run's painted bounding box (cairo advance widths plus ascent and
+   descent, the same measurement the pass itself trusts) must lie inside
+   - the width PlantUML reserved for it in the *input* SVG (`textLength`), and
+   - the bounding box of the smallest shape containing the label.
+   Labels PlantUML hangs off an arrow (activity edge labels) have no owning shape; they
+   are checked against the reservation only, which is the layout slot they were given.
+2. **PDF text layer** — the exported PDF is read back with `pdftotext -bbox`, converted to
+   CSS px and checked against the same geometry: every word must be claimed by one
+   reserved label box, start inside it, end within 0.75 px of its right edge, and sit
+   inside the owning node's box. A word that *starts* beyond the reservation (a severely
+   overflowing label) is reported unclaimed, so the check fails instead of silently
+   skipping it.
+
+Fixtures are the real PlantUML output committed in §4/§11 (`backend/tests/fixtures/pdf_containment/README.md`
+records provenance and regeneration):
+
+| fixture | case |
+| --- | --- |
+| `class-paper-docs-preset` | class with long attributes/methods, "Paper Docs" font preset |
+| `class-matrix-green-preset` | class with long members, "Matrix Green" (monospace) preset |
+| `activity-matrix-green-preset` | activity action, decision and edge labels, monospace preset |
+| `class-long-name-and-members` | long class name plus long attribute/method signatures |
+| `activity-long-action-decision-edge` | long action, long decision text, two long edge labels |
+| `class-default`, `activity-default` | short labels, golden snapshot |
+
+| test | what it prevents |
+| --- | --- |
+| `test_labels_paint_inside_their_nodes` (7) | a fitted or already-fitting label leaving its shape |
+| `test_pre_fix_fixtures_really_reproduce_the_overflow` (3) | the fixtures silently ceasing to reproduce the bug |
+| `test_exported_pdf_keeps_text_inside_nodes` (7) | a regression that only shows up after rasterisation |
+| `test_pdf_check_detects_the_pre_fix_overflow` (3) | the PDF check becoming vacuous |
+| `test_wrapped_label_keeps_every_line_inside_its_node` | a wrapped label's lower lines leaving the shape |
+| `test_short_label_geometry_matches_the_golden_snapshot` | unintended size/metric drift on short labels |
+
+The two `detects_the_pre_fix_overflow` tests are the proof the suite has teeth: they run
+the same checkers against the pre-fix input (and, for the PDF, with `contain_text` patched
+back to a pass-through) and require a non-empty violation list. Measured on that path:
+
+| fixture | overrun past the reserved box | past the owning node's right edge |
+| --- | --- | --- |
+| `class-paper-docs-preset` | 19.11 px | 9.98 px |
+| `class-matrix-green-preset` | 40.63 px (2 words start past the box) | 16.30 px |
+| `activity-matrix-green-preset` | 40.18 px (3 words start past the box) | 11.04 px |
+
+The same measurement on the fixed path (see below) is 0 violation.
+
+### Golden snapshot
+
+`short-label-golden.json` records, per short-label fixture, the page size PlantUML chose
+and every label's position, font size, reserved width and cairo painted width. It also
+stores a fixed-string font probe: if the host resolves a different face than the runtime
+image, the test skips with the probe values rather than reporting a bogus diff. This is
+what catches "the fix made short labels one pixel bigger" and "a preset changed the page
+size" without pinning a whole PDF.
+
+### Manual export check
+
+All five reproduction diagrams plus the two default controls were exported through the
+real app path (Java + PlantUML, then the containment pass and CairoSVG), the PDFs were
+rasterised at 150 dpi with `pdftoppm`, and the images were inspected: every class member,
+action, decision, edge label and title ends inside its border, nothing is clipped at the
+page edge, and no two labels collide. The text layer agrees with the eye — 0 violations,
+worst ink 0.01 px past the reserved edge (coordinate rounding) and 6–10 px inside the
+node's right border:
+
+| fixture | labels | words in PDF | worst past reservation | worst past node border |
+| --- | --- | --- | --- | --- |
+| `class-paper-serif` | 5 | 15 | +0.01 px | −5.99 px |
+| `class-mono-courier` | 4 | 13 | 0.00 px | −6.00 px |
+| `activity-mono-courier` | 6 | 37 | +0.01 px | −10.00 px |
+| `class-long-identifier` | 3 | 11 | 0.00 px | −6.00 px |
+| `activity-long-labels` | 6 | 55 | +0.01 px | −9.99 px |
+| `class-default` | 5 | 15 | +0.01 px | −5.99 px |
+| `activity-default` | 6 | 37 | +0.01 px | −10.00 px |
+
+CI installs `poppler-utils` and `fonts-dejavu-core` in the backend job, so the PDF half of
+the suite runs there too; locally both PDF tests skip with an explicit reason when
+`pdftotext` is missing.

@@ -23,6 +23,17 @@ Newest first.
 
 ### Added
 
+- **PDF/PNG text-containment regression tests** — `backend/tests/test_pdf_containment.py`
+  runs the reproduction diagrams (long class name/members, long activity action, decision
+  and edge labels, the two built-in font presets, short-label controls) through the
+  containment pass and the real PDF export path, then asserts every text run's box lies
+  inside the width PlantUML reserved and inside its owning node — in the layout model and
+  again in the exported PDF's text layer (`pdftotext -bbox`). A golden snapshot pins the
+  short-label geometry, and two self-checking tests require the same checkers to fail on
+  the pre-fix input so they cannot go vacuous. The backend CI job now installs
+  `poppler-utils` and `fonts-dejavu-core` to run the PDF half. See
+  `docs/pdf-export-text-overflow.md` §12.
+
 - **Fail-closed Microsoft sign-in with Signal alerts** — when the Microsoft
   token exchange cannot obtain tokens (missing configuration, token-endpoint
   failure, unreachable endpoint) or the OAuth state / ID token is rejected, the

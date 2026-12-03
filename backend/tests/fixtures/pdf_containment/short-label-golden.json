@@ -1,0 +1,114 @@
+{
+  "font_probe": {
+    "text": "The quick brown fox jumps over the lazy dog 0123456789",
+    "family": "sans-serif",
+    "size": 14,
+    "width": 409.1445
+  },
+  "fixtures": {
+    "class-default": {
+      "page": [
+        799.0,
+        133.0
+      ],
+      "labels": [
+        {
+          "text": "InvoiceAggregationAndReconciliationService",
+          "x": 256.1313,
+          "y": 27.8467,
+          "font_size": 14.0,
+          "reserved": 313.373,
+          "painted_width": 313.373
+        },
+        {
+          "text": "persistentStorageRepositoryIdentifier: String",
+          "x": 27.0,
+          "y": 55.9951,
+          "font_size": 14.0,
+          "reserved": 314.0635,
+          "painted_width": 314.0635
+        },
+        {
+          "text": "internalCacheInvalidationTimestampInEpochMilliseconds: long",
+          "x": 27.0,
+          "y": 72.292,
+          "font_size": 14.0,
+          "reserved": 438.1221,
+          "painted_width": 438.1221
+        },
+        {
+          "text": "calculateAggregatedInvoiceTotalForBillingPeriod(startDate: LocalDate, endDate: LocalDate): BigDecimal",
+          "x": 27.0,
+          "y": 96.5889,
+          "font_size": 14.0,
+          "reserved": 732.7441,
+          "painted_width": 732.7441
+        },
+        {
+          "text": "notifyAllSubscribedObserversAboutStateTransition(previousState: EntityState, nextState: EntityState): void",
+          "x": 27.0,
+          "y": 112.8857,
+          "font_size": 14.0,
+          "reserved": 753.1357,
+          "painted_width": 753.1357
+        }
+      ]
+    },
+    "activity-default": {
+      "page": [
+        670.0,
+        268.0
+      ],
+      "labels": [
+        {
+          "text": "Retrieve the customer record from the remote billing service",
+          "x": 203.2034,
+          "y": 76.1387,
+          "font_size": 12.0,
+          "reserved": 366.5625,
+          "painted_width": 366.5625
+        },
+        {
+          "text": "invoice total exceeds the configured credit limit?",
+          "x": 251.7212,
+          "y": 124.7769,
+          "font_size": 11.0,
+          "reserved": 269.5269,
+          "painted_width": 269.5269
+        },
+        {
+          "text": "yes - escalate to the finance department",
+          "x": 15.0,
+          "y": 118.3745,
+          "font_size": 11.0,
+          "reserved": 224.7212,
+          "painted_width": 224.7212
+        },
+        {
+          "text": "no",
+          "x": 533.248,
+          "y": 118.3745,
+          "font_size": 11.0,
+          "reserved": 13.7017,
+          "painted_width": 13.7017
+        },
+        {
+          "text": "Send a notification email to the responsible account manager",
+          "x": 40.9641,
+          "y": 164.1074,
+          "font_size": 12.0,
+          "reserved": 371.2031,
+          "painted_width": 371.2031
+        },
+        {
+          "text": "Approve the order immediately",
+          "x": 452.1672,
+          "y": 164.1074,
+          "font_size": 12.0,
+          "reserved": 188.4727,
+          "painted_width": 188.4727
+        }
+      ]
+    }
+  }
+}

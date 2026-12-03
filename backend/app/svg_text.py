@@ -105,7 +105,8 @@ def painted_width(text: str, *, family: str = 'sans-serif', size: float = 14,
     return _advance(family, weight, style, size, text)
 
 
-def _vertical_metrics(family: str, weight: str, style: str, size: float) -> tuple[float, float]:
+def vertical_metrics(family: str, weight: str, style: str, size: float) -> tuple[float, float]:
+    """Ascent and descent cairo uses for this face at ``size``, in user units."""
     with _metrics_lock:
         _select_face(_metrics_context, family, weight, style, size)
         ascent, descent, _, _, _ = _metrics_context.font_extents()
@@ -300,7 +301,7 @@ def _collect_labels(root: ET.Element, parents: dict) -> list[_Label]:
         weight = _inherited(element, parents, 'font-weight') or 'normal'
         style = _inherited(element, parents, 'font-style') or 'normal'
         anchor = (_inherited(element, parents, 'text-anchor') or 'start').strip()
-        ascent, descent = _vertical_metrics(family, weight, style, size)
+        ascent, descent = vertical_metrics(family, weight, style, size)
         labels.append(_Label(
             element=element, text=text, x=x, y=y, allowed=allowed, size=size,
             family=family, weight=weight, style=style, anchor=anchor,

@@ -22,6 +22,12 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
+      - name: Install PDF text-layer tooling
+        # backend/tests/test_pdf_containment.py reads exported PDFs back with
+        # pdftotext, and the short-label snapshot measures DejaVu text.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
       - name: Run tests
         working-directory: backend
         env:
