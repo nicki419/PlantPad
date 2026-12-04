@@ -10,6 +10,7 @@ from .auth import get_current_user
 from .config import settings
 from .database import get_db
 from .email import send_project_invite
+from .plantuml_versions import get_version, resolve_effective_plantuml_jar
 
 router = APIRouter(prefix='/api/projects', tags=['projects'])
 
@@ -25,6 +26,18 @@ class ProjectOut(BaseModel):
     updated_at: str | None = None
     file_count: int = 0
     archived_at: str | None = None
+    default_plantuml_version: str | None = None
+
+
+class ProjectSettingsOut(BaseModel):
+    default_plantuml_version: str | None = None
+    effective_plantuml_version: str | None = None
+    effective_plantuml_version_source: str | None = None
+    warnings: list[str] = []
+
+
+class ProjectSettingsRequest(BaseModel):
+    default_plantuml_version: str | None = None
 
 
 class ProjectRequest(BaseModel):
@@ -140,12 +153,14 @@ def _project_out(row, role: str) -> ProjectOut:
         updated_at=updated_at,
         file_count=file_count,
         archived_at=row['archived_at'],
+        default_plantuml_version=row['default_plantuml_version'],
     )
 
 
 def _select_project(conn, project_id: int):
     return conn.execute(
-        'SELECT id, name, owner_id, created_at, archived_at FROM projects WHERE id = ?',
+        'SELECT id, name, owner_id, created_at, archived_at, default_plantuml_version '
+        'FROM projects WHERE id = ?',
         (project_id,),
     ).fetchone()
 
@@ -167,6 +182,7 @@ def list_projects_for_user(user: dict, include_archived: bool = False) -> list[P
         rows = conn.execute(
             '''
             SELECT p.id, p.name, p.owner_id, p.created_at, p.archived_at,
+                   p.default_plantuml_version,
                    CASE WHEN p.owner_id = ? THEN 'owner' ELSE pm.role END AS role
             FROM projects p
             LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ?
@@ -202,6 +218,46 @@ def rename_project(project_id: int, payload: ProjectRequest, user: dict = Depend
         conn.execute('UPDATE projects SET name = ? WHERE id = ?', (name, project_id))
         row = _select_project(conn, project_id)
     return _project_out(row, 'owner')
+
+
+def _project_settings(project_id: int) -> ProjectSettingsOut:
+    with get_db() as conn:
+        row = conn.execute(
+            'SELECT default_plantuml_version FROM projects WHERE id = ?', (project_id,),
+        ).fetchone()
+    resolution, warnings = resolve_effective_plantuml_jar(project_id)
+    return ProjectSettingsOut(
+        default_plantuml_version=row['default_plantuml_version'] if row else None,
+        effective_plantuml_version=resolution.slug if resolution is not None else None,
+        effective_plantuml_version_source=resolution.source if resolution is not None else None,
+        warnings=warnings,
+    )
+
+
+@router.get('/{project_id}/settings', response_model=ProjectSettingsOut)
+def get_project_settings(project_id: int, user: dict = Depends(get_current_user)) -> ProjectSettingsOut:
+    require_project_access(project_id, user, 'viewer')
+    return _project_settings(project_id)
+
+
+@router.patch('/{project_id}/settings', response_model=ProjectSettingsOut)
+def update_project_settings(
+    project_id: int, payload: ProjectSettingsRequest, user: dict = Depends(get_current_user),
+) -> ProjectSettingsOut:
+    require_project_access(project_id, user, 'owner')
+    with get_db() as conn:
+        if 'default_plantuml_version' in payload.model_fields_set:
+            slug = payload.default_plantuml_version
+            if slug is not None:
+                row = get_version(conn, slug)
+                if row is None:
+                    raise HTTPException(status_code=422, detail='Unknown PlantUML version')
+                if not row['is_enabled']:
+                    raise HTTPException(status_code=422, detail='PlantUML version is disabled')
+            conn.execute(
+                'UPDATE projects SET default_plantuml_version = ? WHERE id = ?', (slug, project_id),
+            )
+    return _project_settings(project_id)
 
 
 @router.patch('/{project_id}/archive', response_model=ProjectOut)

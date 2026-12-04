@@ -265,6 +265,13 @@ class RenderPlantumlInput(_Input):
         description="Project the 'path' and 'output_path' are relative to. Required when either is set.",
     )
     format: Literal["svg", "png"] = Field(default="svg", description="Output image format.")
+    plantuml_version: str | None = Field(
+        default=None,
+        description=(
+            "Registered PlantUML version slug, for example '1.2026.10'. List them with "
+            "PlantPad's GET /api/plantuml/versions. Omit to use the project or global default."
+        ),
+    )
     output_path: PathString | None = Field(
         default=None,
         description=(

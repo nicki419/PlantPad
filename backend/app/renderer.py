@@ -86,6 +86,8 @@ def render_svg(
     filename: str = 'diagram.puml',
     global_style: str | None = None,
     classes: list[StyleClass] | None = None,
+    *,
+    jar_path: str | None = None,
 ) -> RenderResponse:
     if len(source.encode('utf-8')) > settings.max_source_bytes:
         raise HTTPException(status_code=413, detail='PlantUML source exceeds maximum size')
@@ -124,7 +126,7 @@ def render_svg(
             settings.java_binary,
             '-DPLANTUML_SECURITY_PROFILE=SECURE',
             '-jar',
-            settings.plantuml_jar_path,
+            jar_path or settings.plantuml_jar_path,
             '-tsvg',
             str(input_path),
         ]

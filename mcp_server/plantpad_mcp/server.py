@@ -24,7 +24,7 @@ from . import __version__
 from .config import ConfigError, ServerConfig, load_config
 from .context import ToolContext
 from .errors import ToolError, error_result
-from .plantpad import ensure_storage_dirs
+from .plantpad import ensure_storage_dirs, plantuml_status
 from .registry import ToolRegistry
 from .tools import register_all
 
@@ -218,6 +218,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "user_id": config.user_id,
                     "plantuml_jar_path": config.plantuml_jar_path,
                     "plantuml_jar_found": Path(config.plantuml_jar_path).is_file(),
+                    **plantuml_status(config),
                     "java_binary": config.java_binary,
                     "tool_count": len(build_registry()),
                 },

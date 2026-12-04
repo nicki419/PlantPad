@@ -47,7 +47,9 @@ def _safe_basename(filename: str) -> str:
     return cleaned or 'diagram'
 
 
-def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
+def export_diagram(
+    payload: ExportRequest, export_kind: str, *, jar_path: str | None = None,
+) -> ExportArtifact:
     if len(payload.source.encode('utf-8')) > settings.max_source_bytes:
         raise HTTPException(status_code=413, detail='PlantUML source exceeds maximum size')
     if export_kind not in EXPORT_FORMATS:
@@ -75,7 +77,7 @@ def export_diagram(payload: ExportRequest, export_kind: str) -> ExportArtifact:
             settings.java_binary,
             '-DPLANTUML_SECURITY_PROFILE=SECURE',
             '-jar',
-            settings.plantuml_jar_path,
+            jar_path or settings.plantuml_jar_path,
             export_format.plantuml_flag,
             str(input_path),
         ]

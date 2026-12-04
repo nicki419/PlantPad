@@ -8,6 +8,7 @@ import os
 import sqlite3
 import subprocess
 import tempfile
+import zipfile
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,57 @@ def test_render_inline_svg(render_context: ToolContext) -> None:
     assert isinstance(data["height"], int) and data["height"] > 0
     assert data["caption"]
     assert data["output_path"] is None
+
+
+def _fake_jar(path: Path, *, latex: bool = False) -> Path:
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr(
+            'org/apache/batik/dom/GenericDOMImplementation.class' if latex else 'META-INF/MANIFEST.MF',
+            b'x',
+        )
+    return path
+
+
+def test_render_uses_requested_plantuml_version(
+    context: ToolContext, backend: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("fastapi")
+    from app.config import settings
+
+    jar_dir = tmp_path / "jars"
+    jar_dir.mkdir()
+    legacy = _fake_jar(jar_dir / "plantuml-pdf-1.2026.3.jar", latex=True)
+    current = _fake_jar(jar_dir / "plantuml-1.2026.10.jar")
+    monkeypatch.setattr(settings, "plantuml_jar_dir", jar_dir)
+    backend.init_db()
+
+    commands: list[list[str]] = []
+
+    def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(args)
+        Path(args[-1]).with_suffix(".svg").write_text(
+            '<svg width="10" height="10"/>', encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = render(context, source=SOURCE, plantuml_version="1.2026.10")
+    assert isinstance(result, dict), result
+    assert result["ok"] is True
+    assert commands[0][3] == str(current)
+
+    result = render(context, source=SOURCE, plantuml_version="1.2026.3-pdf")
+    assert isinstance(result, dict), result
+    assert result["ok"] is True
+    assert commands[1][3] == str(legacy)
+
+
+def test_render_rejects_unknown_plantuml_version(context: ToolContext, backend: Any) -> None:
+    pytest.importorskip("fastapi")
+    error = _error(render(context, source=SOURCE, plantuml_version="9.9"))
+    assert error["code"] == "validation_failed"
+    assert error["message"] == "Unknown PlantUML version"
 
 
 @pytest.fixture
@@ -174,13 +226,15 @@ def test_render_rejects_mismatched_output_suffix(context: ToolContext, project: 
 
 @pytest.mark.parametrize("format", ["svg", "png"])
 def test_render_timeout_restores_backend_settings(
-    context: ToolContext, monkeypatch: pytest.MonkeyPatch, format: str,
+    context: ToolContext, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, format: str,
 ) -> None:
     pytest.importorskip("fastapi")
     if format == "png":
         pytest.importorskip("cairosvg")
+    jar = tmp_path / "test-render.jar"
+    jar.write_bytes(b"")
     config = context.config.with_overrides(
-        max_source_bytes=100, plantuml_jar_path="test-render.jar", java_binary="test-java"
+        max_source_bytes=100, plantuml_jar_path=str(jar), java_binary="test-java"
     )
     settings = plantpad.backend_settings(config)
     names = ("max_render_seconds", "max_source_bytes", "plantuml_jar_path", "java_binary")
@@ -188,7 +242,7 @@ def test_render_timeout_restores_backend_settings(
 
     def timeout(command: list[str], *, timeout: int, **kwargs: Any) -> None:
         assert timeout == 2
-        assert tuple(getattr(settings, name) for name in names) == (2, 100, "test-render.jar", "test-java")
+        assert tuple(getattr(settings, name) for name in names) == (2, 100, str(jar), "test-java")
         raise subprocess.TimeoutExpired(command, timeout)
 
     monkeypatch.setattr(subprocess, "run", timeout)

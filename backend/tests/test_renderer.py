@@ -1,13 +1,24 @@
 from pathlib import Path
 from subprocess import CompletedProcess
+import zipfile
 
 import pytest
 
 from app.config import settings
+from app.database import get_db, init_db
+
+
+@pytest.fixture(autouse=True)
+def plantuml_jar(data_dir, tmp_path, monkeypatch):
+    jar_dir = tmp_path / 'jars'
+    jar_dir.mkdir(exist_ok=True)
+    jar = jar_dir / 'plantuml-pdf-1.2026.3.jar'
+    jar.write_bytes(b'')
+    monkeypatch.setattr(settings, 'plantuml_jar_path', str(jar))
+    return jar
 
 
 def test_render_svg_returns_svg(admin_client, project_id, monkeypatch):
-    monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
     def fake_run(args, **kwargs):
         out_file = args[-1].replace('.puml', '.svg')
@@ -32,7 +43,6 @@ def test_render_svg_returns_svg(admin_client, project_id, monkeypatch):
 
 
 def test_render_svg_reports_plantuml_errors(admin_client, project_id, monkeypatch):
-    monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
     def fake_run(args, **kwargs):
         return CompletedProcess(args=args, returncode=1, stdout='', stderr='Syntax Error? line 2')
@@ -66,7 +76,6 @@ def test_render_svg_rejects_oversized_source(admin_client, project_id, monkeypat
 
 @pytest.fixture
 def capture_plantuml(monkeypatch):
-    monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
     written_sources = []
 
     def install(*, returncode=0, stderr=''):
@@ -175,7 +184,6 @@ def test_render_svg_emits_unused_class_without_warning(admin_client, project_id,
     ({'name': 'warn', 'declarations': []}, 'classes[0].declarations'),
 ])
 def test_render_svg_rejects_invalid_classes(admin_client, project_id, monkeypatch, style_class, field):
-    monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
 
     def fake_run(args, **kwargs):
         pytest.fail('PlantUML must not be invoked for invalid classes')
@@ -287,3 +295,141 @@ def test_render_svg_matches_golden_class_sheet(admin_client, project_id, capture
         b'class Plain\n'
         b'@enduml\n'
     )
+
+
+def _registry_jar(data_dir, name, *, latex=False):
+    root = data_dir.parent / 'jars'
+    root.mkdir(exist_ok=True)
+    path = root / name
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr(
+            'org/apache/batik/dom/GenericDOMImplementation.class' if latex else 'META-INF/MANIFEST.MF',
+            b'x',
+        )
+    return path
+
+
+def _ship_versions(data_dir):
+    _registry_jar(data_dir, 'plantuml-pdf-1.2026.3.jar', latex=True)
+    current = _registry_jar(data_dir, 'plantuml-1.2026.10.jar')
+    init_db()
+    return current
+
+
+def _capture_jar_commands(monkeypatch):
+    commands = []
+
+    def fake_run(args, **kwargs):
+        commands.append(args)
+        Path(args[-1]).with_suffix('.svg').write_text('<svg width="120" height="80"/>', encoding='utf-8')
+        return CompletedProcess(args=args, returncode=0, stdout='', stderr='')
+
+    monkeypatch.setattr('subprocess.run', fake_run)
+    return commands
+
+
+def test_render_svg_uses_explicit_plantuml_version(admin_client, project_id, data_dir, monkeypatch):
+    current = _ship_versions(data_dir)
+    commands = _capture_jar_commands(monkeypatch)
+
+    response = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\nAlice -> Bob\n@enduml', 'plantuml_version': '1.2026.10',
+    })
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert (payload['ok'], payload['plantuml_version'], payload['plantuml_version_source']) == (
+        True, '1.2026.10', 'explicit',
+    )
+    assert commands[0][3] == str(current)
+
+
+def test_render_svg_uses_project_default_and_reports_source(admin_client, project_id, data_dir, monkeypatch):
+    current = _ship_versions(data_dir)
+    with get_db() as conn:
+        conn.execute('UPDATE projects SET default_plantuml_version = ? WHERE id = ?', ('1.2026.10', project_id))
+    commands = _capture_jar_commands(monkeypatch)
+
+    response = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\nAlice -> Bob\n@enduml',
+    })
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert (payload['plantuml_version'], payload['plantuml_version_source']) == ('1.2026.10', 'project')
+    assert payload['warnings'] == []
+    assert commands[0][3] == str(current)
+
+
+def test_render_svg_warns_when_project_default_is_disabled(admin_client, project_id, data_dir, monkeypatch):
+    _ship_versions(data_dir)
+    with get_db() as conn:
+        conn.execute('UPDATE projects SET default_plantuml_version = ? WHERE id = ?', ('1.2026.10', project_id))
+        conn.execute("UPDATE plantuml_versions SET is_enabled = 0 WHERE slug = '1.2026.10'")
+    commands = _capture_jar_commands(monkeypatch)
+
+    payload = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\n@enduml',
+    }).json()
+
+    assert (payload['plantuml_version'], payload['plantuml_version_source']) == ('1.2026.3-pdf', 'global')
+    assert any('1.2026.10' in warning and 'disabled' in warning for warning in payload['warnings'])
+    assert commands[0][3].endswith('plantuml-pdf-1.2026.3.jar')
+
+
+def test_render_svg_rejects_unknown_plantuml_version(admin_client, project_id):
+    response = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\n@enduml', 'plantuml_version': '9.9',
+    })
+
+    assert (response.status_code, response.json()['detail']) == (422, 'Unknown PlantUML version')
+
+
+def test_render_svg_explicit_version_beats_project_default(admin_client, project_id, data_dir, monkeypatch):
+    _ship_versions(data_dir)
+    with get_db() as conn:
+        conn.execute(
+            'UPDATE projects SET default_plantuml_version = ? WHERE id = ?',
+            ('1.2026.3-pdf', project_id),
+        )
+    commands = _capture_jar_commands(monkeypatch)
+
+    payload = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\n@enduml', 'plantuml_version': '1.2026.10',
+    }).json()
+
+    assert (payload['plantuml_version'], payload['plantuml_version_source']) == ('1.2026.10', 'explicit')
+    assert commands[0][3].endswith('plantuml-1.2026.10.jar')
+
+
+def test_render_svg_rejects_disabled_version(admin_client, project_id, data_dir):
+    _ship_versions(data_dir)
+    with get_db() as conn:
+        conn.execute("UPDATE plantuml_versions SET is_enabled = 0 WHERE slug = '1.2026.10'")
+
+    response = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\n@enduml', 'plantuml_version': '1.2026.10',
+    })
+
+    assert (response.status_code, response.json()['detail']) == (422, 'PlantUML version is disabled')
+
+
+def test_render_svg_falls_back_when_project_pin_jar_is_missing(admin_client, project_id, data_dir, monkeypatch):
+    current = _ship_versions(data_dir)
+    with get_db() as conn:
+        conn.execute(
+            'UPDATE projects SET default_plantuml_version = ? WHERE id = ?',
+            ('1.2026.10', project_id),
+        )
+    current.unlink()
+    commands = _capture_jar_commands(monkeypatch)
+
+    payload = admin_client.post('/api/render/svg', params={'project': project_id}, json={
+        'source': '@startuml\n@enduml',
+    }).json()
+
+    assert payload['ok'] is True
+    assert (payload['plantuml_version'], payload['plantuml_version_source']) == ('1.2026.3-pdf', 'global')
+    assert any('1.2026.10' in warning and 'no available jar' in warning for warning in payload['warnings'])
+    assert commands[0][3].endswith('plantuml-pdf-1.2026.3.jar')
+

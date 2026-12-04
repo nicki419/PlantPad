@@ -311,6 +311,15 @@ def resolve_plantuml_jar(project_id: int | None = None, explicit: str | None = N
     raise _NoRuntime(warnings)
 
 
+def resolve_effective_plantuml_jar(project_id: int | None = None) -> tuple[JarResolution | None, list[str]]:
+    """Describe what a project would render with, without raising when nothing is installed."""
+    try:
+        resolution = resolve_plantuml_jar(project_id)
+    except _NoRuntime as exc:
+        return None, exc.warnings
+    return resolution, resolution.warnings
+
+
 public_router = APIRouter(prefix='/api/plantuml', tags=['plantuml'])
 admin_router = APIRouter(prefix='/api/admin/plantuml', tags=['plantuml-admin'], dependencies=[Depends(require_admin)])
 
