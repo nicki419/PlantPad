@@ -35,6 +35,8 @@ def caplog(caplog, api_app):
 def data_dir(tmp_path, monkeypatch):
     root = tmp_path / 'data'
     monkeypatch.setattr(settings, 'data_dir', root)
+    monkeypatch.setattr(settings, 'plantuml_jar_dir', root.parent / 'jars')
+    monkeypatch.setattr(settings, 'plantuml_jar_path', str(root.parent / 'jars' / 'missing-plantuml.jar'))
     monkeypatch.setattr(settings, 'static_dir', tmp_path / 'static')
     monkeypatch.setattr(settings, 'jwt_secret', token_urlsafe(32))
     monkeypatch.setattr(settings, 'auth_enabled', True)

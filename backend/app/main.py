@@ -11,6 +11,7 @@ from .admin import router as admin_router
 from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
+from .plantuml_versions import admin_router as plantuml_admin_router, public_router as plantuml_public_router
 from .projects import require_project_access, router as projects_router
 from .security import sanitize_download_filename
 from .styles import router as styles_router
@@ -37,6 +38,8 @@ _configure_app_logging()
 app = FastAPI(title='PlantPad API', version=settings.app_version)
 app.include_router(admin_router)
 app.include_router(auth_router)
+app.include_router(plantuml_admin_router)
+app.include_router(plantuml_public_router)
 app.include_router(projects_router)
 app.include_router(styles_router)
 
