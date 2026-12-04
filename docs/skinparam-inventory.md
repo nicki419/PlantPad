@@ -2,9 +2,13 @@
 
 Status: historical audit, pre-migration · commit `a71ea6c` · 2026-12-03 · PlantUML **1.2026.3** (the pinned jar) · scope: whole repository, excluding `node_modules/`, `.git/` and build output.
 
-> **This describes the code before the CSS migration.** It records what emitted
-> `skinparam` and why, so the mapping could be derived from evidence. For the
-> state of the product today read [`skinparam-migration.md`](./skinparam-migration.md)
+> **This describes the code before the CSS migration**, and it is frozen at `a71ea6c`.
+> The canvas editor's text↔model parser and model→text code generator — two of the
+> files indexed here — have since been deleted along with that editor (the changelog
+> records the removal); the four lines they contributed to Appendix B are therefore
+> no longer in the tree. The rows that labelled the Style Studio generator a
+> drag-and-drop canvas are corrected here.
+> For the state of the product today read [`skinparam-migration.md`](./skinparam-migration.md)
 > (old key → CSS replacement) and [`style-studio-guide.md`](./style-studio-guide.md)
 > (how to write styles now); the keys the studio still emits are listed in
 > §8 of the guide.
@@ -50,7 +54,7 @@ Reproduction: `rg -in skinparam` gives the 595 lines in Appendix B. The 100 key 
 | Emitting lines (inline + generator) | 454 |
 | Distinct keys in statements | 98 |
 | Built-in presets | 16 |
-| Visual-editor controls bound to a key | 96 |
+| Style Studio controls bound to a key | 96 |
 
 | Class | Distinct keys | Emitting lines |
 |---|---|---|
@@ -65,8 +69,8 @@ The headline for scoping: the great majority of what the studio emits is class *
 
 | # | Surface | Code | Lines | Role |
 |---|---|---|---|---|
-| 1 | Visual editor → generated text | `frontend/src/lib/styleProperties.ts` | 241–364 | `generateSkinparams()` turns `StyleProperties` (8 sections) into 95 `skinparam` lines. Defaults in `DEFAULT_PROPERTIES` (116–229). |
-| 2 | Visual editor save | `frontend/src/components/StyleCreator.tsx` | 9, 177, 192 | Calls the generator for the style text on save; “Code” tab (228–234) edits the same text freely. |
+| 1 | Style Studio → generated text | `frontend/src/lib/styleProperties.ts` | 241–364 | `generateSkinparams()` turns `StyleProperties` (8 sections) into 95 `skinparam` lines. Defaults in `DEFAULT_PROPERTIES` (116–229). |
+| 2 | Style Studio save | `frontend/src/components/StyleCreator.tsx` | 9, 177, 192 | Calls the generator for the style text on save; “Code” tab (228–234) edits the same text freely. |
 | 3 | Raw paste import | `frontend/src/components/StyleAssistant.tsx` | 46–56, 450–451, 467 | Accepts any pasted `skinparam` / `!option` block and stores it verbatim; only checks that it looks like a block. |
 | 4 | Built-in presets | `frontend/src/editor/styleBlocks.ts` | 24–451 | 16 preset blocks, 319 `skinparam` statements; `applyStylePreset()` (453–464) writes one between the `' PlantPad Style: START/END` markers (12–13). |
 | 5 | Preset application | `frontend/src/App.tsx`, `frontend/src/components/StyleAssistant.tsx` | App 828–830, Assistant 11, 190 | Preset cards in the style assistant; applying one merges the block into the open file. |
@@ -76,11 +80,10 @@ The headline for scoping: the great majority of what the studio emits is class *
 | 9 | Source formatter | `frontend/src/lib/plantumlFormatter.ts` | 1–185 | Parses, normalises, hoists, sorts and dedupes `skinparam` lines. |
 | 10 | Editor autocomplete | `frontend/src/editor/plantumlCompletions.ts` | 139–212, 366–371 | Static catalogue of 59 keys plus the `skinparam` keyword snippet. |
 | 11 | Snippets / language / template | `frontend/src/editor/plantumlSnippets.ts` (13), `plantumlLanguage.ts` (17), `templates.ts` (379–382) | — | Editor affordances and one diagram template using a `skinparam rectangle { … }` block. |
-| 12 | Round-trip preservation | `frontend/src/lib/plantumlParser.ts` (201, 223), `plantumlCodegen.ts` (14, 155) | — | Parser keeps directive lines (incl. `skinparam`) verbatim so visual edits do not drop them. |
 
 Two delivery paths, both relevant: the **global style** (API `global_style` / style `source`, injected server-side) and the **per-file preset** (merged into file text in the browser). A migration that only changes the generator would leave the 16 presets and every pasted style untouched.
 
-## 4. Visual editor: `generateSkinparams()`
+## 4. Style Studio: `generateSkinparams()`
 
 Every row is one line of `frontend/src/lib/styleProperties.ts` that emits a statement. `Default` is the value from `DEFAULT_PROPERTIES` (the “Reset” state); `Control` is the Style Studio field bound to it (`StyleCreator.tsx`).
 
@@ -615,10 +618,8 @@ These lines do not emit a diagram statement themselves (except the generator row
 | file | lines | what it does | migration impact |
 |---|---|---|---|
 | `frontend/src/lib/plantumlFormatter.ts` | 1, 11, 12, 20, 23, 34, 36, 47–51, 60, 69, 78, 91, 126–128, 142–143, 149–161, 181–185 | Tokenises `skinparam` lines into `{skinKey, skinValue}`, hoists them above the body, dedupes (last write wins), sorts by key, re-emits the block. | Formatting skill; still useful for CSS-syntax input only if re-implemented. `App.tsx:496` surfaces the dedupe count. |
-| `frontend/src/components/StyleAssistant.tsx` | 46, 54, 55, 56, 450, 451, 467 | Raw paste import: validates that the text mentions `skinparam`, `!option` or `!include`, otherwise stores it verbatim. | Must keep accepting legacy text after migration; it is a bypass around the visual editor. |
+| `frontend/src/components/StyleAssistant.tsx` | 46, 54, 55, 56, 450, 451, 467 | Raw paste import: validates that the text mentions `skinparam`, `!option` or `!include`, otherwise stores it verbatim. | Must keep accepting legacy text after migration; it is a bypass around the generated style form. |
 | `frontend/src/editor/plantumlCompletions.ts` | 139, 140, 212, 366, 367, 368, 371 | Catalogue of 59 skinparam keys (140–211) and the `skinparam` keyword snippet; completion context after `skinparam `. | Replace with CSS property/selector completions; catalogue is editor-only and has no runtime effect. |
-| `frontend/src/lib/plantumlParser.ts` | 201, 223 | Regex `PRESERVE_LINE_RE` treats `skinparam` as a preserved directive so a visual round-trip does not drop it. | Keep while legacy styles exist; CSS `<style>` blocks need the same preserve treatment. |
-| `frontend/src/lib/plantumlCodegen.ts` | 14, 155 | Documents precedence (inline colour > class > skinparam) and emits preserved directives after `@startuml`. | Precedence statement stays true; update the comment when skinparams leave. |
 | `frontend/src/editor/templates.ts` | 379 | `deployment-cloud` template opens a `skinparam rectangle { BackgroundColor #EEF2FF; BorderColor #6366F1 }` block (379–382). | Block form; one template to port. |
 | `frontend/src/editor/plantumlSnippets.ts` | 13 | `skinparam` snippet; inserts `skinparam ${1:classFontName} ${2:Arial}`. | Replace with a `<style>` snippet. |
 | `frontend/src/editor/plantumlLanguage.ts` | 17 | `skinparam` listed as a language keyword for highlighting. | Keep (legacy syntax still parses) or add `<style>` highlighting. |
@@ -654,7 +655,7 @@ Fixtures: `docs/repro/pdf-text-overflow/*.puml` (7 files, 31 statements) reprodu
 1. **Most of the surface is mechanical.** 85 of 98 distinct keys are class (a); the generator is a flat list of colour/size fields.
 2. **Class (c) is small and identifiable**: AbstractClassBackgroundColor, AbstractClassBorderColor, ClassStereotypeFontColor, EnumBackgroundColor, EnumBorderColor, Nodesep, PackageStyle, Ranksep, linetype, padding. None of these can be reproduced by a `<style>` declaration; the mapping spec has to decide per key whether to keep it as a skinparam or drop it.
 3. **A few preset keys are no-ops in 1.2026.3.** Colour probes produced no change for `AbstractClassBackgroundColor`, `AbstractClassBorderColor`, `EnumBackgroundColor`, `EnumBorderColor`, `DefaultBorderColor`, `UsecaseActorBackgroundColor`, `UsecaseActorBorderColor`, `StateStartColor` and `StateEndColor`. They cost nothing but they also do nothing; the migration can drop them rather than port them. (Where a CSS selector was verified — `DefaultBorderColor`, `State*`, `UsecaseActor*` — the class is (a) because the CSS replacement exists.)
-4. **`padding` is a trap.** The visual editor exposes a Padding control (`StyleCreator.tsx:260`) and the generator emits `skinparam padding` (`styleProperties.ts:263`), but the renderer strips it (`renderer.py:26`) and the CSS `Padding` property had no layout effect in probes. Users can set it and nothing happens.
+4. **`padding` is a trap.** The Style Studio exposes a Padding control (`StyleCreator.tsx:260`) and the generator emits `skinparam padding` (`styleProperties.ts:263`), but the renderer strips it (`renderer.py:26`) and the CSS `Padding` property had no layout effect in probes. Users can set it and nothing happens.
 5. **Presets are the bulk of the occurrences** — 319 of 359 inline statements, all 16 blocks between 14 and 66 lines. Any migration that starts with the generator will miss 89% of the skinparam text in the product.
 6. **Sequence styling relies on keys outside PlantUML's own conversion table** but the scoped CSS selectors work (`sequenceDiagram { participant | actor | arrow { … } }`, verified), so sequence presets port cleanly.
 7. **Two delivery paths** — global style (server injection) and per-file preset (browser merge). Both must be migrated; `docs/class-based-styles.md:442` explicitly leaves presets untouched today.
@@ -768,7 +769,7 @@ Fixtures: `docs/repro/pdf-text-overflow/*.puml` (7 files, 31 statements) reprodu
 
 ## Appendix B — raw occurrence index
 
-Every one of the 595 matching lines, grouped by file. Line numbers are 1-based. This appendix is the completeness check: a re-run of `rg -in skinparam` should produce exactly this set.
+Every one of the 595 matching lines at `a71ea6c`, grouped by file, excluding the four lines that lived in the two editor modules deleted since (see the note above). Line numbers are 1-based. This appendix is the completeness check: a re-run of `rg -in skinparam` at `a71ea6c` should produce exactly this set.
 
 ### `README.md` (2 matches)
 
@@ -1352,13 +1353,6 @@ Every one of the 595 matching lines, grouped by file. Line numbers are 1-based. 
 379: skinparam rectangle {
 ```
 
-### `frontend/src/lib/plantumlCodegen.ts` (2 matches)
-
-```text
-14: * precedence holds: inline colour > first class on the element > skinparam.
-155: // Preserved directives (!include, !define, skinparam, etc.) come right after @startuml/title
-```
-
 ### `frontend/src/lib/plantumlFormatter.ts` (29 matches)
 
 ```text
@@ -1391,13 +1385,6 @@ Every one of the 595 matching lines, grouped by file. Line numbers are 1-based. 
 181: // Skinparams block
 182: for (const sp of sortedSkinparams) {
 185: if (sortedSkinparams.length > 0) {
-```
-
-### `frontend/src/lib/plantumlParser.ts` (2 matches)
-
-```text
-201: const PRESERVE_LINE_RE = /^\s*(!include|!includesub|!includeurl|!define|!definelong|!undef|!option|!pragma|!startsub|!endsub|!ifdef|!ifndef|!if\b|!elseif|!else|!endif|!log|!assert|!function|!return|!procedure|!endfunction|!endprocedure|skinparam\b|hide\b|show\b|left to right direction|top to bottom direction|scale\b|legend\b)/i;
-223: // Preserve PlantUML directives & skinparams as-is so round-trip doesn't drop them.
 ```
 
 ### `frontend/src/lib/styleClassEditor.test.ts` (2 matches)

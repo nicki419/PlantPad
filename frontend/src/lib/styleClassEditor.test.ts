@@ -127,7 +127,7 @@ describe('style class definitions', () => {
     expect(validateStyleClasses([])).toEqual([]);
   });
 
-  it('separates the server-composed class preset from the visual diagram', () => {
+  it('separates the server-composed class preset from the diagram source', () => {
     const block = "' PlantPad classes: START\nhide <<pp-warn>> stereotype\n<style>\n.pp-warn { BackgroundColor red }\n</style>\n' PlantPad classes: END";
     const source = `@startuml\n' PlantPad Style: START\n${block}\n' PlantPad Style: END\nclass Test <<pp-warn>>\n@enduml`;
     expect(splitAppliedClassStyle(source)).toEqual({

@@ -10,7 +10,7 @@ existing theme, and to keep it that way.
 
 | Theme | Sources it is rendered against |
 |---|---|
-| `studio-default` (the visual editor's `DEFAULT_PROPERTIES`) | all 7 families |
+| `studio-default` (the Style Studio's `DEFAULT_PROPERTIES`) | all 7 families |
 | `distinct-values` (every property gets a unique, clearly visible value) | all 7 families |
 | All 16 `STYLE_PRESETS` | sequence, class, component |
 | User overrides on top of `studio-default` and `distinct-values` | 2 override documents |

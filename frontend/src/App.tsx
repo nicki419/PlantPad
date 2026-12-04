@@ -32,7 +32,7 @@ import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
 import { loadSettings, saveSettings, loadPlantumlChoice, savePlantumlChoice, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
-import type { ExportFormat, ExportOptions, PlantumlVersionsResponse, StyleClass, WorkspaceDownload } from './api/client';
+import type { ExportFormat, ExportOptions, PlantumlVersionsResponse, WorkspaceDownload } from './api/client';
 
 function minimalPlantUml(path: string): string {
   const title = path.split('/').pop()?.replace(/\.[^.]+$/, '') || 'diagram';
@@ -942,12 +942,11 @@ export function App() {
     setSidebarVisible((next as any).sidebarVisible ?? true);
   };
 
-  const handleSetGlobalStyle = (source: string | null, id?: string, classes?: StyleClass[]) => {
+  const handleSetGlobalStyle = (source: string | null, id?: string) => {
     setSettings(s => ({
       ...s,
       globalStyleSource: source ?? undefined,
       globalStyleId: id,
-      globalStyleClasses: classes?.length ? classes : undefined,
     }));
   };
 

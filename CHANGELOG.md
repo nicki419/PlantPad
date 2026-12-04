@@ -76,9 +76,7 @@ Newest first.
   wide (browser `lengthAdjust` semantics), word-wrapped when the shape has vertical
   room, ellipsized otherwise, and clipped to the reserved box as a hard guarantee.
   Labels that already fit are left byte-for-byte untouched. Implementation:
-  `backend/app/svg_text.py`. The visual editor's fixed-size shapes now ellipsize by
-  measured pixel width instead of character count
-  (`frontend/src/lib/fitText.ts`, class and activity canvases).
+  `backend/app/svg_text.py`.
 
 ### Added
 
@@ -199,6 +197,20 @@ Newest first.
 
 ### Removed
 
+- **Visual editor (the drag-and-drop diagram canvas)** — diagrams are now edited as
+  PlantUML text only. Removed: the editor shell, its 12 canvas/toolbox/properties-panel
+  components, and the 7 libraries behind them (text↔model parser, model→text code
+  generator, diagram model, starter templates, snap-to-grid, edge routing, pixel-width
+  text fitting), 5,874 lines plus their 3 test files and ~120 CSS lines, and the header
+  **Visual** toggle. Nothing else changed: saved `.puml` files, the text editor,
+  autosave, preview, exports, the Style Studio, style classes (`<<pp-name>>` tokens are
+  still typed in source), share links and the MCP server behave exactly as before; no
+  migration was needed because the editor never had server-side state (no routes, no
+  tables, no third-party package, no env flag). The dead state that only fed its
+  properties panel — `settings.globalStyleClasses` and its `onSetGlobal` parameter — is
+  gone too. The two shared helpers it used live on as
+  `frontend/src/lib/styleClassModel.ts`, `styleClassRefs.ts` and `ids.ts`. Inventory and
+  evidence: [`docs/visual-editor-inventory.md`](docs/visual-editor-inventory.md).
 - **Workspace project switcher** — the sidebar project dropdown (chip + panel +
   its create-project dialog) is gone; project navigation now goes through the
   projects overview page or the sidebar's `← All projects` link.

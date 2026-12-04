@@ -82,10 +82,10 @@ so the two routes produce the same text.
 4. Give the style a name, **Save style**, then in **Library** choose it and either
    **Set global** (every diagram in the project) or **Apply to file** (the current
    file — the composed block is written into the document itself).
-5. Add the class to an element: open a diagram in the **visual editor**, select
-   the element, and use the **Classes** chips in the properties panel — pick a
-   class from the dropdown and **Add**, or `×` to remove one. In the text editor
-   you can type the token instead (§ Apply a class to an element).
+5. Add the class to an element by typing its token in the source text:
+   `class Service <<pp-warn>>` (§ Apply a class to an element). The document is
+   the only place an element's class is recorded — the token resolves against
+   the active style's class list, so there is nothing to click.
 
 The preview always reflects what you are editing: saved styles preview from
 their `resolved_source`, and an unsaved class list is sent to the renderer as
@@ -97,7 +97,7 @@ class colour without hand-writing a diagram.
 **Set global** stores the style's `resolved_source` — the text with the class
 block already composed in — so a style defined only through the structured
 `classes` field renders exactly like one written in the Code tab. The class list
-is also remembered in settings, which is what feeds the properties-panel chips.
+stays with the style; documents only carry the token.
 
 ### Through the API (automation, and what the Classes tab uses)
 
@@ -189,12 +189,10 @@ class Service <<Service>> <<pp-warn>> #FF0000
   still apply.
 - **Where it works:** class, participant, component, action/activity node,
   state, usecase and mindmap node. Gantt tasks and C4 macros cannot carry them.
-- **Editors:** in the text editor, type the token. In the visual editor, select
-  the element and use the **Classes** chips in the properties panel (or type the
-  token in the text editor); the parser reads `<<pp-…>>` into that element's
-  `classes` list, the code generator writes it back, and the class list survives
-  visual round-trips and autosave. A chip whose class is not defined in the
-  active style is drawn in the unresolved tone with the reason on hover.
+- **Editing:** type the token in the text editor, in the position shown above for
+  that diagram type. It is ordinary source text — it autosaves, formats, exports
+  and renders like any other stereotype, and a class the active style does not
+  define is reported as a warning rather than rejected (see below).
 - A token with no matching definition is **not an error**: PlantUML renders it
   harmlessly and the render API reports it in `RenderResponse.warnings` as
   `unresolved style class 'typo' (no definition in the active style)`. Those
@@ -267,9 +265,8 @@ Back-compat guarantees, in one place:
   deleted, but not re-opened in the Classes editor. Use the API (`PATCH
   /api/styles/{id}` with `classes`) to edit an existing style's classes.
 - Gantt tasks, C4 macros (`person`/`system`/`container`), activity
-  decision/merge/note nodes and start/stop states have no stereotype slot, so the
-  properties panel offers no chips for them; mindmap nodes have no properties
-  panel at all, so add tokens in the text editor there.
+  decision/merge/note nodes and start/stop states have no stereotype slot, so a
+  `<<pp-…>>` token there is ignored; there is no per-element picker to hide.
 - No `:hover`, `@media` or per-element CSS: a render is a static SVG. `scopes`
   models diagram sections only.
 - Applying a class by hand means writing the `hide <<pp-…>> stereotype` line

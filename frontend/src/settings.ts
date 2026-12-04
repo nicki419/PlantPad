@@ -1,5 +1,4 @@
 import type { RenderMode } from './types';
-import type { StyleClass } from './api/client';
 
 const SETTINGS_KEY = 'plantpad.settings.v1';
 const PLANTUML_CHOICE_PREFIX = 'plantpad.plantuml.version.';
@@ -30,7 +29,6 @@ export interface PlantPadSettings {
   splitPercent: number;
   globalStyleId?: string;
   globalStyleSource?: string;
-  globalStyleClasses?: StyleClass[];
 }
 
 export const DEFAULT_SETTINGS: PlantPadSettings = {

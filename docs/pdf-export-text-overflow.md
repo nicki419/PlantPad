@@ -55,18 +55,6 @@ Neither happens on this repository's export path.
   CairoSVG. There is no wrapping, measuring or clipping code on the export path — grep for
   `textLength`, `ellipsis`, `measureText` in `backend/` and `frontend/src/` returns nothing.
 
-**The visual editor is a different renderer.** `frontend/src/components/visual/*.tsx` draws
-its own SVG canvas for the drag-and-drop editor, and *that* code does size things by
-character count: `ClassCanvas.tsx:8` (`CLASS_WIDTH = 160`), `ActivityCanvas.tsx:14-17`
-(`ACTION_W = 160`, `DECISION = 80`), edge-label backgrounds `width={label.length * 6.4 + 12}`
-(`GraphCanvas.tsx:369`, `ClassCanvas.tsx:394`, `ComponentCanvas.tsx:336`), decision labels
-truncated at 10 characters with `…` (`ActivityCanvas.tsx:42`; action labels at `:57`). It is a hand-rolled, fixed-size
-canvas with its own ellipsis rules, and it is **not** involved in export: the visual editor
-emits plain PlantUML (`frontend/src/lib/plantumlCodegen.ts`) and the PDF is then laid out by
-`plantuml.jar` as described above. It is worth knowing about because it is the one place in
-this repo where geometry is computed without measuring text — if the visual canvas *also*
-shows labels escaping their shapes, that is a separate bug with a separate fix point.
-
 ## 3. The two halves disagree
 
 | Producer | Font resolution | Result |
@@ -219,8 +207,7 @@ as "auto-size node geometry from measured text" and "add wrapping/ellipsis to th
 renderer" cannot be implemented in `backend/`/`frontend/` as written — there is no layout
 code on that path to modify, and the sizes PlantUML emits are already the measured sizes for
 *its* font. Anything that forks the layout would have to reimplement class/activity layout.
-(The only layout code in the repo is the visual editor canvas described in §2, which never
-feeds the PDF.)
+There is no other layout code in the repository.
 
 What *is* separable, and maps onto two genuinely independent fix points:
 
@@ -398,24 +385,12 @@ PlantUML, then `pdftotext`):
 Artifacts: `artifacts-containment/` (pre-fix SVGs after the pass, their PDFs and PNG
 renders, plus a wrapped-label demo) and `artifacts-long-labels/`.
 
-### Editor canvas
-
-The visual editor draws fixed-size shapes itself. Class members were rendered untruncated
-inside a 160 px class box, and the other labels were cut by *character count*
-(`label.length > 22 ? … + '…'`), which overflows for wide glyphs and wastes space for narrow
-ones. `frontend/src/lib/fitText.ts` now ellipsizes by measured pixel width, used for class
-names, class members and the activity action / decision / note labels.
-
 ### Files
 
 ```text
 backend/app/svg_text.py                  text containment pass (new)
 backend/app/export.py                    applied before svg2pdf / svg2png
 backend/tests/test_svg_text.py           12 tests (squeeze, wrap, ellipsis, clip, export path)
-frontend/src/lib/fitText.ts              measured width ellipsizing for the editor (new)
-frontend/src/lib/fitText.test.ts         8 tests
-frontend/src/components/visual/ClassCanvas.tsx     class name + member labels
-frontend/src/components/visual/ActivityCanvas.tsx  action / decision / note labels
 docs/repro/pdf-text-overflow/class-long-identifier.puml    long-label fixtures (new)
 docs/repro/pdf-text-overflow/activity-long-labels.puml
 docs/repro/pdf-text-overflow/artifacts-containment/        before/after PDFs + PNGs

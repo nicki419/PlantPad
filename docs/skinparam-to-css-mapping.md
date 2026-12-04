@@ -21,13 +21,13 @@ override rules, §6 the per-key table, §8 the exception list, §10 the file-by-
 
 | Term | Meaning here |
 |---|---|
-| **skinparam block** | A run of `skinparam <key> <value>` lines, today produced by the visual editor (`generateSkinparams`), by the 16 built-in presets, or pasted by a user. |
+| **skinparam block** | A run of `skinparam <key> <value>` lines, today produced by the Style Studio (`generateSkinparams`), by the 16 built-in presets, or pasted by a user. |
 | **style sheet** | PlantUML's `<style> … </style>` block. Its syntax is CSS-*like*, not CSS: selector paths are widget names, property names are PlantUML's (`BackGroundColor`, `LineColor`, …). |
 | **widget** | A PlantUML style target: `root`, `document`, `element`, `class`, `participant`, `actor`, `arrow`, … The full vocabulary used by this spec is in §4.2. |
 | **class rule** | A `.pp-<name> { … }` rule from the existing class-based style system. Not part of this migration; it coexists (§5.2). |
 | **(a)/(b)/(c)** | Inventory classes: direct CSS, multi-rule CSS, no CSS. This spec adds an **action** (`PORT` / `KEEP` / `DROP`) because "has a CSS equivalent" and "can be ported without changing output" turned out to be different questions (§8.2). |
 
-Out of scope: the per-element class system (`.pp-*`), the visual editor UI layout, and any change to
+Out of scope: the per-element class system (`.pp-*`), the Style Studio's form layout, and any change to
 what a skinparam *means*. The migration is behaviour-preserving: after it lands, the same style
 definitions must render the same diagrams.
 
@@ -254,7 +254,7 @@ class body, while the stereotype label keeps the configured default size (§2 #1
 
 ## 6. Mapping table
 
-Columns: **current value** is the studio default (`DEFAULT_PROPERTIES`), i.e. what the visual editor
+Columns: **current value** is the studio default (`DEFAULT_PROPERTIES`), i.e. what the Style Studio
 emits when a style is created from scratch; preset values differ per preset and are listed in
 `docs/skinparam-inventory.md` §5. **action** is what the implementer must do. **where** is the
 location that must carry the rule, from §3.1: `G` generated studio style, `P` preset block,
@@ -536,7 +536,7 @@ backend helpers.
 
 | file | change |
 |---|---|
-| `frontend/src/lib/styleProperties.ts` | Rename `generateSkinparams(props)` → `generateStyleSheet(props)` and return the §3.2 block. Drive it from a declarative table `SKINPARAM_TO_CSS: Record<key, { rules: string[]; action: 'port' \| 'keep' \| 'drop' }>` so §6 is represented in one place. Keep `StyleProperties`, `DEFAULT_PROPERTIES` and `FONT_OPTIONS` unchanged. Update `parseSkinparams()` (currently a one-key stub) or leave it documented as legacy-only; the visual editor starts from `DEFAULT_PROPERTIES`, not from parsed text. |
+| `frontend/src/lib/styleProperties.ts` | Rename `generateSkinparams(props)` → `generateStyleSheet(props)` and return the §3.2 block. Drive it from a declarative table `SKINPARAM_TO_CSS: Record<key, { rules: string[]; action: 'port' \| 'keep' \| 'drop' }>` so §6 is represented in one place. Keep `StyleProperties`, `DEFAULT_PROPERTIES` and `FONT_OPTIONS` unchanged. Update `parseSkinparams()` (currently a one-key stub) or leave it documented as legacy-only; the Style Studio starts from `DEFAULT_PROPERTIES`, not from parsed text. |
 | `frontend/src/components/StyleCreator.tsx` | Line 9 import and line 177 call site: switch to `generateStyleSheet`. The "Code" tab keeps accepting free text (legacy skinparams included). |
 | `frontend/src/editor/styleBlocks.ts` | Rewrite all 16 `block` values: `<style>` rules from §6 plus the kept skinparams where the preset sets them. Keep `STYLE_BLOCK_START/END` and `applyStylePreset()` byte-for-byte. |
 | `frontend/src/editor/templates.ts` | The `cloud-deployment` template's `skinparam rectangle { … }` → `<style>` block (§6.10). |
@@ -547,9 +547,7 @@ backend helpers.
 | file | change |
 |---|---|
 | `frontend/src/lib/plantumlFormatter.ts` | Treat `<style>` … `</style>` as an opaque region: no sorting, hoisting, dedenting or dedupe inside it. Skinparam handling stays for legacy text. Do not extend `DEPRECATED_DROP` to the kept keys — `padding` must survive formatting if a user writes it. |
-| `frontend/src/lib/plantumlParser.ts` | `PRESERVE_LINE_RE` (201) handles single directive lines; add a block pass-through so a `<style>` region in a file survives the visual round-trip verbatim. |
 | `frontend/src/lib/plantumlCompletions.ts` | Replace the 59-key skinparam catalogue (139-212) and the `skinparam` context trigger (366-371) with the widget/property vocabulary of §4.2. |
-| `frontend/src/lib/plantumlCodegen.ts` | Update the precedence comment at 14-17: inline colour > first class on the element > generated widget rule > legacy skinparam. |
 | `frontend/src/App.tsx` | No functional change. The status-bar message "N dup skinparams removed" only fires for legacy text; consider rewording when no skinparams remain (docs task). |
 
 ### 10.3 Backend

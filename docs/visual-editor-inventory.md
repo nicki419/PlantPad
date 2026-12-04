@@ -377,3 +377,43 @@ Non-blocking note: `npm audit` reports 4 high-severity advisories in build tooli
 (`vite` 8.0.12 launch-editor/fs.deny issues, `postcss`, `source-map-js`). They predate the
 removal, are dev-time only, and have the same status as on `main`; fixing them means a
 third-party upgrade, tracked separately rather than bundled into an editor removal.
+
+---
+
+## 13. Docs / tests purge and final verification (task `t_55181daf`)
+
+Executed on `8aced32` plus this task's docs purge. Outcome: **there were no editor tests,
+fixtures, mocks or snapshots left to delete** — the three editor test files died with their
+modules in `t_2dcc6f84`; `styleClass.test.ts`, `styleClassRefs.test.ts`,
+`styleClassEditor.test.ts`, `styleClassPreview.test.ts` and `styleProperties*.test.ts` cover
+the surviving helpers. So this task changed docs, the changelog and one dead settings
+field, then re-ran every gate on the whole tree.
+
+| Check | How | Result |
+|---|---|---|
+| Editor tests / fixtures / mocks / snapshots | `find frontend/src -name '*.test.ts*'` plus a grep for the 17 removed module and component names in test files | 16 test files, none editor-related; no editor fixture, mock or snapshot exists (`backend/tests/fixtures/visual/**` is the style render-regression harness and stays) |
+| Docs (§8 table, item by item) | edited in place | `README.md` feature row deleted; `class-based-styles.md` §2.1/§2.3/§4.3/§4.6/§4.8/§6/§7/§8 rewritten for the source-token workflow; `pdf-export-text-overflow.md` editor-renderer comparison and `fitText` change list deleted; `skinparam-inventory.md` labels corrected to Style Studio, parser rows and appendix sections dropped; `skinparam-to-css-mapping.md` reworded and round-trip rows dropped; `style-classes-guide.md` steps and limitations rewritten; `visual-regression.md` label corrected |
+| Changelog | new `Removed` entry; the stale `fitText` sentence in the Unreleased `Fixed` entry dropped | `CHANGELOG.md` |
+| Dead editor state | `settings.globalStyleClasses` and the `onSetGlobal` `classes` argument, which only fed the removed properties panel | removed from `settings.ts`, `App.tsx`, `StyleAssistant.tsx` (grep proved no reader) |
+| Grep sweep | the §2 term list, minus this report | 0 hits in code (`frontend/`, `backend/`, `mcp_server/`, `scripts/`, `deploy/`) and 0 in the built bundle; the only remaining hits are this report, the changelog removal entry, and docs that point at it |
+| Frontend gates | `npm run lint`, `npm run build` (tsc -b + vite), `npm test` | 0 errors / 3 pre-existing warnings; 83 modules, CSS 55.10 kB, JS 717.32 kB; 16 files / 127 tests pass |
+| Backend gate | `python -m pytest -q` in `backend/` | 384 passed, 78 skipped, 0 failed (158 s) |
+| Real-UI smoke | built bundle served by the worktree backend on `127.0.0.1:3013` with a scratch data dir and a session cookie from a curl login | projects list, the text editor (opened a `.puml` containing `<<pp-warn>>`), the preview pane and the Style Studio all work; header has no **Visual** button; 0 elements matching editor selectors; Style Studio "Set as global" persists `globalStyleSource` + `globalStyleId` and **no** `globalStyleClasses`; 0 console errors (the preview reported only the expected "no PlantUML runtime" on a host without a jar) |
+
+### Intentionally retained
+
+| Thing | Why |
+|---|---|
+| this report | the audit trail for the removal; exported from the sweep |
+| `CHANGELOG.md` removal entry and the older `fitText` history elsewhere in the file | release history, not a claim about the product today |
+| `frontend/src/editor/**` | the CodeMirror **text** editor (autosave, snippets, completions, templates) |
+| `backend/tests/test_style_visual_regression.py`, `backend/tests/fixtures/visual/**`, `scripts/visual-regression/**`, `PLANTPUML_VISUAL_UPDATE` | style render-regression harness — unrelated to the removed editor |
+| `docs/class-based-styles.md`, `docs/style-studio-guide.md`, `docs/skinparam-*` | specs for features that survive; only the element-editing parts were rewritten |
+| project-member role `editor`, `PaneMode = 'editor'`, `.pp-*` style classes | unrelated namespaces, not the removed feature |
+
+### Follow-ups (not part of this removal)
+
+- `npm audit`: 4 high advisories in dev tooling (`vite` 8.0.12 `launch-editor`, `postcss`,
+  `source-map-js`) — pre-existing, identical on `main`, worth a separate upgrade.
+- `backend/tests/test_style_visual_regression.py` is the early-warning suite for style
+  damage; keep it running in CI.

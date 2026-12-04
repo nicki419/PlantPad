@@ -16,7 +16,7 @@ type CategoryFilter = 'all' | StyleCategory;
 interface Props {
   onClose: () => void;
   onApply: (preset: StylePreset) => void;
-  onSetGlobal: (source: string | null, id?: string, classes?: StyleClass[]) => void;
+  onSetGlobal: (source: string | null, id?: string) => void;
   globalStyleId?: string;
 }
 
@@ -224,7 +224,7 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
 
   function toggleGlobal(style: typeof selectedStyle) {
     if (isGlobal(style)) onSetGlobal(null);
-    else onSetGlobal(style.block, style._serverStyle?.id ?? style.id, style._classes);
+    else onSetGlobal(style.block, style._serverStyle?.id ?? style.id);
   }
 
   return (

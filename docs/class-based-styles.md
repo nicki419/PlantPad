@@ -1,12 +1,17 @@
 # Class-based styles: design spec
 
-Status: implemented (rollout §8 steps 1–5: backend registry and render
-composition, element side, Style Studio class editor and preview, and the
-properties-panel chips with render warnings in the status bar).
+Status: implemented (§8 steps 1–6: backend registry and render composition,
+element references in the document source, and the Style Studio class editor,
+preview and render warnings).
+
+Element references are plain `<<pp-name>>` stereotypes typed into the diagram
+source (§4.3). The canvas tooling this spec originally planned for them was
+removed on 2026-12-04 with the rest of the drag-and-drop editor; the changelog
+records the removal. §4.8 and §6 describe the surviving surface; §3, §9 and §10
+are kept as the original design record.
+
 Task-oriented guide for users: [`style-classes-guide.md`](./style-classes-guide.md).
 Target: PlantUML **1.2026.3**, the version pinned in `Dockerfile:20`.
-Audience: the implementer of the follow-up tasks. Every decision below is settled;
-there are no open questions in this document.
 
 ## 1. Summary
 
@@ -41,8 +46,8 @@ When a style defines no classes, the output is byte-identical to today (§4.7).
 | API | `CreateStyleRequest{name,source,description}`; `UpdateStyleRequest{name?,source?,description?,is_global?}` | `backend/app/models.py:168,173` |
 | API | `RenderRequest{source,filename,global_style}` / `ExportRequest{source,filename,global_style,options}`; `RenderResponse.warnings: list[str]` already exists | `backend/app/models.py:58,81,88` |
 | HTTP | `POST /api/styles`, `GET /api/styles`, `GET/PATCH/DELETE /api/styles/{id}`, `GET /api/styles/shared/{token}`, `GET /api/styles/shared-with-me`, `POST /api/styles/{id}/share`, `POST /api/styles/{id}/share-with` | `backend/app/styles.py` |
-| Client settings | `PlantPadSettings.globalStyleId?: string`, `.globalStyleSource?: string`, **new** `.globalStyleClasses?: StyleClass[]` (localStorage `plantpad.settings.v1`) | `frontend/src/settings.ts:11` |
-| Visual model | per-element `color?: string`; `ClassElement` also has one free-text `stereotype?: string`; **no class list** | `frontend/src/lib/visualModel.ts` |
+| Client settings | `PlantPadSettings.globalStyleId?: string`, `.globalStyleSource?: string` (localStorage `plantpad.settings.v1`); no per-element class state is persisted | `frontend/src/settings.ts:30` |
+| Source text | an element opts in by carrying a `<<pp-<name>>` stereotype; an inline `#RRGGBB` colour stays per element; **no structured element model** | the `.puml` file itself |
 | Style Studio | `StyleProperties` (8 sections) → `generateStyleSheet()` → a `<style>` block plus kept `skinparam` lines; `parseSkinparams()` | `frontend/src/lib/styleProperties.ts:342,471` |
 | Per-file presets | `STYLE_PRESETS[]` style blocks (a `<style>` sheet plus kept `skinparam` lines); `applyStylePreset()` writes them between `' PlantPad Style: START/END` | `frontend/src/editor/styleBlocks.ts:12,24,453` |
 
@@ -94,15 +99,12 @@ Nothing in this list may change behaviour for a style that defines no classes.
 | `frontend/src/settings.ts` | persists `globalStyleId` + `globalStyleSource` |
 | `frontend/src/App.tsx` | builds `globalStyle` for every render (539, 764), render-cache key `{source, globalStyle}` (768), export (801), `handleApplyStyle` (810), `handleSetGlobalStyle` (848) |
 | `frontend/src/components/StyleAssistant.tsx` | library/create/shared tabs, fork, import/export JSON, share, "Set as global"; builds preset cards from `s.source` (181) |
-| `frontend/src/components/StyleCreator.tsx` | visual↔raw editor, `generateStyleSheet()` for the style source (line 177), `onSave(name, styleSource, classes)` |
+| `frontend/src/components/StyleCreator.tsx` | Visual/Code toggle, `generateStyleSheet()` for the style source (line 177), `onSave(name, styleSource, classes)` |
 | `frontend/src/components/StylePreviewPane.tsx` | live preview: template source with `styleSource` injected in the browser, rendered by `renderSvg` |
 | `frontend/src/lib/styleProperties.ts` | `StyleProperties`, `DEFAULT_PROPERTIES`, `generateStyleSheet`, `parseSkinparams`, `PREVIEW_TEMPLATES` |
 | `frontend/src/editor/styleBlocks.ts` | `STYLE_PRESETS`, `applyStylePreset` (per-file path) |
-| `frontend/src/lib/visualModel.ts` | element interfaces |
-| `frontend/src/lib/plantumlCodegen.ts` | element declaration emitters (`generateParticipant`, `generateClass`, `generateComponentElement`, activity/state/usecase/mindmap walks) |
-| `frontend/src/lib/plantumlParser.ts` | per-diagram parsers; only `parseClass` and `parseState` read a stereotype today |
-| `frontend/src/components/visual/PropertiesPanel.tsx` | per-element colour and (class only) stereotype fields |
-| `frontend/src/components/VisualEditor.tsx` | `parsePlantUML` → model → `generatePlantUML` round trip on every edit |
+| `frontend/src/lib/styleClassModel.ts` | class-name grammar, normalisation and token helpers; shared with the Style Studio class editor |
+| `frontend/src/lib/styleClassRefs.ts` | `classRefs(el)` — `" <<pp-a>> <<pp-b>>"` for the Style Studio preview diagram |
 | `.github/workflows/ci.yml` | backend pytest; frontend lint + build only (no JS test runner) |
 | `README.md` | Styles feature row and layout notes |
 
@@ -243,35 +245,9 @@ taking the already-composed text; no new export field.
 
 ### 4.3 Element reference shape
 
-Visual model — one optional field on every element interface that can carry a stereotype:
-
-```ts
-/** Ordered style-class names (no "pp-" prefix). First entry wins conflicts. */
-classes?: string[];
-```
-
-Add to `SequenceParticipant`, `ClassElement`, `ComponentElement`, `ActivityNode`,
-`StateNode`, `UseCaseNode`, `MindmapNode`. Do **not** add to `GanttTask` (probe 2) or to
-C4 component kinds (`person`, `system`, `container` — they emit C4 macros with no
-stereotype slot). UI hides the class picker for those, and for activity nodes other than
-`action` and state nodes that are start/stop.
-
-Helpers in `frontend/src/lib/visualModel.ts`:
-
-```ts
-addClass(el, name)     // append if absent; no-op otherwise
-removeClass(el, name)  // no-op if absent
-hasClass(el, name)     // boolean
-setClasses(el, names)  // normalise (lowercase, trim), drop empties, de-dupe, keep first-seen order
-isClassCapable(el)     // false for gantt tasks, C4 component kinds, non-action
-                       // activity nodes and start/stop state nodes
-```
-
-All helpers are pure and return the element (or a new object) so canvases can `onChange` as
-they do today.
-
-**Text layer** — a class reference is a stereotype token `<<pp-<name>>`, emitted in list
-order, after the kind/alias and any semantic stereotype, before the inline colour:
+An element opts into a class with a stereotype token `<<pp-<name>>` written in the
+document source, after the kind/alias and any semantic stereotype, before an inline
+colour:
 
 ```plantuml
 participant "Alice" as A <<pp-warn>>
@@ -283,42 +259,36 @@ state "Pick" as s1 <<choice>> <<pp-warn>>
 ** Child <<pp-warn>>
 ```
 
-Exact codegen insertion points (`frontend/src/lib/plantumlCodegen.ts`):
-
-| Emitter | Today | With classes |
+| Diagram type | Where the token sits | Support |
 |---|---|---|
-| `generateParticipant` | `${kind} "${name}"${alias}${color}` | `${kind} "${name}"${alias}${classRefs}${color}` |
-| `generateClass` | `${kind} "${name}"${stereotype}${color} {` | `${kind} "${name}"${stereotype}${classRefs}${color} {` |
-| `generateComponentElement` (non-C4) | `[name]${alias}${color}` / `${kind} "${name}"${alias}${color}` | same, `${classRefs}` before `${color}` |
-| `generateComponentElement` (C4) | `Person(…)` / `System(…)` / `Container(…)` | unchanged — no classes |
-| activity `action` | `:${label};` | `:${label};${classRefs}` (suffix **after** the semicolon) |
-| activity `decision`/`note`/`start`/`stop` | — | no refs |
-| state declaration | `state "${label}" as ${alias}${kindStereo}` | append `${classRefs}` after `${kindStereo}` |
-| usecase/actor declaration | `usecase "${label}" as ${alias}` | append `${classRefs}`; every node with classes is declared with an alias (`u1`, `a1`, …) before boundary blocks, so the token has a declaration to sit on |
-| mindmap node | `${stars}${side}${color} ${label}` | `${stars}${side}${color} ${label}${classRefs}` |
-| gantt task | `[label] lasts …` | unchanged — no classes |
+| sequence participant / actor | after the declaration, before alias or colour | full |
+| class | after the kind and PlantUML's own stereotype | full |
+| component (non-C4 bracket and keyword forms) | after the declaration | full |
+| activity `action` | after the terminating `;` | full |
+| activity `decision` / `note` / `start` / `stop` | — | no stereotype slot (probe 2) |
+| state | after `<<choice>>` / `<<fork>>` / `<<join>>` | full for states other than start/stop |
+| use case / actor | after the declaration; declare with an alias (`u1`, `a1`, …) before boundary blocks so the token has a declaration to sit on | full |
+| mindmap node | at the end of the node line | full |
+| gantt task | — | no stereotype slot (probe 2) |
+| C4 macros (`person`, `system`, `container`) | — | no stereotype slot |
 
-`classRefs(el)` returns `''` when the list is empty, so existing output is untouched
-byte-for-byte.
+Several tokens on one element are read in precedence order: the first class that
+declares a property wins that property, and later classes still contribute the
+properties the first one does not set. `pp-` is what distinguishes a class
+reference from a semantic stereotype, so `class Service <<Service>> <<pp-warn>>`
+keeps `Service` visible and applies `warn`.
 
-**Parser** — the current parsers drop stereotypes on everything except `class` and
-`state`'s `choice|fork|join`, so all seven parsers must learn the token syntax:
+Name grammar and normalisation live in `frontend/src/lib/styleClassModel.ts`
+(`STYLE_CLASS_PREFIX`, `STYLE_CLASS_NAME_RE`, `normalizeClassName`,
+`isValidClassName`, and the element-level helpers the Style Studio class editor
+validates against).
 
-- Add one shared helper, `extractClassRefs(tokens: string[]): { stereotype?: string; classes: string[] }`:
-  - tokens whose prefix is `pp-` (compared case-insensitively) → `classes`
-    (prefix stripped, whole token lowercased, de-duped, order kept);
-  - the **first non-prefixed token** stays in the existing `stereotype` field
-    (`ClassElement.stereotype`, or ignored where the field does not exist today);
-  - all remaining tokens keep current behaviour (today they are dropped).
-- Per parser, widen the declaration regex with a repeatable stereotype group
-  `((?:\s*<<[^>]+>>)*)` in the same position the emitter writes it, then hand the tokens
-  to the helper. Affected functions: `parseSequence`, `parseClass`, `parseComponent`
-  (bracket and keyword forms), `parseActivity` (`^:(.+?);((?:\s*<<[^>]+>>)*)$`),
-  `parseState`, `parseUseCase`, `parseMindmap` (strip a trailing token group from the
-  label before the node is created; preserve any inline `[#color]`).
-- Round-trip stability comes from the emitter always writing
-  kind → semantic stereotype → class refs → colour, and the parser always assigning the
-  first non-prefixed token back to `stereotype`.
+`classRefs(el)` in `frontend/src/lib/styleClassRefs.ts` returns `''` when the list is
+empty, so a style with no classes produces no token at all and the preview text is
+byte-identical to before.
+
+Elements that carry no class token keep rendering exactly as they did: nothing is
+inserted for them.
 
 Without the global style, `<<pp-warn>>` is a harmless unknown stereotype (probe 12): the
 element renders, and on kinds that print stereotypes it shows a visible `«pp-warn»` label.
@@ -396,8 +366,9 @@ Two documented edge cases:
 - If the same selector is declared twice in one stylesheet, the later rule wins (probe 20).
   The registry prevents duplicates, so this only affects hand-written blocks.
 
-Consequence for the UI: to make a later-applied class override an earlier one, reorder
-the chips (drag) or edit the earlier class; adding a class at the end does not override.
+Consequence for the UI: to make a later-applied class override an earlier one, reorder the
+tokens on the element (the first token wins) or edit the earlier class; appending a token
+at the end does not override.
 
 ### 4.6 Naming, collisions, invalid input
 
@@ -409,7 +380,7 @@ the chips (drag) or edit the earlier class; adding a class at the end does not o
 | A semantic stereotype that itself starts with `pp-` | Reserved for classes | Documented; `pp-` is PlantPad's namespace in stereotype space. |
 | Property not in `KNOWN_PROPERTIES` | **Accept + warning** in the write response (`warnings: [...]`) | PlantUML ignores unknown properties (probe 17). Rejecting blocks future PlantUML properties; silence hides typos. |
 | Property/value syntactically invalid (bad identifier, newline, `{`, `}`, `;`, empty, >200 chars) | **422** | Would break out of the rule and corrupt the whole stylesheet. |
-| Element references an **unknown** class (`<<pp-typo>>`, or class deleted) | **Warn, never error** | The `.puml` can be older than the style or shared by someone else. PlantUML already renders it harmlessly (probe 12); failing the render would turn a working diagram into an error. Surface as a chip "unresolved: typo" in the properties panel and as `RenderResponse.warnings`. |
+| Element references an **unknown** class (`<<pp-typo>>`, or class deleted) | **Warn, never error** | The `.puml` can be older than the style or shared by someone else. PlantUML already renders it harmlessly (probe 12); failing the render would turn a working diagram into an error. Surface it as `unresolved: typo` in `RenderResponse.warnings`. |
 | Class defined but unused | Emitted normally, no warning | Deterministic output; harmless. |
 
 Reference scan (server, cheap, stateless):
@@ -460,22 +431,20 @@ them from `source`, `classes` and `global_style` before injection.
 - **Style Studio → new "Classes" tab** (inside `StyleCreator`): list of classes with
   add/rename/delete; per class a declaration table (property picker from the curated list,
   value input) and checkboxes for the six scopes. Duplicate/invalid names are blocked
-  inline before save. The tab is independent of the visual/raw source mode: `classes` is
-  always sent alongside `source`, and raw mode edits only `source`.
+  inline before save. The tab is independent of the Visual/Code source mode: `classes` is
+  always sent alongside `source`, and Code mode edits only `source`.
 - **Preview**: `StylePreviewPane` stops injecting `styleSource` into the template itself
   and instead calls `renderSvg(template.source, 'preview.puml', styleSource, undefined, classes)`.
   The server composes sheet + text, which exercises the real code path.
 - **Library** (`StyleAssistant`): class count badge per style; import/export JSON includes
   `classes`; preset cards are built from `style.resolved_source`, so both "apply to file"
   and "Set as global" carry the class definitions instead of silently dropping them.
-- **Element panel** (`PropertiesPanel`): a "Classes" chip list for the selected element.
-  Chips render the element's own `classes`; the picker offers `settings.globalStyleClasses`
-  (persisted next to `globalStyleSource` when a style is set global), falling back to the
-  classes of the style fetched by `globalStyleId`. A chip whose name is not in that set is
-  styled as unresolved. Picker hidden for gantt tasks, C4 component kinds, non-action
-  activity nodes, and start/stop state nodes.
-- **New source of truth for chips**: the app already receives `RenderResult.warnings`;
-  show them in the status bar the same way render errors are shown.
+- **Element references**: written by hand in the document (§4.3). Neither the Style
+  Studio nor the app holds per-element class state — applying a class is typing the token,
+  removing it is deleting the token.
+- **Unresolved references** surface through `RenderResult.warnings`; the app shows them in
+  the status bar the same way it shows render errors, and the Style Studio preview shows
+  them under the preview.
 
 ## 5. API contract
 
@@ -555,18 +524,15 @@ export interface StyleClass {
 | File | Change |
 |---|---|
 | `frontend/src/api/client.ts` | `StyleClass`/`StyleDeclaration`; `ServerStyle.classes` + `.resolved_source`; create/update payloads; `renderSvg(…, classes?)` |
-| `frontend/src/lib/visualModel.ts` | `classes?: string[]` on the seven interfaces; `addClass/removeClass/hasClass/setClasses`; `isClassCapable(el)` helper used by the panel |
-| `frontend/src/lib/plantumlCodegen.ts` | `classRefs(el)` and the insertions in §4.3 |
-| `frontend/src/lib/plantumlParser.ts` | `extractClassRefs()` + the seven parser updates in §4.3 |
+| `frontend/src/lib/styleClassModel.ts` | `STYLE_CLASS_PREFIX`, `STYLE_CLASS_NAME_RE`, `normalizeClassName`, `isValidClassName`, `emittableClassNames` — the name grammar shared by the class editor and the preview |
 | `frontend/src/components/StyleCreator.tsx` | Classes tab; save `onSave(name, source, classes)` |
 | `frontend/src/components/StylePreviewPane.tsx` | pass `styleSource` + `classes` to `renderSvg` instead of injecting text; add `classes` to the effect dependencies |
 | `frontend/src/components/StyleAssistant.tsx` | class count; import/export JSON includes `classes`; preset cards use `resolved_source` for apply and "Set as global", and pass `classes` to the global settings; thread `classes` into fork/copy |
-| `frontend/src/settings.ts` | persist optional `globalStyleClasses` next to `globalStyleSource` (old settings load as `undefined` → `[]`) |
-| `frontend/src/App.tsx` | `handleSetGlobalStyle(source, id?, classes?)` stores `globalStyleClasses`; thread classes from `StyleAssistant`; surface `RenderResult.warnings` |
-| `frontend/src/components/visual/PropertiesPanel.tsx` | class chips for the selected element; unresolved tone; hide for unsupported kinds |
+| `frontend/src/settings.ts` | persist optional `globalStyleId` next to `globalStyleSource`; nothing element-level is persisted |
+| `frontend/src/App.tsx` | `handleSetGlobalStyle(source, id?)` stores the global source; surface `RenderResult.warnings` |
 | `frontend/src/styles/app.css` | class editor rows, chips, warning tone |
-| `frontend/package.json` + `frontend/vitest.config.ts` *(new)* + `.github/workflows/ci.yml` | add Vitest (`"test": "vitest run"`) and a CI step — the existing CI only lints and builds, and the parser/codegen work is not testable without a runner |
-| `frontend/src/lib/styleClass.test.ts`, `plantumlCodegen.test.ts`, `plantumlParser.test.ts` *(new)* | unit tests from §7 |
+| `frontend/package.json` + `frontend/vitest.config.ts` *(new)* + `.github/workflows/ci.yml` | add Vitest (`"test": "vitest run"`) and a CI step — the existing CI only lints and builds, and the class helpers are not testable without a runner |
+| `frontend/src/lib/styleClass.test.ts`, `styleClassRefs.test.ts`, `styleClassEditor.test.ts` *(new)* | unit tests from §7 |
 | `README.md` | Styles row mentions named classes; add `style_sheet.py` to the layout block |
 
 ## 7. Test plan
@@ -585,14 +551,12 @@ Backend (pytest):
 
 Frontend (Vitest):
 - `setClasses` lowercases, trims, drops empties, de-dupes, keeps first-seen order.
-- Codegen: no tokens when absent/empty; one/multiple refs in order; class keeps semantic
-  stereotype first; state keeps `<<choice>>` first; activity suffix after `;`; mindmap
-  suffix after label; gantt unchanged.
-- Parser: element with no stereotype; one class; `<<Service>> <<pp-warn>>` → stereotype
-  `Service`, classes `["warn"]`; case-insensitive prefix handling; activity action;
-  mindmap; unknown `<<foo>>` stays out of `classes`.
-- Round trip: model → text → model preserves `classes` and `stereotype` for all seven
-  diagram types.
+- `classRefs`: no token when the list is empty; one/multiple refs in order; the helper
+  keeps semantic stereotypes out of the token list.
+- Style Studio: class-name validation blocks duplicates and invalid names; save sends
+  `classes` alongside `source`; the preview renders the server-composed sheet.
+- Unresolved references come back in `RenderResult.warnings`, so the status bar explains
+  a token with no definition.
 
 Manual/end-to-end (also covered by the follow-up task):
 - Set a style with two classes global, apply one to two elements and one to another, open
@@ -606,9 +570,11 @@ Manual/end-to-end (also covered by the follow-up task):
 1. `style_sheet.py` + models + migration + tests (inert; no UI, no behaviour change).
 2. `styles.py` persistence and `resolved_source`; `RenderRequest.classes`; renderer
    composition + warnings. Backend is complete and testable at this point.
-3. Element side: `visualModel` field/helpers, codegen, parser, Vitest setup.
+3. Element side: the `<<pp-…>>` token in source text (typed by the user — nothing to
+   build once the frontend parses stereotypes as PlantUML already does).
 4. Style Studio Classes tab + preview.
-5. Properties-panel chips + unresolved warnings in the UI.
+5. Element references in the editor UI: **not built** — the canvas tooling that would have
+   offered them was dropped on 2026-12-04, leaving the token-only workflow of §4.3.
 6. README + release note.
 
 Steps 1–2 ship with no user-visible change until a style defines a class.
