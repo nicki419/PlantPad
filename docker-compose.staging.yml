@@ -24,6 +24,7 @@ services:
       - PLANTPAD_DATA_DIR=/data
       - PLANTPAD_STATIC_DIR=/app/static
       - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_PLANTUML_JAR_DIR=/opt/plantuml/jars
       - PLANTPAD_JAVA_BINARY=java
       - PLANTPAD_MAX_RENDER_SECONDS=20
       - PLANTPAD_MAX_SOURCE_BYTES=1048576
@@ -50,6 +51,7 @@ services:
       - PLANTPAD_DATA_DIR=/data
       - PLANTPAD_STATIC_DIR=/app/static
       - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_PLANTUML_JAR_DIR=/opt/plantuml/jars
       - PLANTPAD_JAVA_BINARY=java
       - PLANTPAD_MAX_RENDER_SECONDS=20
       - PLANTPAD_MAX_SOURCE_BYTES=1048576

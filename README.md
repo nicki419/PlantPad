@@ -23,7 +23,7 @@ A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed 
 
 ## Stack
 
-- **Backend**: Python 3.13, FastAPI, SQLite (auth + projects + styles), passlib + bcrypt, JWT cookies, Java + PlantUML jar for rendering, CairoSVG + XeTeX for export.
+- **Backend**: Python 3.13, FastAPI, SQLite (auth + projects + styles), passlib + bcrypt, JWT cookies, Java + one of several selectable PlantUML jars for rendering, CairoSVG + XeTeX for export.
 - **Frontend**: React 19, TypeScript, Vite, CodeMirror 6.
 - **Deploy**: Docker Compose. Multi-stage Dockerfile builds the frontend with Node 20 then runs FastAPI on Python 3.13 slim. Designed to live behind Cloudflare via [DockFlare](https://github.com/dockflare) labels. On the dreamsasi host it runs as live plus two staging environments — see [docs/environments.md](docs/environments.md).
 
@@ -72,6 +72,7 @@ plantpad/
 │       ├── email.py        transactional emails (HTML templates)
 │       ├── workspace.py    per-project diagram tree, file CRUD, version history
 │       ├── renderer.py     PlantUML SVG rendering + sanitizer for deprecated skinparams
+│       ├── plantuml_versions.py  PlantUML jar registry, resolution and admin API
 │       ├── export.py       SVG/PNG/PDF/TikZ export pipeline
 │       ├── database.py     SQLite schema + idempotent migrations
 │       ├── config.py       Pydantic settings (env-driven)
@@ -103,6 +104,7 @@ plantpad/
 - **CSS styles**: the Style Studio, the 16 presets, the templates and the editor snippets emit PlantUML `<style>` rules instead of skinparams. Eleven settings that CSS cannot express (`defaultFont*`, `ArrowThickness`, `roundCorner`, `padding`, `Nodesep`, `Ranksep`, `linetype`, `PackageStyle`, `ClassStereotypeFontColor`) are still emitted as skinparams ahead of the style block. Existing skinparam styles and hand-written skinparams keep rendering; the conversion table is [docs/skinparam-migration.md](docs/skinparam-migration.md).
 - **Deprecated skinparams**: `skinparam handwritten` is rewritten to `!option handwritten`, `skinparam padding` is dropped server-side, so user-imported styles render cleanly.
 - **Block unknown Google accounts**: OAuth callback only accepts emails that match an existing user or an unaccepted invite — random Google users can't create accounts.
+- **PlantUML versions**: the image ships 1.2026.3 `-pdf` (the default) and 1.2026.10. Admins register, enable and pick the global default under `/admin → PlantUML versions`; project owners can pin a project default in project settings; the preview toolbar and Export Studio can override per render. Resolution is request → project → global → legacy row → `PLANTPAD_PLANTUML_JAR_PATH`. The default stays on the `-pdf` build because 1.2026.10 does not bundle Batik, so `<latex>` labels are not typeset there (the UI marks it). See [docs/plantuml-jar-versions.md](docs/plantuml-jar-versions.md).
 - **Storage**: each user gets a `My Diagrams` project on first login; admins can browse all users' file trees from `/admin → Storage`.
 
 ## License
