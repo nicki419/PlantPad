@@ -32,17 +32,26 @@ that installs it.
 
 - MCP layer: **none**. Stdio access is whatever the OS user running the process
   can read; every call acts as `PLANTPAD_MCP_USER_ID` (default `1`).
-- Web layer: `plantpad_session` cookie, HS256 JWT signed with
-  `PLANTPAD_JWT_SECRET`, `httponly`, `samesite=lax`, **30 days**
-  (`backend/app/auth.py:27-31`), backed by a `sessions` row keyed by token hash
-  so logout/revocation is a DB delete. Routes: `POST /api/auth/login`,
-  `POST /api/auth/logout`, `GET /api/auth/me`, plus Google/Microsoft OAuth.
+- Web layer: a DB-backed session, **4 hours** (`PLANTPAD_SESSION_TTL_SECONDS`,
+  default `14400`). The `plantpad_session` cookie is an HS256 JWT signed with
+  `PLANTPAD_JWT_SECRET`, `httponly`, `samesite=lax`, plus `Secure` when
+  `PLANTPAD_APP_URL` is https. Every request re-checks the `sessions` row
+  (`token_hash`, `revoked_at`, `expires_at`, `created_at + TTL`), so logout and
+  expiry are enforced server-side rather than trusted from the JWT claim.
+  Cookie-authenticated writes need `X-CSRF-Token` (`plantpad_csrf`); bearer
+  requests are exempt. Routes: `POST /api/auth/login`, `POST /api/auth/logout`,
+  `GET /api/auth/session` (validation), `POST /api/auth/session/mcp-token`,
+  `GET/DELETE /api/auth/sessions[/{id}]`, `GET /api/auth/me`, plus
+  Google/Microsoft OAuth. See `docs/web-sessions.md`.
 - Auth is on only when `PLANTPAD_JWT_SECRET` is set (`settings.auth_enabled`).
 
-Two consequences for the exposure work: the web session is 30 days, not 4, so a
-4-hour MCP session has to be its own token rather than the web cookie; and the
-server's single fixed `user_id` has to become per-session identity before more
-than one person can use the HTTP endpoint.
+Consequences for the exposure work: the web session is already the 4-hour
+session the MCP endpoint needs, and `POST /api/auth/session/mcp-token` mints a
+`kind='mcp'` bearer token from that session. The MCP service validates it by
+introspecting `GET /api/auth/session` (`session.kind` must be `mcp`), so it does
+not need `PLANTPAD_JWT_SECRET` or any new shared secret. The server's single
+fixed `user_id` still has to become per-session identity before more than one
+person can use the HTTP endpoint.
 
 ## 3. Exposure today (the tunnel the MCP endpoint would join)
 
@@ -154,8 +163,8 @@ to be fixed by the two implementation cards):
 | `PLANTPAD_MCP_TRANSPORT` | `http` (alongside `stdio`) |
 | `PLANTPAD_MCP_HOST` / `PLANTPAD_MCP_PORT` | `0.0.0.0` / `3100` |
 | `PLANTPAD_MCP_PUBLIC_URL` | `https://mcp.dreamsasi.de` — used for the OAuth/metadata URLs and Host allowlist |
-| `PLANTPAD_MCP_SESSION_TTL_SECONDS` | `14400` |
-| `PLANTPAD_MCP_TOKEN_SECRET` | signs MCP session tokens; **separate** from `PLANTPAD_JWT_SECRET` so a web cookie can never be replayed as an MCP token |
+| `PLANTPAD_MCP_SESSION_TTL_SECONDS` | `14400` — must equal `PLANTPAD_SESSION_TTL_SECONDS`, the value the web app actually enforces |
+| `PLANTPAD_MCP_INTROSPECT_URL` | `http://plantpad:3000/api/auth/session` — Bearer validation against the web app; no signing secret needed |
 | `PLANTPAD_ACCESS_TEAM_DOMAIN` / `PLANTPAD_ACCESS_AUD` | only if the Access assertion path is used; AUD is per-hostname, so `mcp.dreamsasi.de` gets its own |
 
 Secrets: the MCP service needs **no** Google/Microsoft/SMTP/Signal/R2

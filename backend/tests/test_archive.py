@@ -5,9 +5,9 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth import _make_token
+from app.auth import create_session
 from app.config import settings
-from app.database import init_db
+from app.database import get_db, init_db
 from app.main import app
 
 OWNER_ID = 1
@@ -40,7 +40,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, 'data_dir', tmp_path)
     monkeypatch.setattr(settings, 'jwt_secret', 'archive-test-secret')
     _seed(tmp_path)
-    return TestClient(app, cookies={'plantpad_session': _make_token(OWNER_ID)})
+    with get_db() as conn:
+        token, _, _ = create_session(conn, OWNER_ID, 'web')
+    return TestClient(app, cookies={'plantpad_session': token})
 
 
 @pytest.fixture

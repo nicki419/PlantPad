@@ -1,4 +1,5 @@
 import type { FileNode, Member, Project } from '../types';
+import { clearCsrfMemo } from '../lib/csrf';
 
 export interface FilePayload {
   path: string;
@@ -76,6 +77,11 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
   });
+  await requireOk(response);
+  return response.json() as Promise<T>;
+}
+
+async function requireOk(response: Response): Promise<void> {
   if (!response.ok) {
     let detail = response.statusText;
     try {
@@ -86,7 +92,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(detail);
   }
-  return response.json() as Promise<T>;
 }
 
 function projectQuery(projectId: number): string {
@@ -451,18 +456,80 @@ export async function startMicrosoftSignIn(): Promise<void> {
   window.location.href = url;
 }
 
-export async function apiLogin(email: string, password: string): Promise<AuthUser> {
-  const r = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (!r.ok) throw new Error((await r.json()).detail ?? 'Login failed');
-  return r.json();
+export interface LoginResponse extends AuthUser {
+  csrf_token?: string;
+  expires_at?: string;
+  session_ttl_seconds?: number;
+}
+
+export async function apiLogin(email: string, password: string): Promise<LoginResponse> {
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!r.ok) throw new Error((await r.json()).detail ?? 'Login failed');
+    return r.json();
+  } finally {
+    clearCsrfMemo();
+  }
 }
 
 export async function apiLogout(): Promise<void> {
-  await fetch('/api/auth/logout', { method: 'POST' });
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+  } finally {
+    clearCsrfMemo();
+  }
+}
+
+export interface SessionInfo {
+  authenticated: true;
+  user: AuthUser;
+  session: {
+    id: number;
+    kind: string;
+    auth_via: string;
+    issued_at: string;
+    expires_at: string;
+    ttl_seconds: number;
+    remaining_seconds: number;
+  };
+}
+
+export interface ListedSession {
+  id: number;
+  kind: string;
+  created_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
+export interface McpSessionToken {
+  token: string;
+  token_type: 'Bearer';
+  audience: 'plantpad-mcp';
+  expires_at: string;
+  ttl_seconds: number;
+  usage: string;
+}
+
+export function createMcpSessionToken(): Promise<McpSessionToken> {
+  return request('/api/auth/session/mcp-token', { method: 'POST' });
+}
+
+export function fetchSessionInfo(): Promise<SessionInfo> {
+  return request('/api/auth/session');
+}
+
+export function listSessions(): Promise<ListedSession[]> {
+  return request('/api/auth/sessions');
+}
+
+export async function revokeSession(id: number | string): Promise<void> {
+  const response = await fetch(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await requireOk(response);
 }
 
 export async function updateProfile(data: {

@@ -5,6 +5,24 @@ Newest first.
 
 ## Unreleased
 
+### Changed
+
+- **Web sessions last exactly four hours and are revoked server-side** — the
+  30-day `plantpad_session` cookie is gone. Sessions are now rows in `sessions`
+  with a `kind` (`web`/`mcp`), `revoked_at` and `last_seen_at`, and every
+  request re-validates the row: `sha256(token)` must exist, must not be
+  revoked, must not be past `expires_at`, and must not be older than
+  `PLANTPAD_SESSION_TTL_SECONDS` (default `14400`) — the JWT's own `exp` is not
+  trusted. Logout now revokes the row instead of only clearing the cookie, so a
+  copied cookie stops working; a password reset revokes all of the user's
+  sessions and a password change revokes every other one. Cookie writes are
+  CSRF-protected (`plantpad_csrf` cookie + `X-CSRF-Token`, constant-time
+  compare, bearer requests exempt), the cookie gains `Secure` when
+  `PLANTPAD_APP_URL` is https, and `GET /api/auth/session` exposes the
+  authenticated session for introspection. Existing sessions are invalidated
+  by the deploy, so every user signs in once. Design note and manual test
+  checklist: `docs/web-sessions.md`.
+
 ### Fixed
 
 - **LaTeX markup in labels renders again (`<latex>`, including edge labels)** —
@@ -33,6 +51,16 @@ Newest first.
   (`frontend/src/lib/fitText.ts`, class and activity canvases).
 
 ### Added
+
+- **MCP bearer tokens minted from Settings** — a signed-in user can open
+  **Settings → MCP access**, mint an `mcp`-kind session token valid for the same
+  four hours, see it once and copy it into an MCP client as
+  `Authorization: Bearer …`. Tokens are listed and revocable through
+  `GET /api/auth/sessions` and `DELETE /api/auth/sessions/{id}`, and an MCP
+  server validates them by calling `GET /api/auth/session` (it needs no signing
+  secret). The browser gets a fetch wrapper that adds the CSRF header to
+  same-origin unsafe requests automatically, and `GET /api/auth/config` now
+  reports `session_ttl_seconds`.
 
 - **MCP deployment note** — `docs/mcp-deployment.md` records how the MCP server
   actually runs today (stdio spawned per client, no listener, no container, no

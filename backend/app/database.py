@@ -64,8 +64,13 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_hash   TEXT NOT NULL UNIQUE,
     created_at   TEXT NOT NULL,
-    expires_at   TEXT NOT NULL
+    expires_at   TEXT NOT NULL,
+    kind         TEXT NOT NULL DEFAULT 'web',
+    revoked_at   TEXT,
+    last_seen_at TEXT,
+    user_agent   TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS projects (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
@@ -236,6 +241,14 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
     session_cols = {row['name'] for row in conn.execute('PRAGMA table_info(sessions)').fetchall()}
     if 'created_at' not in session_cols:
         conn.execute('ALTER TABLE sessions ADD COLUMN created_at TEXT')
+    if 'kind' not in session_cols:
+        conn.execute("ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'web'")
+    if 'revoked_at' not in session_cols:
+        conn.execute('ALTER TABLE sessions ADD COLUMN revoked_at TEXT')
+    if 'last_seen_at' not in session_cols:
+        conn.execute('ALTER TABLE sessions ADD COLUMN last_seen_at TEXT')
+    if 'user_agent' not in session_cols:
+        conn.execute('ALTER TABLE sessions ADD COLUMN user_agent TEXT')
 
     project_cols = {row['name'] for row in conn.execute('PRAGMA table_info(projects)').fetchall()}
     if 'archived_at' not in project_cols:

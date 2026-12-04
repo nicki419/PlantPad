@@ -1,13 +1,15 @@
 import logging
+import secrets
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Response
-from fastapi.responses import FileResponse as StaticFileResponse, StreamingResponse
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.responses import FileResponse as StaticFileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
 from . import archive as archives, export as exporter, renderer, workspace
-from .auth import get_current_user
 from .admin import router as admin_router
+from .auth import COOKIE_NAME, CSRF_COOKIE_NAME, CSRF_HEADER, get_current_user
 from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
@@ -46,6 +48,29 @@ app.include_router(plantuml_admin_router)
 app.include_router(plantuml_public_router)
 app.include_router(projects_router)
 app.include_router(styles_router)
+
+CSRF_EXEMPT_PATHS = frozenset({
+    '/api/auth/login',
+    '/api/auth/password-reset/request',
+    '/api/auth/password-reset/complete',
+    '/api/auth/accept-invite',
+    '/api/auth/google/callback',
+    '/api/auth/microsoft/callback',
+})
+
+
+@app.middleware('http')
+async def require_csrf(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    path = request.url.path
+    if (request.method in {'POST', 'PUT', 'PATCH', 'DELETE'} and path.startswith('/api/')
+            and path not in CSRF_EXEMPT_PATHS and COOKIE_NAME in request.cookies
+            and 'Authorization' not in request.headers):
+        cookie = request.cookies.get(CSRF_COOKIE_NAME)
+        header = request.headers.get(CSRF_HEADER)
+        if not cookie or not header or not secrets.compare_digest(cookie.encode(), header.encode()):
+            return JSONResponse({'detail': 'CSRF token missing or invalid'}, status_code=403)
+    return await call_next(request)
+
 
 @app.on_event('startup')
 def on_startup():
