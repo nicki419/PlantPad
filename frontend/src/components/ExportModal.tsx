@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { ExportFormat, ExportOptions } from '../api/client';
+import type { ExportFormat, ExportOptions, PlantumlVersion } from '../api/client';
+import { PlantumlVersionSelect } from './plantuml/PlantumlVersionSelect';
 
 export const FORMATS: Array<{ format: ExportFormat; badge: string; label: string; detail: string }> = [
   { format: 'svg', badge: 'SVG', label: 'SVG image', detail: 'Scalable vector diagram' },
@@ -10,13 +11,25 @@ export const FORMATS: Array<{ format: ExportFormat; badge: string; label: string
 
 interface ExportModalProps {
   onClose: () => void;
-  onExport: (format: ExportFormat, options?: ExportOptions) => Promise<void>;
+  onExport: (format: ExportFormat, options?: ExportOptions, plantumlVersion?: string | null) => Promise<void>;
   exporting: ExportFormat | null;
   initialFormat?: ExportFormat;
+  plantumlVersions?: PlantumlVersion[];
+  plantumlEffectiveSlug?: string | null;
+  plantumlEffectiveSource?: string | null;
+  plantumlVersionsLoading?: boolean;
+  plantumlVersionsError?: string | null;
+  initialPlantumlVersion?: string | null;
 }
 
-export function ExportModal({ onClose, onExport, exporting, initialFormat = 'svg' }: ExportModalProps) {
+export function ExportModal({
+  onClose, onExport, exporting, initialFormat = 'svg', plantumlVersions = [],
+  plantumlEffectiveSlug = null, plantumlEffectiveSource = null, plantumlVersionsLoading,
+  plantumlVersionsError, initialPlantumlVersion = null,
+}: ExportModalProps) {
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>(initialFormat);
+  const [versionChoice, setSelectedVersion] = useState(initialPlantumlVersion);
+  const selectedVersion = plantumlVersions.some(version => version.slug === versionChoice) ? versionChoice : null;
   const [pngScale, setPngScale] = useState<1 | 2 | 4>(2);
   const [error, setError] = useState<string | null>(null);
   const selected = FORMATS.find(item => item.format === selectedFormat) ?? FORMATS[0];
@@ -26,7 +39,7 @@ export function ExportModal({ onClose, onExport, exporting, initialFormat = 'svg
     setError(null);
     const options: ExportOptions = selectedFormat === 'png' ? { scale: pngScale } : {};
     try {
-      await onExport(selectedFormat, options);
+      await onExport(selectedFormat, options, selectedVersion ?? null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Export failed');
     }
@@ -58,6 +71,18 @@ export function ExportModal({ onClose, onExport, exporting, initialFormat = 'svg
               <strong>{selected.label}</strong>
               <small>{selected.detail}</small>
             </div>
+            <PlantumlVersionSelect
+              label="PlantUML version"
+              versions={plantumlVersions}
+              effectiveSlug={plantumlEffectiveSlug}
+              effectiveSource={plantumlEffectiveSource}
+              loading={plantumlVersionsLoading}
+              error={plantumlVersionsError}
+              disabled={isExporting}
+              value={selectedVersion}
+              onChange={setSelectedVersion}
+            />
+            <div className="export-note">The default follows the project setting, or the global setting if the project inherits it.</div>
             {selectedFormat === 'png' ? (
               <label className="field-label">PNG scale
                 <select value={pngScale} onChange={event => setPngScale(Number(event.target.value) as 1 | 2 | 4)} disabled={isExporting}>

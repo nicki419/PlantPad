@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
-  projectsApi,
+  projectsApi, fetchPlantumlVersions,
 } from './api/client';
 import { useAuth } from './contexts/AuthContext';
 import { LoginPage } from './components/LoginPage';
@@ -31,10 +31,10 @@ import { formatPlantUml } from './lib/plantumlFormatter';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
 import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
 import { styleClassesInSource } from './lib/styleClassEditor';
-import { loadSettings, saveSettings, type PlantPadSettings } from './settings';
+import { loadSettings, saveSettings, loadPlantumlChoice, savePlantumlChoice, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
-import type { ExportFormat, ExportOptions, StyleClass, WorkspaceDownload } from './api/client';
+import type { ExportFormat, ExportOptions, PlantumlVersionsResponse, StyleClass, WorkspaceDownload } from './api/client';
 
 function minimalPlantUml(path: string): string {
   const title = path.split('/').pop()?.replace(/\.[^.]+$/, '') || 'diagram';
@@ -71,6 +71,14 @@ function collectFolderPaths(nodes: FileNode[]): string[] {
   return nodes.flatMap(n => n.type === 'folder' ? [n.path, ...collectFolderPaths(n.children ?? [])] : []);
 }
 
+type CachedRender = {
+  source: string;
+  globalStyle: string;
+  version: string | null;
+  effectiveSlug: string | null;
+  result: Awaited<ReturnType<typeof renderSvg>>;
+};
+
 type WorkspaceVisit = { projectId: number; treeRequest: number };
 type PendingSave = { visit: WorkspaceVisit; path: string; content: string };
 
@@ -90,6 +98,14 @@ export function App() {
   const route = useRoute();
   const workspaceId = route.kind === 'workspace' ? route.id : null;
   const activeProject = workspaceId != null ? projects.find(p => p.id === workspaceId) ?? null : null;
+
+  const projectId = activeProject?.id;
+  const [plantumlVersions, setPlantumlVersions] = useState<PlantumlVersionsResponse | null>(null);
+  const [plantumlVersionsStatus, setPlantumlVersionsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [plantumlVersionsError, setPlantumlVersionsError] = useState<string | null>(null);
+  const [plantumlChoice, setPlantumlChoice] = useState<string | null>(null);
+  const [plantumlReloadToken, setPlantumlReloadToken] = useState(0);
+  const [plantumlVersionsProjectId, setPlantumlVersionsProjectId] = useState<number>();
 
   // Workspace caches belong to a single visit, even when returning to the same project.
   const [workspaceProjectId, setWorkspaceProjectId] = useState<number>();
@@ -189,7 +205,80 @@ export function App() {
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
 
   const editorRef = useRef<EditorPaneHandle | null>(null);
-  const renderCacheRef = useRef<Record<string, { source: string; globalStyle: string; result: Awaited<ReturnType<typeof renderSvg>> }>>({});
+  const renderCacheRef = useRef<Record<string, CachedRender>>({});
+  const manualRenderRequestRef = useRef(0);
+
+  const loadPlantumlVersions = useCallback(async (id: number, isCancelled: () => boolean) => {
+    setPlantumlVersionsStatus('loading');
+    setPlantumlVersionsError(null);
+    try {
+      const response = await fetchPlantumlVersions(id);
+      if (isCancelled()) return;
+      setPlantumlVersions(response);
+      setPlantumlVersionsProjectId(id);
+      setPlantumlVersionsStatus('ready');
+    } catch (caught) {
+      if (isCancelled()) return;
+      setPlantumlVersionsStatus('error');
+      setPlantumlVersionsError(caught instanceof Error ? caught.message : 'Could not load PlantUML versions');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (projectId === undefined) {
+      setPlantumlVersionsStatus('idle');
+      setPlantumlVersions(null);
+      setPlantumlVersionsProjectId(undefined);
+      setPlantumlVersionsError(null);
+      return;
+    }
+    let cancelled = false;
+    void loadPlantumlVersions(projectId, () => cancelled);
+    return () => { cancelled = true; };
+  }, [projectId, plantumlReloadToken, loadPlantumlVersions]);
+
+  useEffect(() => {
+    setPlantumlChoice(projectId === undefined ? null : loadPlantumlChoice(projectId));
+  }, [projectId]);
+
+  const currentPlantumlVersions = plantumlVersionsProjectId === projectId ? plantumlVersions : null;
+  const effectivePlantumlSlug = currentPlantumlVersions?.effective_slug ?? null;
+  const renderPlantumlVersion = plantumlVersionsStatus === 'error' ? null : plantumlChoice;
+
+  useEffect(() => {
+    if (projectId === undefined || plantumlVersionsStatus !== 'ready' || !currentPlantumlVersions || !plantumlChoice) return;
+    if (currentPlantumlVersions.items.some(version => version.slug === plantumlChoice)) return;
+    savePlantumlChoice(projectId, null);
+    setPlantumlChoice(null);
+    manualRenderRequestRef.current++;
+    setRendering(false);
+    setStatusMessage(`PlantUML version ${plantumlChoice} is no longer available; using the default`);
+  }, [projectId, plantumlVersionsStatus, currentPlantumlVersions, plantumlChoice]);
+
+  const handlePlantumlChoice = (slug: string | null) => {
+    if (projectId === undefined) return;
+    setPlantumlChoice(slug);
+    savePlantumlChoice(projectId, slug);
+    renderCacheRef.current = {};
+    manualRenderRequestRef.current++;
+    setRendering(false);
+    const version = currentPlantumlVersions?.items.find(item => item.slug === slug);
+    setStatusMessage(slug ? `using ${version?.display_name ?? slug}` : 'using the default PlantUML version');
+  };
+
+  function refreshPlantumlSettings() {
+    if (projectId === undefined || workspaceVisitRef.current?.projectId !== projectId) return;
+    renderCacheRef.current = {};
+    setPlantumlReloadToken(token => token + 1);
+  }
+
+  const plantumlSelectProps = {
+    plantumlVersions: currentPlantumlVersions?.items,
+    plantumlEffectiveSlug: effectivePlantumlSlug,
+    plantumlEffectiveSource: currentPlantumlVersions?.effective_source,
+    plantumlVersionsLoading: plantumlVersionsStatus === 'loading',
+    plantumlVersionsError,
+  };
 
   const { user, loading: authLoading, authEnabled } = useAuth();
 
@@ -311,6 +400,8 @@ export function App() {
     setActiveTabId(null);
     setDocuments({});
     setSavedDocuments({});
+    setRenderResult(null);
+    setRendering(false);
     renderCacheRef.current = {};
     setWorkspaceProjectId(activeProject?.id);
     if (!activeProject) return;
@@ -544,22 +635,31 @@ export function App() {
   }, [activeProject?.id, activeTab?.path, activeContent]);
 
   const handleManualRender = () => {
-    if (!activeTab || !activeProject) return;
+    const visit = workspaceVisitRef.current;
+    if (!activeTab || !activeProject || visit?.projectId !== activeProject.id) return;
+    const request = ++manualRenderRequestRef.current;
+    const isCurrent = () => workspaceVisitRef.current === visit && manualRenderRequestRef.current === request;
     const path = activeTab.path;
     const filename = path.split('/').pop() ?? 'diagram.puml';
     setRendering(true);
     const globalStyle = settings.globalStyleSource ?? '';
     // The global source already contains the resolved class sheet; passing classes again would compose it twice.
-    renderSvg(source, filename, globalStyle || undefined, activeProject.id)
+    renderSvg(source, filename, globalStyle || undefined, activeProject.id, undefined, renderPlantumlVersion)
       .then(result => {
+        if (!isCurrent()) return;
         setRenderResult(result);
-        renderCacheRef.current[path] = { source, globalStyle, result };
+        renderCacheRef.current[path] = { source, globalStyle, version: renderPlantumlVersion, effectiveSlug: effectivePlantumlSlug, result };
         setStatusMessage(result.ok
           ? (result.warnings?.length ? 'rendered — ' + result.warnings.join('; ') : 'rendered')
           : (result.error ?? 'render failed'));
       })
-      .catch(() => setRenderResult({ ok: false, error: 'Preview unavailable', details: '' }))
-      .finally(() => setRendering(false));
+      .catch(caught => {
+        if (!isCurrent()) return;
+        const error = caught instanceof Error && caught.message ? caught.message : 'Preview unavailable';
+        setRenderResult({ ok: false, error, details: '' });
+        setStatusMessage(error);
+      })
+      .finally(() => { if (isCurrent()) setRendering(false); });
   };
 
   const handleNewFile = () => setNewItemMode('file');
@@ -771,52 +871,59 @@ export function App() {
   };
 
   // --- Render ---
+  const renderPath = activeTab?.path;
   useEffect(() => {
-    if (!activeTab || !activeProject) return;
-    const path = activeTab.path;
+    if (!renderPath || projectId === undefined) return;
+    const path = renderPath;
     const filename = path.split('/').pop() ?? 'diagram.puml';
 
     const globalStyle = settings.globalStyleSource ?? '';
 
-    // Cache hit: source AND global style both unchanged since the last successful render.
+    // A cached preview belongs to this source, style, and jar selection (including a resolved default).
     const cached = renderCacheRef.current[path];
-    if (cached && cached.source === source && cached.globalStyle === globalStyle) {
+    if (cached && cached.source === source && cached.globalStyle === globalStyle &&
+      cached.version === renderPlantumlVersion && cached.effectiveSlug === effectivePlantumlSlug) {
       setRenderResult(cached.result);
+      setRendering(false);
       return;
     }
 
     // Manual mode: never auto-render — user clicks the Render button in PreviewPane.
     if (renderMode === 'manual') return;
+    manualRenderRequestRef.current++;
 
     // Live mode: debounce 450 ms, then render and update cache.
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
       // The global source already contains the resolved class sheet; passing classes again would compose it twice.
-      renderSvg(source, filename, globalStyle || undefined, activeProject.id)
+      renderSvg(source, filename, globalStyle || undefined, projectId, undefined, renderPlantumlVersion)
         .then(result => {
           if (!cancelled) {
             setRenderResult(result);
-            renderCacheRef.current[path] = { source, globalStyle, result };
+            renderCacheRef.current[path] = { source, globalStyle, version: renderPlantumlVersion, effectiveSlug: effectivePlantumlSlug, result };
             setStatusMessage(result.ok
               ? (result.warnings?.length ? 'rendered — ' + result.warnings.join('; ') : 'rendered')
               : (result.error ?? 'render failed'));
           }
         })
-        .catch(() => {
-          if (!cancelled) setRenderResult({ ok: false, error: 'Preview unavailable', details: '' });
+        .catch(caught => {
+          if (cancelled) return;
+          const error = caught instanceof Error && caught.message ? caught.message : 'Preview unavailable';
+          setRenderResult({ ok: false, error, details: '' });
+          setStatusMessage(error);
         })
         .finally(() => { if (!cancelled) setRendering(false); });
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [activeTab?.path, source, renderMode, activeProject?.id, settings.globalStyleSource]);
+  }, [renderPath, source, renderMode, projectId, settings.globalStyleSource, renderPlantumlVersion, effectivePlantumlSlug]);
 
   // --- Export ---
-  const handleExport = async (format: ExportFormat, options?: ExportOptions) => {
+  const handleExport = async (format: ExportFormat, options?: ExportOptions, plantumlVersion?: string | null) => {
     if (!activeProject) return;
     setExporting(format);
     try {
-      await downloadExport(format, source, activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'diagram', options, activeProject.id, settings.globalStyleSource || undefined);
+      await downloadExport(format, source, activeTab?.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'diagram', options, activeProject.id, settings.globalStyleSource, plantumlVersion ?? undefined);
       setStatusMessage(`exported ${format.toUpperCase()}`);
       setShowExport(false);
     } catch (error) {
@@ -1049,13 +1156,25 @@ export function App() {
               onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
               renderMode={renderMode}
               onManualRender={handleManualRender}
+              {...plantumlSelectProps}
+              plantumlVersion={plantumlChoice}
+              onPlantumlVersionChange={handlePlantumlChoice}
             />
           </div>
         </main>
       </div>
       <StatusBar line={1} col={1} renderMode={renderMode} message={statusMessage} />
       {notice && <Toast key={notice.id} notice={notice} onDismiss={() => setNotice((current: Notice | null) => current?.id === notice.id ? null : current)} />}
-      {showExport && <ExportModal onClose={() => setShowExport(false)} onExport={handleExport} exporting={exporting} initialFormat={exportInitialFormat} />}
+      {showExport && (
+        <ExportModal
+          onClose={() => setShowExport(false)}
+          onExport={handleExport}
+          exporting={exporting}
+          initialFormat={exportInitialFormat}
+          {...plantumlSelectProps}
+          initialPlantumlVersion={plantumlChoice}
+        />
+      )}
       {showStyle && (
         <StyleAssistant
           onClose={() => setShowStyle(false)}
@@ -1074,6 +1193,7 @@ export function App() {
           onDelete={handleDeleteProject}
           archiveSupported={true}
           onArchive={handleArchiveProject}
+          onProjectSettingsChange={refreshPlantumlSettings}
         />
       )}
       {showAdminStorage && user?.role === 'admin' && (
@@ -1086,7 +1206,7 @@ export function App() {
             <button className="btn" onClick={() => setShowAdminStorage(false)}>← Back to editor</button>
           </div>
           <div className="admin-page-body">
-            <AdminStoragePanel />
+            <AdminStoragePanel onPlantumlVersionsChange={refreshPlantumlSettings} />
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { Icon } from './Icon';
-import type { RenderResult } from '../api/client';
+import type { PlantumlVersion, RenderResult } from '../api/client';
+import { PlantumlVersionSelect } from './plantuml/PlantumlVersionSelect';
 import type { RenderMode } from '../types';
 
 interface PreviewPaneProps {
@@ -11,9 +12,20 @@ interface PreviewPaneProps {
   onMaximize: () => void;
   renderMode: RenderMode;
   onManualRender: () => void;
+  plantumlVersions?: PlantumlVersion[];
+  plantumlEffectiveSlug?: string | null;
+  plantumlEffectiveSource?: string | null;
+  plantumlVersionsLoading?: boolean;
+  plantumlVersionsError?: string | null;
+  plantumlVersion?: string | null;
+  onPlantumlVersionChange?: (slug: string | null) => void;
 }
 
-export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender }: PreviewPaneProps) {
+export function PreviewPane({
+  result, rendering, onOpenExport, maximized, onMaximize, renderMode, onManualRender,
+  plantumlVersions = [], plantumlEffectiveSlug = null, plantumlEffectiveSource = null,
+  plantumlVersionsLoading, plantumlVersionsError, plantumlVersion = null, onPlantumlVersionChange,
+}: PreviewPaneProps) {
   const hasSvg = !!result?.svg;
   const isError = !!result && !result.ok;
   const [zoom, setZoom] = useState(1);
@@ -120,6 +132,22 @@ export function PreviewPane({ result, rendering, onOpenExport, maximized, onMaxi
       <div className="preview-toolbar">
         <span className={`status-pill${hasSvg ? ' live' : ''}`}><span className="dot" /> {rendering ? 'Rendering…' : hasSvg ? 'Live · synced' : 'Preview pending'}</span>
         <span className="preview-meta">{result?.render_ms != null ? `${result.render_ms} ms` : 'PlantUML SVG'}</span>
+        {onPlantumlVersionChange && (
+          <span className="preview-version-control">
+            <PlantumlVersionSelect
+              compact
+              label="PlantUML version for preview"
+              title="PlantUML version used for the preview"
+              versions={plantumlVersions}
+              effectiveSlug={plantumlEffectiveSlug}
+              effectiveSource={plantumlEffectiveSource}
+              loading={plantumlVersionsLoading}
+              error={plantumlVersionsError}
+              value={plantumlVersion}
+              onChange={onPlantumlVersionChange}
+            />
+          </span>
+        )}
         {renderMode === 'manual' && (
           <button className="btn sm" onClick={onManualRender} title="Render diagram (manual mode)">
             ▶ Render

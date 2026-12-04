@@ -2,6 +2,25 @@ import type { RenderMode } from './types';
 import type { StyleClass } from './api/client';
 
 const SETTINGS_KEY = 'plantpad.settings.v1';
+const PLANTUML_CHOICE_PREFIX = 'plantpad.plantuml.version.';
+
+export function loadPlantumlChoice(projectId: number): string | null {
+  try {
+    return window.localStorage.getItem(`${PLANTUML_CHOICE_PREFIX}${projectId}`);
+  } catch {
+    return null;
+  }
+}
+
+export function savePlantumlChoice(projectId: number, slug: string | null): void {
+  try {
+    const key = `${PLANTUML_CHOICE_PREFIX}${projectId}`;
+    if (slug === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, slug);
+  } catch {
+    // The preview choice still works for this visit when localStorage is unavailable.
+  }
+}
 
 export interface PlantPadSettings {
   renderMode: RenderMode;
