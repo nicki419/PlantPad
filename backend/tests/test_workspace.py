@@ -221,7 +221,8 @@ def test_workspace_tree_requires_session(admin_client, project_id):
     response = admin_client.get('/api/workspace/tree', params={'project': project_id})
 
     assert response.status_code == 401
-    assert response.json()['detail'] == 'Not authenticated'
+    assert response.json()['detail'] == 'Invalid session'
+    assert response.headers['WWW-Authenticate'] == 'Bearer'
 
 
 def test_workspace_tree_requires_project(admin_client):

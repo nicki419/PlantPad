@@ -3,12 +3,14 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from sqlite3 import Connection, Row
+from typing import Literal
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from jose import JWTError, jwt
+from jose import ExpiredSignatureError, JWTError, jwt
 from passlib.context import CryptContext
 
 from . import alerts
@@ -17,7 +19,7 @@ from .config import settings
 from .database import find_user_by_email, get_db
 from .email import send_google_linked, send_google_welcome, send_password_reset
 from .models import (
-    AcceptInviteRequest, LoginRequest, PasswordResetComplete, PasswordResetRequest,
+    AcceptInviteRequest, LoginRequest, LoginResponse, PasswordResetComplete, PasswordResetRequest,
     ProfileUpdateRequest, UserResponse
 )
 
@@ -25,75 +27,251 @@ router = APIRouter(prefix='/api/auth', tags=['auth'])
 logger = logging.getLogger(__name__)
 pwd_ctx = CryptContext(schemes=['bcrypt'], deprecated='auto')
 COOKIE_NAME = 'plantpad_session'
-TOKEN_EXPIRE_DAYS = 30
+CSRF_COOKIE_NAME = 'plantpad_csrf'
+CSRF_HEADER = 'X-CSRF-Token'
+SessionKind = Literal['web', 'mcp']
 
-def _make_token(user_id: int) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)
-    return jwt.encode({'sub': str(user_id), 'exp': exp}, settings.jwt_secret, algorithm='HS256')
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
-def get_current_user(plantpad_session: str | None = Cookie(default=None)) -> dict:
-    if not plantpad_session:
-        raise HTTPException(status_code=401, detail='Not authenticated')
-    try:
-        payload = jwt.decode(plantpad_session, settings.jwt_secret, algorithms=['HS256'])
-        user_id = int(payload['sub'])
-    except (JWTError, ValueError, KeyError):
-        raise HTTPException(status_code=401, detail='Invalid session')
-    with get_db() as conn:
-        row = conn.execute(
-            'SELECT id, email, display_name, role, password_hash, google_id, avatar_url FROM users WHERE id = ?',
-            (user_id,),
-        ).fetchone()
-    if not row:
-        raise HTTPException(status_code=401, detail='User not found')
+
+def create_session(
+    conn: Connection, user_id: int, kind: SessionKind, user_agent: str | None = None,
+) -> tuple[str, datetime, int]:
+    secret = settings.jwt_secret
+    if not secret:
+        raise HTTPException(status_code=503, detail='Session authentication is not configured')
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    ttl = settings.session_ttl_seconds
+    expires_at = now + timedelta(seconds=ttl)
+    token = jwt.encode(
+        {'sub': str(user_id), 'iat': now, 'exp': expires_at, 'jti': secrets.token_urlsafe(16), 'kind': kind},
+        secret, algorithm='HS256',
+    )
+    conn.execute('''
+        INSERT INTO sessions (user_id, token_hash, created_at, expires_at, kind, user_agent)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''', (user_id, _hash_token(token), now.isoformat(), expires_at.isoformat(), kind, user_agent))
+    return token, expires_at, ttl
+
+
+def _prune_sessions(conn: Connection, user_id: int) -> None:
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(seconds=settings.session_ttl_seconds)
+    conn.execute('''
+        DELETE FROM sessions WHERE user_id = ? AND (
+            revoked_at IS NOT NULL OR julianday(expires_at) <= julianday(?)
+            OR julianday(created_at) <= julianday(?)
+        )
+    ''', (user_id, now.isoformat(), cutoff.isoformat()))
+
+
+def _session_error(detail: str = 'Invalid session') -> HTTPException:
+    return HTTPException(status_code=401, detail=detail, headers={'WWW-Authenticate': 'Bearer'})
+
+
+def _session_times(row: Row, ttl: int) -> tuple[datetime, datetime]:
+    issued_at = datetime.fromisoformat(row['created_at'])
+    expires_at = datetime.fromisoformat(row['expires_at'])
+    if issued_at.tzinfo is None:
+        issued_at = issued_at.replace(tzinfo=timezone.utc)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return issued_at, min(expires_at, issued_at + timedelta(seconds=ttl))
+
+
+def _user_data(row: Row) -> dict:
     data = dict(row)
-    data['has_password'] = bool(data.get('password_hash'))
-    data['has_google'] = bool(data.get('google_id'))
+    data['has_password'] = bool(data['password_hash'])
+    data['has_google'] = bool(data['google_id'])
     return data
+
+
+def resolve_session(raw_token: str, auth_via: Literal['cookie', 'bearer']) -> tuple[dict, dict]:
+    if not settings.jwt_secret:
+        raise _session_error()
+    try:
+        payload = jwt.decode(raw_token, settings.jwt_secret, algorithms=['HS256'],
+                             options={'require_exp': True, 'require_iat': True, 'require_sub': True,
+                                      'require_jti': True})
+        token_exp = int(payload['exp'])
+    except ExpiredSignatureError:
+        raise _session_error('Session expired') from None
+    except (JWTError, TypeError, ValueError, OverflowError):
+        raise _session_error() from None
+
+    with get_db() as conn:
+        row = conn.execute('SELECT * FROM sessions WHERE token_hash = ? AND revoked_at IS NULL',
+                           (_hash_token(raw_token),)).fetchone()
+        if (row is None or payload['sub'] != str(row['user_id'])
+                or payload.get('kind') not in ('web', 'mcp') or payload['kind'] != row['kind']):
+            raise _session_error()
+        now = datetime.now(timezone.utc)
+        ttl = settings.session_ttl_seconds
+        try:
+            issued_at, expires_at = _session_times(row, ttl)
+        except (TypeError, ValueError, OverflowError):
+            raise _session_error() from None
+        if expires_at <= now or token_exp <= now.timestamp():
+            raise _session_error('Session expired')
+        user = conn.execute(
+            'SELECT id, email, display_name, role, password_hash, google_id, avatar_url FROM users WHERE id = ?',
+            (row['user_id'],),
+        ).fetchone()
+        if user is None:
+            raise _session_error()
+        seen = conn.execute('UPDATE sessions SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL',
+                            (now.isoformat(), row['id']))
+        if not seen.rowcount:
+            raise _session_error()
+
+    return {
+        'id': row['id'], 'kind': row['kind'], 'auth_via': auth_via,
+        'issued_at': issued_at.isoformat(), 'expires_at': expires_at.isoformat(),
+        'ttl_seconds': ttl, 'remaining_seconds': int((expires_at - now).total_seconds()),
+    }, _user_data(user)
+
+
+def get_current_user(request: Request) -> dict:
+    authorization = request.headers.get('Authorization')
+    if authorization is not None:
+        parts = authorization.split()
+        if len(parts) != 2 or parts[0].lower() != 'bearer':
+            raise _session_error()
+        session, user = resolve_session(parts[1], 'bearer')
+    else:
+        token = request.cookies.get(COOKIE_NAME)
+        if not token:
+            raise _session_error()
+        session, user = resolve_session(token, 'cookie')
+    request.state.session = session
+    return user
+
+
+def _set_csrf_cookie(response: Response, expires_at: datetime, ttl: int) -> str:
+    token = f'{int(expires_at.timestamp())}.{secrets.token_urlsafe(32)}'
+    response.set_cookie(CSRF_COOKIE_NAME, token, httponly=False, samesite='lax',
+                        secure=settings.secure_session_cookies, path='/', max_age=ttl)
+    response.headers['Cache-Control'] = 'no-store'
+    return token
+
+
+def _set_web_cookies(response: Response, session: tuple[str, datetime, int]) -> str:
+    token, expires_at, ttl = session
+    response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax',
+                        secure=settings.secure_session_cookies, path='/', max_age=ttl)
+    return _set_csrf_cookie(response, expires_at, ttl)
+
 
 def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if user['role'] != 'admin':
         raise HTTPException(status_code=403, detail='Admin required')
     return user
 
+@router.get('/csrf')
+def csrf(request: Request, response: Response) -> dict:
+    token = request.cookies.get(CSRF_COOKIE_NAME)
+    ttl = settings.session_ttl_seconds
+    try:
+        expires_at = datetime.fromtimestamp(int((token or '').partition('.')[0]), timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        expires_at = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=ttl)
+        token = _set_csrf_cookie(response, expires_at, ttl)
+    response.headers['Cache-Control'] = 'no-store'
+    return {'csrf_token': token, 'expires_at': expires_at.isoformat()}
+
+
 @router.post('/login')
-def login(payload: LoginRequest, response: Response) -> UserResponse:
+def login(payload: LoginRequest, request: Request, response: Response) -> LoginResponse:
     with get_db() as conn:
         row = find_user_by_email(conn, payload.email)
-    # A Google-bootstrapped admin has no password_hash yet; treat it as bad
-    # credentials instead of letting passlib blow up on None.
-    if not row or not row['password_hash'] or not pwd_ctx.verify(payload.password, row['password_hash']):
-        raise HTTPException(status_code=401, detail='Invalid credentials')
-    token = _make_token(row['id'])
-    now = datetime.now(timezone.utc).isoformat()
-    exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
-    with get_db() as conn:
-        conn.execute(
-            'INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)',
-            (row['id'], _hash_token(token), now, exp)
-        )
-        conn.execute('UPDATE users SET last_login = ? WHERE id = ?', (now, row['id']))
-    response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
-    return UserResponse(id=row['id'], email=row['email'], display_name=row['display_name'], role=row['role'])
+        if not row or not row['password_hash'] or not pwd_ctx.verify(payload.password, row['password_hash']):
+            raise HTTPException(status_code=401, detail='Invalid credentials')
+        updated = conn.execute('UPDATE users SET last_login = ? WHERE id = ? AND password_hash = ?',
+                               (datetime.now(timezone.utc).isoformat(), row['id'], row['password_hash']))
+        if not updated.rowcount:
+            raise HTTPException(status_code=401, detail='Invalid credentials')
+        _prune_sessions(conn, row['id'])
+        session = create_session(conn, row['id'], 'web', request.headers.get('User-Agent'))
+    csrf_token = _set_web_cookies(response, session)
+    return LoginResponse(**_user_data(row), csrf_token=csrf_token,
+                         expires_at=session[1].isoformat(), session_ttl_seconds=session[2])
+
 
 @router.post('/logout')
-def logout(response: Response, user: dict = Depends(get_current_user)) -> dict:
+def logout(request: Request, response: Response, user: dict = Depends(get_current_user)) -> dict:
+    with get_db() as conn:
+        conn.execute('UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL',
+                     (datetime.now(timezone.utc).isoformat(), request.state.session['id']))
     try:
         microsoft_auth.delete_microsoft_tokens(user['id'])
     except Exception:
         logger.warning('could not delete stored Microsoft tokens at logout')
-    response.delete_cookie(COOKIE_NAME)
-    return {'ok': True}
+    for name, httponly in ((COOKIE_NAME, True), (CSRF_COOKIE_NAME, False)):
+        response.delete_cookie(name, httponly=httponly, samesite='lax',
+                               secure=settings.secure_session_cookies, path='/')
+    response.headers['Cache-Control'] = 'no-store'
+    return {'ok': True, 'revoked': True}
+
+
+@router.get('/session')
+def introspect_session(request: Request, response: Response, user: dict = Depends(get_current_user)) -> dict:
+    response.headers['Cache-Control'] = 'no-store'
+    return {'authenticated': True, 'user': UserResponse(**user), 'session': request.state.session}
+
+
+@router.post('/session/mcp-token')
+def create_mcp_token(request: Request, response: Response, user: dict = Depends(get_current_user)) -> dict:
+    with get_db() as conn:
+        token, expires_at, ttl = create_session(conn, user['id'], 'mcp', request.headers.get('User-Agent'))
+    response.headers['Cache-Control'] = 'no-store'
+    return {
+        'token': token, 'token_type': 'Bearer', 'audience': 'plantpad-mcp',
+        'expires_at': expires_at.isoformat(), 'ttl_seconds': ttl, 'usage': 'Authorization: Bearer <token>',
+    }
+
+
+@router.get('/sessions')
+def list_sessions(request: Request, response: Response, user: dict = Depends(get_current_user)) -> list[dict]:
+    response.headers['Cache-Control'] = 'no-store'
+    now = datetime.now(timezone.utc)
+    ttl = settings.session_ttl_seconds
+    with get_db() as conn:
+        rows = conn.execute('''
+            SELECT id, kind, created_at, expires_at FROM sessions
+            WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC
+        ''', (user['id'],)).fetchall()
+    active = []
+    for row in rows:
+        try:
+            _, expires_at = _session_times(row, ttl)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if expires_at > now:
+            active.append({'id': row['id'], 'kind': row['kind'], 'created_at': row['created_at'],
+                           'expires_at': expires_at.isoformat(), 'current': row['id'] == request.state.session['id']})
+    return active
+
+
+@router.delete('/sessions/{session_id}')
+def revoke_session(session_id: int, user: dict = Depends(get_current_user)) -> dict:
+    with get_db() as conn:
+        updated = conn.execute('''
+            UPDATE sessions SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND user_id = ?
+        ''', (datetime.now(timezone.utc).isoformat(), session_id, user['id']))
+        if not updated.rowcount:
+            raise HTTPException(status_code=404, detail='Session not found')
+    return {'ok': True, 'revoked': True}
 
 @router.get('/me', response_model=UserResponse)
 def me(user: dict = Depends(get_current_user)) -> UserResponse:
     return UserResponse(**user)
 
 @router.patch('/me', response_model=UserResponse)
-def update_profile(payload: ProfileUpdateRequest, user: dict = Depends(get_current_user)) -> UserResponse:
+def update_profile(
+    payload: ProfileUpdateRequest, request: Request, user: dict = Depends(get_current_user),
+) -> UserResponse:
     updates: list[tuple] = []
     if payload.display_name is not None:
         updates.append(('display_name', payload.display_name.strip()))
@@ -116,6 +294,10 @@ def update_profile(payload: ProfileUpdateRequest, user: dict = Depends(get_curre
         values = [v for _, v in updates] + [user['id']]
         with get_db() as conn:
             conn.execute(f'UPDATE users SET {set_clause} WHERE id = ?', values)
+            if payload.new_password:
+                conn.execute('''
+                    UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND id != ? AND revoked_at IS NULL
+                ''', (datetime.now(timezone.utc).isoformat(), user['id'], request.state.session['id']))
     return _user_response_from_id(user['id'])
 
 
@@ -156,12 +338,13 @@ def password_reset_request(payload: PasswordResetRequest) -> dict:
 
 
 @router.post('/password-reset/complete', response_model=UserResponse)
-def password_reset_complete(payload: PasswordResetComplete, response: Response) -> UserResponse:
+def password_reset_complete(payload: PasswordResetComplete, request: Request, response: Response) -> UserResponse:
     if not payload.new_password or len(payload.new_password) < 8:
         raise HTTPException(status_code=400, detail='Password must be at least 8 characters')
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
     now = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
         row = conn.execute(
             'SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?',
             (token_hash,),
@@ -173,21 +356,15 @@ def password_reset_complete(payload: PasswordResetComplete, response: Response) 
             (pwd_ctx.hash(payload.new_password), row['user_id']),
         )
         conn.execute('UPDATE password_resets SET used_at = ? WHERE id = ?', (now, row['id']))
-
-    # Auto-login after successful reset.
-    token = _make_token(row['user_id'])
-    exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
-    with get_db() as conn:
-        conn.execute(
-            'INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)',
-            (row['user_id'], _hash_token(token), now, exp),
-        )
-    response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
+        conn.execute('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+                     (now, row['user_id']))
+        session = create_session(conn, row['user_id'], 'web', request.headers.get('User-Agent'))
+    _set_web_cookies(response, session)
     return _user_response_from_id(row['user_id'])
 
 
 @router.post('/accept-invite', response_model=UserResponse)
-def accept_invite(payload: AcceptInviteRequest, response: Response) -> UserResponse:
+def accept_invite(payload: AcceptInviteRequest, request: Request, response: Response) -> UserResponse:
     now = datetime.now(timezone.utc).isoformat()
     with get_db() as conn:
         conn.execute('BEGIN IMMEDIATE')
@@ -205,15 +382,9 @@ def accept_invite(payload: AcceptInviteRequest, response: Response) -> UserRespo
         ).lastrowid
         assert user_id is not None
         conn.execute('UPDATE invites SET accepted_at = ? WHERE id = ?', (now, invite['id']))
-    token = _make_token(user_id)
-    exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
-    with get_db() as conn:
-        conn.execute(
-            'INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)',
-            (user_id, _hash_token(token), now, exp)
-        )
-    response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
-    return UserResponse(id=user_id, email=invite['email'], display_name=payload.display_name, role=invite['role'])
+        session = create_session(conn, user_id, 'web', request.headers.get('User-Agent'))
+    _set_web_cookies(response, session)
+    return _user_response_from_id(user_id)
 
 
 
@@ -227,6 +398,7 @@ def auth_config() -> dict:
         'google_enabled': bool(settings.google_client_id and settings.google_client_secret),
         'microsoft_enabled': bool(settings.microsoft_client_id and settings.microsoft_client_secret),
         'auth_enabled': settings.auth_enabled,
+        'session_ttl_seconds': settings.session_ttl_seconds,
     }
 
 
@@ -259,7 +431,7 @@ def _verify_state_token(token: str) -> bool:
 
 
 @router.get('/google/url')
-def google_oauth_url() -> dict:
+def google_oauth_url(response: Response) -> dict:
     if not (settings.google_client_id and settings.google_client_secret):
         raise HTTPException(status_code=503, detail='Google sign-in is not configured')
     state = _make_state_token()
@@ -272,6 +444,7 @@ def google_oauth_url() -> dict:
         'prompt': 'select_account',
         'access_type': 'online',
     }
+    response.headers['Cache-Control'] = 'no-store'
     return {'url': f'{GOOGLE_AUTH_URL}?{urlencode(params)}'}
 
 
@@ -363,17 +536,12 @@ async def google_oauth_callback(
     elif is_newly_linked:
         send_google_linked(google_email)
 
-    # Issue session cookie + redirect home.
-    token = _make_token(user_id)
-    exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
     with get_db() as conn:
-        conn.execute(
-            'INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)',
-            (user_id, _hash_token(token), now, exp),
-        )
+        _prune_sessions(conn, user_id)
+        session = create_session(conn, user_id, 'web', request.headers.get('User-Agent'))
     redirect_to = (app_root or '/') + ('?google_linked=1' if is_newly_linked else '')
     response = RedirectResponse(url=redirect_to)
-    response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
+    _set_web_cookies(response, session)
     return response
 
 
@@ -510,15 +678,11 @@ async def microsoft_oauth_callback(
         except Exception:
             logger.warning('could not store Microsoft tokens')
 
-        token = _make_token(user_id)
-        exp = (datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)).isoformat()
         with get_db() as conn:
-            conn.execute('''
-                INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT(token_hash) DO NOTHING
-            ''', (user_id, _hash_token(token), now, exp))
+            _prune_sessions(conn, user_id)
+            session = create_session(conn, user_id, 'web', request.headers.get('User-Agent'))
         response = _microsoft_redirect()
-        response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', max_age=TOKEN_EXPIRE_DAYS * 86400)
+        _set_web_cookies(response, session)
         return response
     except microsoft_auth.MicrosoftAuthError:
         alerts.notify_signin_unavailable('microsoft_invalid_id_token')

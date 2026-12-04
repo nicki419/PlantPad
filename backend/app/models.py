@@ -145,6 +145,12 @@ class UserResponse(BaseModel):
     has_google: bool = False
     avatar_url: str | None = None
 
+class LoginResponse(UserResponse):
+    csrf_token: str
+    expires_at: str
+    session_ttl_seconds: int
+
+
 class UserEmailRequest(BaseModel):
     email: str
 

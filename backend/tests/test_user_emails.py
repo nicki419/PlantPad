@@ -156,7 +156,8 @@ def test_two_microsoft_alias_subjects_sign_in_without_binding_a_subject(
         assert callback(anonymous_client, params).headers['location'] == ROOT + '/'
         me = anonymous_client.get('/api/auth/me').json()
         assert (me['id'], me['email'], me['role']) == (admin_account['id'], admin_account['email'], 'admin')
-        assert anonymous_client.post('/api/auth/logout').status_code == 200
+        headers = {'X-CSRF-Token': anonymous_client.cookies['plantpad_csrf']}
+        assert anonymous_client.post('/api/auth/logout', headers=headers).status_code == 200
 
     # An alias grants a session but never creates or replaces a permanent provider link.
     with get_db() as conn:

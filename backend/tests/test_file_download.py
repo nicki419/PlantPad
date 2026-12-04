@@ -80,7 +80,9 @@ def project_workspace(tmp_path, monkeypatch):
 
 def _client_for(user_id: int) -> TestClient:
     client = TestClient(main_module.app)
-    client.cookies.set('plantpad_session', auth_module._make_token(user_id))
+    with database_module.get_db() as conn:
+        token, _, _ = auth_module.create_session(conn, user_id, 'web')
+    client.cookies.set('plantpad_session', token)
     return client
 
 
@@ -126,7 +128,8 @@ def test_download_without_session_returns_401(project_workspace):
     )
 
     assert response.status_code == 401
-    assert response.json()['detail'] == 'Not authenticated'
+    assert response.json()['detail'] == 'Invalid session'
+    assert response.headers['WWW-Authenticate'] == 'Bearer'
 
 
 def test_download_rejects_non_member(project_workspace):

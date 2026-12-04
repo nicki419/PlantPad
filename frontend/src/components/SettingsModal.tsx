@@ -1,9 +1,10 @@
 import type { PlantPadSettings } from '../settings';
+import { McpAccessPanel } from './McpAccessPanel';
 
 export function SettingsModal({ settings, onClose, onChange }: { settings: PlantPadSettings; onClose: () => void; onChange: (settings: PlantPadSettings) => void }) {
   return (
     <div className="scrim" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={event => event.stopPropagation()}>
+      <div className="modal settings-modal" onMouseDown={event => event.stopPropagation()}>
         <div className="modal-hdr">
           <div className="ttl">Settings <span className="sub">stored in this browser</span></div>
           <button className="modal-close" onClick={onClose}>×</button>
@@ -29,6 +30,7 @@ export function SettingsModal({ settings, onClose, onChange }: { settings: Plant
               <option value="tex">PGF/TikZ (.tex)</option>
             </select>
           </label>
+          <McpAccessPanel />
         </div>
         <div className="modal-foot"><button className="btn solid" onClick={onClose}>Done</button></div>
       </div>

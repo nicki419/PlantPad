@@ -162,7 +162,12 @@ def test_invited_user_signs_in_with_encrypted_tokens(anonymous_client, mock_micr
     assert response.status_code == 302
     assert response.headers['location'] == ROOT + '/'
     session_token = response.cookies['plantpad_session']
-    assert set(jwt.decode(session_token, settings.jwt_secret, algorithms=['HS256'])) == {'sub', 'exp'}
+    claims = jwt.decode(session_token, settings.jwt_secret, algorithms=['HS256'])
+    assert set(claims) == {'sub', 'iat', 'exp', 'jti', 'kind'}
+    assert claims['kind'] == 'web'
+    assert claims['exp'] - claims['iat'] == 14400
+    assert 'plantpad_csrf' in response.cookies
+    assert response.headers['Cache-Control'] == 'no-store'
     me = anonymous_client.get('/api/auth/me').json()
     assert me['email'] == EMAIL
     with get_db() as conn:
@@ -302,7 +307,10 @@ def test_logout_clears_stored_tokens(anonymous_client, mock_microsoft):
     assert callback(anonymous_client, params).headers['location'] == ROOT + '/'
     with get_db() as conn:
         assert conn.execute('SELECT COUNT(*) FROM user_oauth_tokens').fetchone()[0] == 1
-    assert anonymous_client.post('/api/auth/logout').json() == {'ok': True}
+    csrf_token = anonymous_client.cookies['plantpad_csrf']
+    assert anonymous_client.post('/api/auth/logout', headers={'X-CSRF-Token': csrf_token}).json() == {
+        'ok': True, 'revoked': True,
+    }
     with get_db() as conn:
         assert conn.execute('SELECT COUNT(*) FROM user_oauth_tokens').fetchone()[0] == 0
     assert anonymous_client.get('/api/auth/me').status_code == 401

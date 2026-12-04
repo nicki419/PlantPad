@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     plantuml_auto_register_jars: bool = True
     static_dir: Path = Path('/app/static')
     jwt_secret: str | None = None
+    session_ttl_seconds: int = 14400
+    session_cookie_secure: bool | None = None
     admin_email: str | None = None
     admin_password: str | None = None
     smtp_host: str | None = None
@@ -40,6 +42,12 @@ class Settings(BaseSettings):
     signal_timeout_seconds: float = 5.0
     environment: str = 'unknown'
     auth_enabled: bool = False
+
+    @property
+    def secure_session_cookies(self) -> bool:
+        if self.session_cookie_secure is not None:
+            return self.session_cookie_secure
+        return self.app_url.startswith('https://')
 
     @property
     def diagrams_dir(self) -> Path:

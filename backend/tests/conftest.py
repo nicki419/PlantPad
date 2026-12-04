@@ -70,6 +70,7 @@ def _login(client, credentials, role):
     assert response.status_code == 200, response.text
     assert response.json()['role'] == role
     assert 'plantpad_session' in client.cookies
+    client.headers['X-CSRF-Token'] = client.cookies['plantpad_csrf']
 
 
 @pytest.fixture
