@@ -95,6 +95,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key   TEXT PRIMARY KEY,
     value TEXT
 );
+CREATE TABLE IF NOT EXISTS plantuml_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    version TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    file_name TEXT NOT NULL UNIQUE,
+    sha256 TEXT,
+    source_url TEXT,
+    is_legacy INTEGER NOT NULL DEFAULT 0,
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    supports_latex INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_plantuml_versions_legacy
+    ON plantuml_versions(is_legacy) WHERE is_legacy = 1;
 CREATE TABLE IF NOT EXISTS style_shares (
     style_id     TEXT NOT NULL REFERENCES styles(id) ON DELETE CASCADE,
     shared_with  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -148,6 +165,8 @@ def init_db(*, migrate_legacy: bool = True) -> None:
         ''')
         if migrate_legacy:
             _migrate_default_user_project(conn)
+        from .plantuml_versions import seed_plantuml_versions
+        seed_plantuml_versions(conn)
 
 
 def _seed_admin(conn: sqlite3.Connection) -> None:
@@ -221,6 +240,8 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
     project_cols = {row['name'] for row in conn.execute('PRAGMA table_info(projects)').fetchall()}
     if 'archived_at' not in project_cols:
         conn.execute('ALTER TABLE projects ADD COLUMN archived_at TEXT')
+    if 'default_plantuml_version' not in project_cols:
+        conn.execute('ALTER TABLE projects ADD COLUMN default_plantuml_version TEXT')
 
     style_cols = {row['name'] for row in conn.execute('PRAGMA table_info(styles)').fetchall()}
     if 'classes' not in style_cols:

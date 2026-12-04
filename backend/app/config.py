@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     max_source_bytes: int = 1_048_576
     java_binary: str = 'java'
     plantuml_jar_path: str = '/opt/plantuml/plantuml.jar'
+    plantuml_jar_dir: Path = Path('/opt/plantuml/jars')
+    plantuml_probe_timeout_seconds: float = 20.0
+    plantuml_sha256_verify_on_register: bool = True
+    plantuml_auto_register_jars: bool = True
     static_dir: Path = Path('/app/static')
     jwt_secret: str | None = None
     admin_email: str | None = None
