@@ -172,8 +172,9 @@ curl -sS --resolve "mcp.dreamsasi.de:443:$IP" -X POST https://mcp.dreamsasi.de/m
 Expected: step 1 `{"ok":true,...}`, step 3 `200`, step 4 `401` with
 `www-authenticate: Bearer`, step 5 an MCP `initialize` result. Expiry/logout
 behaviour and the full auth contract are in
-[`web-sessions.md`](web-sessions.md); the end-to-end checklist lives with the
-MCP E2E card.
+[`web-sessions.md`](web-sessions.md); the full end-to-end checklist (with the
+observed results), troubleshooting and known limitations are in
+[`mcp-e2e-runbook.md`](mcp-e2e-runbook.md).
 
 `deploy/mcp/verify.sh` runs steps 3–5 (plus the DNS, host-port and DockFlare
 checks) in one pass, with an optional token argument.
