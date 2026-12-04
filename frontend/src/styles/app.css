@@ -905,3 +905,19 @@ body.dark :is(.project-menu-item.danger, .project-dialog-error, .project-setting
   .skeleton-bar, .project-skeleton-row { animation: none; }
   .project-card, .project-kebab { transition: none; }
 }
+
+/* ===== PlantUML versions ===== */
+.admin-plantuml-panel { padding: 0 1rem 1rem; overflow-x: auto; }
+.admin-page-body .admin-plantuml-panel { padding: 0; }
+.admin-plantuml-note { color: var(--text-2); font-size: 12px; }
+.admin-plantuml-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.admin-plantuml-register { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 12px; }
+.admin-plantuml-badge { display: inline-block; margin: 3px 4px 0 0; padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 11px; }
+.admin-plantuml-probe { background: var(--panel); color: var(--text-2); font-size: 12px; }
+.admin-plantuml-version small, .admin-plantuml-file small { display: block; color: var(--text-3); font: 11px var(--font-mono); }
+.plantuml-version-select { min-width: 0; max-width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+.plantuml-version-select.compact { width: 150px; padding: 3px 5px; font-size: 11px; }
+.plantuml-version-error { color: var(--accent); font-size: 11px; }
+.preview-version-control { display: flex; align-items: center; gap: 4px; }
+.project-settings-hint { color: var(--text-3); font-size: 11px; }
+.project-plantuml-field .field-label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

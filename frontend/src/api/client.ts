@@ -15,6 +15,60 @@ export interface RenderResult {
   error?: string | null;
   line?: number | null;
   details?: string | null;
+  plantuml_version?: string | null;
+  plantuml_version_source?: PlantumlVersionSource | null;
+}
+
+type PlantumlVersionSource = 'project' | 'global' | 'legacy' | 'fallback' | 'explicit';
+
+export interface PlantumlVersion {
+  slug: string;
+  version: string;
+  display_name: string;
+  supports_latex: boolean;
+  notes: string | null;
+  is_legacy: boolean;
+  is_default: boolean;
+}
+
+export interface PlantumlVersionsResponse {
+  default_slug: string | null;
+  effective_slug: string | null;
+  effective_source: PlantumlVersionSource | null;
+  project_slug: string | null;
+  warnings: string[];
+  items: PlantumlVersion[];
+}
+
+export interface AdminPlantumlVersion extends Omit<PlantumlVersion, 'is_default'> {
+  file_name: string;
+  sha256: string | null;
+  source_url: string | null;
+  is_enabled: boolean;
+  is_global_default: boolean;
+  file_present: boolean;
+  size_bytes: number | null;
+  projects_using: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectSettings {
+  default_plantuml_version: string | null;
+  effective_plantuml_version: string | null;
+  effective_plantuml_version_source: PlantumlVersionSource | null;
+  warnings: string[];
+}
+
+export interface PlantumlProbeResult {
+  slug: string;
+  registered_version: string;
+  matches_registered: boolean;
+  java_ok: boolean;
+  reported_version: string | null;
+  supports_latex: boolean;
+  elapsed_ms: number;
+  error: string | null;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -37,6 +91,50 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 function projectQuery(projectId: number): string {
   return `project=${encodeURIComponent(String(projectId))}`;
+}
+
+const ADMIN_PLANTUML_VERSIONS = '/api/admin/plantuml/versions';
+
+export function fetchPlantumlVersions(projectId?: number): Promise<PlantumlVersionsResponse> {
+  return request(`/api/plantuml/versions${projectId == null ? '' : `?${projectQuery(projectId)}`}`);
+}
+
+export function fetchAdminPlantumlVersions(): Promise<AdminPlantumlVersion[]> {
+  return request(ADMIN_PLANTUML_VERSIONS);
+}
+
+export function updatePlantumlVersion(
+  slug: string, updates: Partial<Pick<AdminPlantumlVersion, 'is_enabled' | 'display_name' | 'notes'>>,
+): Promise<AdminPlantumlVersion> {
+  return request(`${ADMIN_PLANTUML_VERSIONS}/${encodeURIComponent(slug)}`, {
+    method: 'PATCH', body: JSON.stringify(updates),
+  });
+}
+
+export function setPlantumlDefault(slug: string): Promise<{ default_slug: string }> {
+  return request('/api/admin/plantuml/default', { method: 'PUT', body: JSON.stringify({ slug }) });
+}
+
+export function probePlantumlVersion(slug: string): Promise<PlantumlProbeResult> {
+  return request(`${ADMIN_PLANTUML_VERSIONS}/${encodeURIComponent(slug)}/probe`, { method: 'POST' });
+}
+
+export function registerPlantumlVersion(
+  fileName: string, { slug, displayName, notes }: { slug?: string; displayName?: string; notes?: string } = {},
+): Promise<AdminPlantumlVersion> {
+  return request(ADMIN_PLANTUML_VERSIONS, {
+    method: 'POST', body: JSON.stringify({ file_name: fileName, slug, display_name: displayName, notes }),
+  });
+}
+
+export function fetchProjectSettings(projectId: number): Promise<ProjectSettings> {
+  return request(`/api/projects/${projectId}/settings`);
+}
+
+export function updateProjectSettings(projectId: number, defaultPlantumlVersion: string | null): Promise<ProjectSettings> {
+  return request(`/api/projects/${projectId}/settings`, {
+    method: 'PATCH', body: JSON.stringify({ default_plantuml_version: defaultPlantumlVersion }),
+  });
 }
 
 export const projectsApi = {
@@ -102,6 +200,7 @@ export async function renderSvg(
   globalStyle?: string,
   projectId?: number,
   classes?: StyleClass[],
+  plantumlVersion?: string | null,
 ): Promise<RenderResult> {
   return request<RenderResult>(`/api/render/svg${projectId ? `?${projectQuery(projectId)}` : ''}`, {
     method: 'POST',
@@ -110,6 +209,7 @@ export async function renderSvg(
       filename: filename ?? 'diagram.puml',
       global_style: globalStyle ?? null,
       classes: classes ?? null,
+      plantuml_version: plantumlVersion ?? null,
     }),
   });
 }
@@ -158,11 +258,14 @@ function saveBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function downloadExport(format: ExportFormat, source: string, filename: string, options: ExportOptions = {}, projectId?: number, globalStyle?: string): Promise<void> {
+export async function downloadExport(
+  format: ExportFormat, source: string, filename: string, options: ExportOptions = {},
+  projectId?: number, globalStyle?: string, plantumlVersion?: string | null,
+): Promise<void> {
   const response = await fetch(`/api/export/${format}${projectId ? `?${projectQuery(projectId)}` : ''}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, filename, options, global_style: globalStyle ?? null }),
+    body: JSON.stringify({ source, filename, options, global_style: globalStyle ?? null, plantuml_version: plantumlVersion ?? null }),
   });
   if (!response.ok) {
     let detail = response.statusText;

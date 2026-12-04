@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Project } from '../../types';
+import { fetchPlantumlVersions, fetchProjectSettings, updateProjectSettings, type PlantumlVersion, type ProjectSettings } from '../../api/client';
+import { ProjectPlantumlVersionField } from './ProjectPlantumlVersionField';
 import { MemberModal } from '../MemberModal';
 
 interface Props {
@@ -9,6 +11,7 @@ interface Props {
   onDelete: (project: Project) => Promise<void>;
   archiveSupported?: boolean;
   onArchive?: (project: Project, archived: boolean) => Promise<void>;
+  onProjectSettingsChange?: () => void;
 }
 
 /**
@@ -17,7 +20,16 @@ interface Props {
  * Per-project management lives here (or on the overview card menu) instead of in the
  * switcher, so the switcher stays a navigation control.
  */
-export function ProjectSettingsDialog({ project, onClose, onRename, onDelete, archiveSupported, onArchive }: Props) {
+export function ProjectSettingsDialog({
+  project, onClose, onRename, onDelete, archiveSupported, onArchive, onProjectSettingsChange,
+}: Props) {
+  const projectId = project.id;
+  const [versions, setVersions] = useState<PlantumlVersion[]>([]);
+  const [projectSettings, setProjectSettings] = useState<ProjectSettings | null>(null);
+  const [loadingVersions, setLoadingVersions] = useState(true);
+  const [versionError, setVersionError] = useState<string | null>(null);
+  const [savingVersion, setSavingVersion] = useState(false);
+  const versionVisitRef = useRef<object | null>(null);
   const [name, setName] = useState(project.name);
   const [error, setError] = useState('');
   const [savingName, setSavingName] = useState(false);
@@ -44,6 +56,47 @@ export function ProjectSettingsDialog({ project, onClose, onRename, onDelete, ar
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [isOwner]);
+
+  useEffect(() => {
+    const visit = {};
+    versionVisitRef.current = visit;
+    setVersions([]);
+    setProjectSettings(null);
+    setLoadingVersions(true);
+    setSavingVersion(false);
+    setVersionError(null);
+    Promise.all([fetchPlantumlVersions(projectId), fetchProjectSettings(projectId)])
+      .then(([response, settings]) => {
+        if (versionVisitRef.current !== visit) return;
+        setVersions(response.items);
+        setProjectSettings(settings);
+      })
+      .catch(caught => {
+        if (versionVisitRef.current === visit) {
+          setVersionError(caught instanceof Error ? caught.message : 'Could not load PlantUML versions');
+        }
+      })
+      .finally(() => { if (versionVisitRef.current === visit) setLoadingVersions(false); });
+    return () => { versionVisitRef.current = null; };
+  }, [projectId]);
+
+  async function handleVersionChange(slug: string | null) {
+    const visit = versionVisitRef.current;
+    if (!isOwner || !visit || !projectSettings || loadingVersions || savingVersion) return;
+    setSavingVersion(true);
+    setVersionError(null);
+    try {
+      const updated = await updateProjectSettings(projectId, slug);
+      if (versionVisitRef.current === visit) setProjectSettings(updated);
+      onProjectSettingsChange?.();
+    } catch (caught) {
+      if (versionVisitRef.current === visit) {
+        setVersionError(caught instanceof Error ? caught.message : 'Could not save the PlantUML version');
+      }
+    } finally {
+      if (versionVisitRef.current === visit) setSavingVersion(false);
+    }
+  }
 
   async function handleRename() {
     if (!nameChanged || busy) return;
@@ -125,6 +178,16 @@ export function ProjectSettingsDialog({ project, onClose, onRename, onDelete, ar
                 {isOwner ? 'Owner' : project.role === 'editor' ? 'Editor (shared with you)' : 'Viewer (shared with you)'}
               </div>
             </div>
+
+            <ProjectPlantumlVersionField
+              canEdit={isOwner}
+              versions={versions}
+              settings={projectSettings}
+              loading={loadingVersions}
+              error={versionError}
+              saving={savingVersion}
+              onChange={handleVersionChange}
+            />
 
             {error && <div className="dialog-error" role="alert">{error}</div>}
 

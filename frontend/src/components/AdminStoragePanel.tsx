@@ -7,6 +7,7 @@ import {
   type StorageOverview, type AuthUser, type InviteResult,
 } from '../api/client';
 import { Avatar } from './Avatar';
+import { AdminPlantumlPanel } from './AdminPlantumlPanel';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -383,15 +384,18 @@ function StorageTab() {
   );
 }
 
-export function AdminStoragePanel() {
-  const [tab, setTab] = useState<'users' | 'storage'>('users');
+export function AdminStoragePanel({ onPlantumlVersionsChange }: { onPlantumlVersionsChange?: () => void } = {}) {
+  const [tab, setTab] = useState<'users' | 'storage' | 'plantuml'>('users');
   return (
     <div className="admin-storage-panel">
       <div className="admin-tabs">
         <button className={tab === 'users' ? 'active' : ''} onClick={() => setTab('users')}>Users & invites</button>
         <button className={tab === 'storage' ? 'active' : ''} onClick={() => setTab('storage')}>Storage</button>
+        <button className={tab === 'plantuml' ? 'active' : ''} onClick={() => setTab('plantuml')}>PlantUML versions</button>
       </div>
-      {tab === 'users' ? <UsersTab /> : <StorageTab />}
+      {tab === 'users' && <UsersTab />}
+      {tab === 'storage' && <StorageTab />}
+      {tab === 'plantuml' && <AdminPlantumlPanel onVersionsChange={onPlantumlVersionsChange} />}
     </div>
   );
 }
