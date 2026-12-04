@@ -99,7 +99,10 @@ mcp_server/.venv/bin/python -m plantpad_mcp --list-tools  # full JSON tool catal
 ```
 
 Only the `stdio` transport is supported today; `--transport http` is rejected
-explicitly rather than silently ignored.
+explicitly rather than silently ignored. For how the server runs on the
+dreamsasi host today and the upstream address a reverse proxy or Cloudflare
+tunnel has to target when it becomes web-reachable, see
+[`docs/mcp-deployment.md`](../docs/mcp-deployment.md).
 
 ## Connect a client
 
