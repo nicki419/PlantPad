@@ -25,6 +25,21 @@ Environment variables
     ``default_user_id``, usually the admin account).
 ``PLANTPAD_MCP_USER_EMAIL``
     Optional email recorded for the acting user in tool results.
+``PLANTPAD_MCP_TRANSPORT``
+    ``stdio`` (default) or ``http``.
+``PLANTPAD_MCP_HOST`` / ``PLANTPAD_MCP_PORT``
+    HTTP bind address and port; defaults ``0.0.0.0`` and ``3100``.
+``PLANTPAD_MCP_PUBLIC_URL`` / ``PLANTPAD_MCP_INTROSPECT_URL``
+    Public base URL and web session validation URL. Both use HTTP(S);
+    introspection is required for HTTP transport.
+``PLANTPAD_MCP_INTROSPECT_TIMEOUT_SECONDS``
+    Introspection request timeout, default ``5``.
+``PLANTPAD_MCP_SESSION_TTL_SECONDS``
+    Absolute session age cap, default ``14400``.
+``PLANTPAD_MCP_ALLOWED_HOSTS``
+    Comma-separated HTTP Host allowlist, empty by default.
+``PLANTPAD_MCP_JSON_RESPONSE``
+    Use JSON instead of SSE for HTTP POST responses, default ``true``.
 ``PLANTPAD_PLANTUML_JAR_PATH`` / ``PLANTPAD_JAVA_BINARY``
     PlantUML runtime, shared with the FastAPI app. Defaults:
     ``/opt/plantuml/plantuml.jar`` and ``java``.
@@ -32,6 +47,7 @@ Environment variables
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, replace
@@ -66,6 +82,14 @@ class ServerConfig:
     user_id: int = 1
     user_email: str | None = None
     transport: str = "stdio"
+    host: str = "0.0.0.0"
+    port: int = 3100
+    public_url: str | None = None
+    introspect_url: str | None = None
+    introspect_timeout_seconds: float = 5.0
+    session_ttl_seconds: int = 14400
+    allowed_hosts: tuple[str, ...] = ()
+    json_response: bool = True
 
     def with_overrides(self, **overrides: object) -> "ServerConfig":
         """Return a copy with CLI overrides applied (``--storage-root`` etc.)."""
@@ -110,12 +134,14 @@ def _parse_float(env: Mapping[str, str], name: str, default: float, *, minimum: 
         value = float(raw)
     except ValueError as exc:
         raise ConfigError(f"{name} must be a number, got {raw!r}") from exc
-    if value < minimum:
-        raise ConfigError(f"{name} must be >= {minimum}, got {value}")
+    if not math.isfinite(value) or value < minimum:
+        raise ConfigError(f"{name} must be a finite number >= {minimum}, got {value}")
     return value
 
 
-def _parse_int(env: Mapping[str, str], name: str, default: int, *, minimum: int) -> int:
+def _parse_int(
+    env: Mapping[str, str], name: str, default: int, *, minimum: int, maximum: int | None = None
+) -> int:
     raw = _clean(env.get(name))
     if raw is None:
         return default
@@ -125,7 +151,27 @@ def _parse_int(env: Mapping[str, str], name: str, default: int, *, minimum: int)
         raise ConfigError(f"{name} must be an integer, got {raw!r}") from exc
     if value < minimum:
         raise ConfigError(f"{name} must be >= {minimum}, got {value}")
+    if maximum is not None and value > maximum:
+        raise ConfigError(f"{name} must be <= {maximum}, got {value}")
     return value
+
+
+def _parse_url(env: Mapping[str, str], name: str) -> str | None:
+    raw = _clean(env.get(name))
+    if raw is not None and not raw.startswith(("http://", "https://")):
+        raise ConfigError(f"{name} must start with http:// or https://")
+    return raw
+
+
+def _parse_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = _clean(env.get(name))
+    if raw is None:
+        return default
+    if raw.lower() in ("1", "true", "yes", "on"):
+        return True
+    if raw.lower() in ("0", "false", "no", "off"):
+        return False
+    raise ConfigError(f"{name} must be one of 1/0/true/false/yes/no/on/off")
 
 
 def _parse_log_level(env: Mapping[str, str]) -> str:
@@ -161,6 +207,16 @@ def load_config(env: Mapping[str, str] | None = None) -> ServerConfig:
     )
     render_output_dir = render_output_dir.expanduser().resolve(strict=False)
 
+    transport = (_clean(source.get("PLANTPAD_MCP_TRANSPORT")) or "stdio").lower()
+    if transport not in ("stdio", "http"):
+        raise ConfigError("PLANTPAD_MCP_TRANSPORT must be one of stdio, http")
+    introspect_url = _parse_url(source, "PLANTPAD_MCP_INTROSPECT_URL")
+    if transport == "http" and introspect_url is None:
+        raise ConfigError("PLANTPAD_MCP_INTROSPECT_URL is required when PLANTPAD_MCP_TRANSPORT=http")
+    allowed_hosts = tuple(
+        host.strip() for host in source.get("PLANTPAD_MCP_ALLOWED_HOSTS", "").split(",") if host.strip()
+    )
+
     return ServerConfig(
         storage_root=storage_root,
         render_output_dir=render_output_dir,
@@ -176,6 +232,17 @@ def load_config(env: Mapping[str, str] | None = None) -> ServerConfig:
         or "/opt/plantuml/plantuml.jar",
         user_id=_parse_int(source, "PLANTPAD_MCP_USER_ID", 1, minimum=1),
         user_email=_clean(source.get("PLANTPAD_MCP_USER_EMAIL")),
+        transport=transport,
+        host=_clean(source.get("PLANTPAD_MCP_HOST")) or "0.0.0.0",
+        port=_parse_int(source, "PLANTPAD_MCP_PORT", 3100, minimum=1, maximum=65535),
+        public_url=_parse_url(source, "PLANTPAD_MCP_PUBLIC_URL"),
+        introspect_url=introspect_url,
+        introspect_timeout_seconds=_parse_float(
+            source, "PLANTPAD_MCP_INTROSPECT_TIMEOUT_SECONDS", 5.0, minimum=0.1
+        ),
+        session_ttl_seconds=_parse_int(source, "PLANTPAD_MCP_SESSION_TTL_SECONDS", 14400, minimum=1),
+        allowed_hosts=allowed_hosts,
+        json_response=_parse_bool(source, "PLANTPAD_MCP_JSON_RESPONSE", True),
     )
 
 

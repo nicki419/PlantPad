@@ -5,6 +5,13 @@ Newest first.
 
 ## Unreleased
 
+### Added
+
+- **Authenticated streamable HTTP for MCP** — `/mcp` requires a `kind='mcp'`
+  bearer session and uses its user identity on every request. Invalid or
+  expired sessions return a bearer `401`; introspection failures return `503`.
+  `/healthz` is public. Configuration and checks: `docs/mcp-http-auth.md`.
+
 ### Changed
 
 - **Web sessions last exactly four hours and are revoked server-side** — the

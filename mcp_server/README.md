@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server that exposes
 PlantPad projects, files and PlantUML rendering to MCP clients (Claude Desktop,
-Claude Code, Cursor, custom agents) over **stdio**.
+Claude Code, Cursor, custom agents) over **stdio** or **streamable HTTP**.
 
 It reuses PlantPad's own backend for everything that touches data — the same
 SQLite schema, the same workspace/path guards, the same Java + PlantUML render
@@ -98,11 +98,20 @@ mcp_server/.venv/bin/python -m plantpad_mcp --check       # effective config + t
 mcp_server/.venv/bin/python -m plantpad_mcp --list-tools  # full JSON tool catalogue
 ```
 
-Only the `stdio` transport is supported today; `--transport http` is rejected
-explicitly rather than silently ignored. For how the server runs on the
-dreamsasi host today and the upstream address a reverse proxy or Cloudflare
-tunnel has to target when it becomes web-reachable, see
-[`docs/mcp-deployment.md`](../docs/mcp-deployment.md).
+### Streamable HTTP
+
+```bash
+export PLANTPAD_MCP_INTROSPECT_URL=http://plantpad:3000/api/auth/session
+mcp_server/.venv/bin/python -m plantpad_mcp --transport http --check
+mcp_server/.venv/bin/python -m plantpad_mcp --transport http
+```
+
+Configure the client for the exact `/mcp` endpoint and send
+`Authorization: Bearer <token>` on every request. Mint the token in
+**Settings → MCP access**; browser cookies and web session tokens are not accepted.
+The server introspects each bearer and runs tools as that caller. `GET /healthz`
+is public and does not check the web app. See [HTTP session authentication](../docs/mcp-http-auth.md)
+for deployment settings and curl checks.
 
 ## Connect a client
 
@@ -167,14 +176,23 @@ CLI flags shown.
 | `PLANTPAD_MCP_LOG_LEVEL` | `INFO` | `DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`, on stderr. |
 | `PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS` | `30` | Default render timeout; also exported to the renderer. |
 | `PLANTPAD_MCP_MAX_SOURCE_BYTES` | `1048576` | Largest accepted PlantUML source. |
-| `PLANTPAD_MCP_USER_ID` | `1` | PlantPad user the server acts as (project ownership/ACL checks). |
-| `PLANTPAD_MCP_USER_EMAIL` | unset | Optional e-mail recorded for that user in results. |
+| `PLANTPAD_MCP_TRANSPORT` | `stdio` | `stdio` or `http`. |
+| `PLANTPAD_MCP_HOST` | `0.0.0.0` | HTTP bind address. |
+| `PLANTPAD_MCP_PORT` | `3100` | HTTP bind port (1–65535). |
+| `PLANTPAD_MCP_PUBLIC_URL` | unset | Public HTTP(S) base URL, shown by `--check`. |
+| `PLANTPAD_MCP_INTROSPECT_URL` | unset | Web app's `/api/auth/session` HTTP(S) URL; required for HTTP transport. |
+| `PLANTPAD_MCP_INTROSPECT_TIMEOUT_SECONDS` | `5` | Introspection request timeout. |
+| `PLANTPAD_MCP_SESSION_TTL_SECONDS` | `14400` | Absolute MCP session age cap. |
+| `PLANTPAD_MCP_ALLOWED_HOSTS` | empty | Comma-separated Host allowlist; nonempty enables transport DNS rebinding protection. |
+| `PLANTPAD_MCP_JSON_RESPONSE` | `true` | Return JSON instead of SSE for MCP POSTs. |
+| `PLANTPAD_MCP_USER_ID` | `1` | Stdio only: PlantPad user the server acts as (project ownership/ACL checks). |
+| `PLANTPAD_MCP_USER_EMAIL` | unset | Stdio only: optional e-mail for that user. |
 | `PLANTPAD_MCP_BACKEND_DIR` | `<repo>/backend` | Where `app/` (the reused backend) lives. |
 | `PLANTPAD_PLANTUML_JAR_PATH` | `/opt/plantuml/plantuml.jar` | PlantUML jar used for rendering. |
 | `PLANTPAD_JAVA_BINARY` | `java` | Java executable. |
 
 CLI flags: `--storage-root`, `--render-output-dir`, `--log-level`,
-`--transport stdio`, `--check`, `--list-tools`.
+`--transport {stdio,http}`, `--host`, `--port`, `--check`, `--list-tools`.
 
 Config errors (bad level, non-numeric timeout, missing backend) print a
 message naming the offending variable to **stderr** and exit `2` — never a
@@ -222,10 +240,11 @@ Notes:
 - `delete_project` needs `confirm: true`; without it the call fails with
   `validation_failed` and nothing is touched. Deletion removes the database row
   and the whole `projects/<id>/` directory.
-- The server acts as `PLANTPAD_MCP_USER_ID` (default `1`). Creating a project
-  fails with `config_error` when that user is not in the database — point the
-  server at an existing PlantPad data directory, or let the web app initialise
-  it once with `PLANTPAD_ADMIN_EMAIL` set.
+- In stdio mode, the server acts as `PLANTPAD_MCP_USER_ID` (default `1`).
+  Creating a project fails with `config_error` when that user is not in the
+  database — point the server at an existing PlantPad data directory, or let
+  the web app initialise it once with `PLANTPAD_ADMIN_EMAIL` set. In HTTP mode,
+  projects belong to the authenticated caller.
 - All paths are project-relative POSIX paths. Absolute paths, `..`, hidden
   `.folder` components and disallowed extensions are rejected (the reused
   `backend/app/security.py` guard), which also resolves symlinks and refuses any
@@ -336,15 +355,14 @@ inline `source` without a project, which is handy for throwaway previews.
   `destructiveHint: true`, which MCP clients surface as a confirmation prompt.
   `create_file` refuses to clobber an existing file unless `overwrite: true`,
   and overwrites snapshot the old content into the app's version history.
-- **ACLs match the web app.** The server acts as `PLANTPAD_MCP_USER_ID`
-  (default `1`). Read-only tools need viewer access, mutating tools need
-  editor/owner; unknown projects are `not_found`, other people's projects are
-  `forbidden`.
-- **No network listener, no secrets.** Only the stdio transport is supported,
-  so the server is reachable only by the client that spawned it. It needs no
-  API keys: access is whatever the OS user running the process can read. Run it
-  as the same user as PlantPad and grant that user nothing more than the data
-  directory, and never point it at a world-writable root you do not control.
+- **ACLs match the web app.** Stdio uses `PLANTPAD_MCP_USER_ID` (default `1`);
+  HTTP uses the verified PlantPad caller. Read-only tools need viewer access,
+  and mutating tools need editor/owner.
+- **Stdio has no network listener.** Run it as the same user as PlantPad and
+  give it access only to the data it needs. Never point it at a world-writable
+  root you do not control.
+- **HTTP does not need the web app's signing secret.** It uses the web app's
+  introspection endpoint to validate a bearer session on each request.
 
 ### Error codes
 
