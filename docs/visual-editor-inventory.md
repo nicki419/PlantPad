@@ -349,3 +349,31 @@ Every table and column is retained; none was ever editor-only.
 | `projects`, `project_members`, `workspace files` (on disk), `plantuml_versions`, `app_settings` | Core product features; the editor only *edited text through them*. |
 | `users`, `user_emails`, `sessions`, `oauth_states`, `user_oauth_tokens`, `password_resets`, `invites` | Auth/admin; untouched by the removal. |
 | Stored `.puml` files last written in visual mode | Plain text on the normal save path, no editor marker to key on; they render exactly as before, and the removal ends the lossy round-trip risk for future edits. |
+
+---
+
+## 12. Dependency / build-config / feature-flag verification (task `t_f45587df`)
+
+Executed on `cee5a61` (frontend removal in tree). Outcome: **there was no third-party
+dependency, bundler entry or feature flag to strip.** `package.json` and `package-lock.json`
+are byte-identical to `main` (both blob `6991e5c7`), and no config file ever carried an editor
+key. The gate below is therefore a regression proof of the removal, not a change.
+
+| Check | How | Result |
+|---|---|---|
+| Editor packages in the manifest | grep for 20 WYSIWYG/canvas/DnD library names in `package.json` + `package-lock.json` (`wysiwyg`, `slate`, `trix`, `tinymce`, `ckeditor`, `quill`, `prosemirror`, `lexical`, `draft-js`, `tiptap`, `editorjs`, `froala`, `summernote`, `sanitize-html`, `dompurify`, `react-dnd`, `dnd-kit`, `konva`, `fabric`, `reactflow`) | 0 matches in either file — the editor was hand-written SVG/React with no third-party UI library. |
+| Transitive editor packages | `npm ls --all --parseable` over the full installed tree (204 lockfile entries) filtered for the same names | 0 matches; no dependency pulls an editor library in. |
+| Lockfile regeneration | `npm ci` (deletes/rebuilds the tree from the lockfile; fails if the lockfile disagrees with the manifest) | succeeded: "added 172 packages, and audited 173 packages in 2s"; `npm ls --all` exit 0 (no missing/invalid peer entries). Lockfile was already consistent and needed no regeneration. |
+| Build wiring | read `frontend/vite.config.ts`, `vitest.config.ts`, `tsconfig.json`, `eslint.config.js`, `Dockerfile`, `.github/workflows/ci.yml` | Only `@vitejs/plugin-react`, the `/api` dev proxy, the `src/**/*.test.{ts,tsx}` pattern and the standard `tsc -b && vite build` step. No editor plugin, alias, `manualChunks` entry, CSS import or asset pipeline; `Dockerfile` runs plain `npm install` + `npm run build`, CI runs install → lint → test → build. |
+| Feature flags / env | `grep -i 'visual\|editor'` over `.env.example`, `backend/app/config.py`, `docker-compose{,.host,.staging}.yml`, `Dockerfile`, `deploy/**` | 0 editor flags or keys. The only hits repo-wide are the style **render** regression harness (`scripts/visual-regression/`, `scripts/regenerate-visual-baselines.sh`, `PLANTUML_VISUAL_UPDATE`, `test_style_visual_regression.py`, `fixtures/visual/**`) — retained deliberately, unrelated to the editor. |
+| Clean build | `npm run build` from the fresh tree | `tsc -b` + vite clean: 83 modules, `dist/index.html` 0.43 kB, CSS 55.10 kB (10.62 kB gzip), JS 717.37 kB (217.62 kB gzip), 310 ms. No chunk/asset for the editor. |
+| Lint / types | `npm run lint` | 0 errors, 3 warnings, all pre-existing (`downloadingProjectId` unused; two `exhaustive-deps` in `EditorPane`/`PreviewPane`). |
+| Tests | `npm test` | 16 files / 127 tests pass. |
+| Shipped bundle | grep the built `dist/assets/*` for editor selectors and module names (`visual-editor`, `ve-warning`, `toolbox-btn`, `properties-panel`, `class-canvas-wrap`, `snap-on`, `plantumlParser`) | 0 hits in JS and CSS. |
+| Dangling imports | `git grep` for the 10 removed modules/components across the repo, excluding `docs/` and the historical `CHANGELOG.md` | 0 hits. |
+| Dependency still needed? | import survey of `frontend/src` + configs | Every declared dependency has a live importer: `react`/`react-dom`, the six `@codemirror/*` packages and `@lezer/highlight` (the **text** editor in `src/editor/`), `vite`/`@vitejs/plugin-react`/`typescript`/`vitest`/eslint toolchain. None was kept for a removed consumer and none was removed for a shared one. |
+
+Non-blocking note: `npm audit` reports 4 high-severity advisories in build tooling
+(`vite` 8.0.12 launch-editor/fs.deny issues, `postcss`, `source-map-js`). They predate the
+removal, are dev-time only, and have the same status as on `main`; fixing them means a
+third-party upgrade, tracked separately rather than bundled into an editor removal.
