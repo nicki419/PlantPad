@@ -183,6 +183,15 @@ Compose files need no new keys (`PLANTPAD_PLANTUML_JAR_PATH` still resolves).
 `PLANTPAD_PLANTUML_JAR_DIR` is optional to add to `docker-compose.host.yml` /
 `.staging.yml` for overrideability and belongs in `docs/environments.md` if it is.
 
+Implemented as specified: `Dockerfile` takes the four `ARG`s above, downloads
+both jars into `/opt/plantuml/jars`, checks them with `sha256sum -c -`, symlinks
+`/opt/plantuml/plantuml.jar` → `jars/plantuml-pdf-1.2026.3.jar`, and copies the
+GPL text (committed at `deploy/third-party/plantuml/COPYING`) into the image.
+Provenance is recorded in `docs/third-party-plantuml.md`;
+`scripts/smoke-plantuml-jars.sh` builds the image and checks both jars
+(digest, `-version`, a real SVG render, registry seeding and per-slug
+resolution).
+
 ## 5. Resolution precedence
 
 One helper, used by the web routes *and* the MCP tool:

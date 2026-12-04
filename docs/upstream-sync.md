@@ -44,7 +44,7 @@ curl -s http://127.0.0.1:13000/api/auth/config
 | File | Why it differs |
 |---|---|
 | `docker-compose.host.yml` | host deployment: `env_file`, `/data` volume, `127.0.0.1:13000`, DockFlare labels for `plantpad.dreamsasi.de` |
-| `Dockerfile` | installs the `plantuml-pdf-<version>.jar` release instead of `plantuml-<version>.jar`; only the `-pdf` artifact bundles Batik, which PlantUML's `<latex>` tag needs (see `docs/repro/latex-edge-labels/README.md`). Keep this on merge, and send it upstream |
+| `Dockerfile` | installs two pinned, digest-verified PlantUML jars (`plantuml-pdf-1.2026.3.jar` as the legacy default plus `plantuml-1.2026.10.jar`) into `/opt/plantuml/jars`, keeps `/opt/plantuml/plantuml.jar` as a symlink to the `-pdf` build, and ships the GPL text; only the `-pdf` artifact bundles Batik, which PlantUML's `<latex>` tag needs (see `docs/repro/latex-edge-labels/README.md` and `docs/third-party-plantuml.md`). Keep this on merge, and send it upstream |
 | `scripts/enable-google-login.sh` | OAuth handoff (secret never passes through chat) |
 | `frontend/package.json` + lock | upstream declares `@codemirror/autocomplete` nowhere and pins everything to `latest`; the lock drifts so `npm ci` refuses to run |
 | `.env` (untracked) | host secrets, mode 600 — never commit |

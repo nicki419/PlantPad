@@ -6,23 +6,54 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM python:3.13-slim AS runtime
+
+# Two PlantUML releases ship in the image. Both are unmodified release assets
+# published by the PlantUML project, and their version + digest are pinned here
+# so a rebuild can never silently pick up a different artifact.
+#
+#   * PLANTUML_LEGACY  the current renderer default (compose still points at
+#                      /opt/plantuml/plantuml.jar, which symlinks to it).
+#                      PlantUML stopped publishing the -pdf artifact after
+#                      1.2026.3, and it is the only build with batik-all shaded
+#                      in, which the `<latex>` tag needs (ConverterSvg). Without
+#                      it LaTeX labels silently render as un-typeset text.
+#                      See docs/repro/latex-edge-labels/README.md.
+#   * PLANTUML_CURRENT newest stable release, offered for selection. It is the
+#                      plain jar (no Batik), so `<latex>` labels are not
+#                      typeset with it; the registry records supports_latex=0.
+#
+# The jars are separate files and are always executed in their own JVM
+# (`java -jar <one jar>`), so they cannot clash on the classpath.
+ARG PLANTUML_LEGACY_VERSION=1.2026.3
+ARG PLANTUML_LEGACY_SHA256=125326bc2d87f0d458c1c118e6822aa3b7ec88a0090590cda911573afda8e481
+ARG PLANTUML_CURRENT_VERSION=1.2026.10
+ARG PLANTUML_CURRENT_SHA256=e9bc9e6b2eb715e8c0c929f3dcb5fc1923be13f37599b09c293c66d354e88686
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PLANTPAD_STATIC_DIR=/app/static \
     PLANTPAD_DATA_DIR=/data \
     PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar \
+    PLANTPAD_PLANTUML_JAR_DIR=/opt/plantuml/jars \
     PLANTPAD_JAVA_BINARY=java
 
-# The plain plantuml-<version>.jar release omits Batik, which the `<latex>` tag needs
-# to convert a typeset formula to SVG (ConverterSvg). Without it LaTeX labels render
-# as un-typeset fallback text with no visible error. plantuml-pdf-<version>.jar is the
-# same PlantUML build with batik-all shaded in; ordinary diagrams render identically.
-# See docs/repro/latex-edge-labels/README.md.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openjdk-21-jre-headless graphviz curl ca-certificates texlive-xetex \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /opt/plantuml /data/diagrams /data/includes /data/themes /data/exports \
-    && curl -fsSL -o /opt/plantuml/plantuml.jar https://github.com/plantuml/plantuml/releases/download/v1.2026.3/plantuml-pdf-1.2026.3.jar
+    && mkdir -p /opt/plantuml/jars /data/diagrams /data/includes /data/themes /data/exports \
+    && curl -fsSL -o /opt/plantuml/jars/plantuml-pdf-${PLANTUML_LEGACY_VERSION}.jar \
+         https://github.com/plantuml/plantuml/releases/download/v${PLANTUML_LEGACY_VERSION}/plantuml-pdf-${PLANTUML_LEGACY_VERSION}.jar \
+    && curl -fsSL -o /opt/plantuml/jars/plantuml-${PLANTUML_CURRENT_VERSION}.jar \
+         https://github.com/plantuml/plantuml/releases/download/v${PLANTUML_CURRENT_VERSION}/plantuml-${PLANTUML_CURRENT_VERSION}.jar \
+    && printf '%s  %s\n%s  %s\n' \
+         "${PLANTUML_LEGACY_SHA256}" "/opt/plantuml/jars/plantuml-pdf-${PLANTUML_LEGACY_VERSION}.jar" \
+         "${PLANTUML_CURRENT_SHA256}" "/opt/plantuml/jars/plantuml-${PLANTUML_CURRENT_VERSION}.jar" \
+       | sha256sum -c - \
+    && ln -s jars/plantuml-pdf-${PLANTUML_LEGACY_VERSION}.jar /opt/plantuml/plantuml.jar
+
+# GPL-3.0-or-later: the license text travels with the unmodified PlantUML jars.
+# Provenance (versions, source URLs, digests) is in docs/third-party-plantuml.md.
+COPY deploy/third-party/plantuml/COPYING /opt/plantuml/COPYING-plantuml.txt
 
 WORKDIR /app
 COPY backend/requirements.txt ./requirements.txt

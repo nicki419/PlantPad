@@ -150,10 +150,11 @@ def test_docker_image_ships_the_batik_bundled_plantuml_jar():
     revert to ``plantuml-<version>.jar`` would silently reintroduce the report.
     """
     dockerfile = (REPO_ROOT / 'Dockerfile').read_text(encoding='utf-8')
-    downloads = re.findall(r'curl -fsSL -o /opt/plantuml/plantuml\.jar (\S+)', dockerfile)
+    downloads = re.findall(r'curl -fsSL -o (\S+) (\S+)', dockerfile)
+    jar_names = {target.rsplit('/', 1)[-1] for target, _ in downloads if target.endswith('.jar')}
 
-    assert downloads, 'Dockerfile no longer installs the PlantUML jar'
-    assert downloads[-1].rsplit('/', 1)[-1].startswith('plantuml-pdf-'), dockerfile
+    assert downloads, 'Dockerfile no longer installs the PlantUML jars'
+    assert any(name.startswith('plantuml-pdf-') for name in jar_names), dockerfile
 
 
 def _real_jar() -> Path | None:
