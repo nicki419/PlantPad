@@ -43,6 +43,12 @@ Newest first.
 
 ### Fixed
 
+- **`docker compose build plantpad` built the MCP image instead of the web app** —
+  the MCP stage was added as the Dockerfile's last stage, and a `build: .` block
+  without `target:` builds the last stage, so the next `up` replaced the live web
+  container with one running `python -m plantpad_mcp`. All compose files now pin
+  `target: runtime` for the web service and the Dockerfile ends with
+  `FROM runtime AS web` so a bare `docker build .` still yields the web app.
 - **LaTeX markup in labels renders again (`<latex>`, including edge labels)** —
   `\frac`, `\text` and `\rotatebox` in edge labels, node labels and notes previously
   came out as un-typeset fallback text (`\frac{a}{b}`, `ext{plain}`, an unrotated

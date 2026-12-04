@@ -123,6 +123,22 @@ The `dockflare.*` labels create the tunnel ingress, the DNS record and the
 Access app within ~5–15 s of the container starting. Nothing is published to the
 host.
 
+**Build-target hazard (fixed in `3789d16`).** The Dockerfile's last stage is
+what a bare `docker build .` / `build: .` produces. Adding `FROM runtime AS mcp`
+made that the MCP image, so `docker compose build plantpad` silently re-tagged
+`plantpad:local` with a container that runs `python -m plantpad_mcp`, and the
+next `up` replaced the live web app. Every compose file now passes
+`target: runtime` explicitly for the web service, and a final
+`FROM runtime AS web` stage keeps `runtime` as the default. Check what you are
+about to start with
+`docker inspect --format '{{.Config.Cmd}}' plantpad:local` — it must be
+`uvicorn app.main:app ...`, not `python -m plantpad_mcp`.
+
+The web app must also be at least `dde4d71` (4-hour server-side sessions and the
+`kind='mcp'` mint endpoint): the MCP container validates tokens by calling
+`/api/auth/session`, so an older web container turns every valid token into
+`401`.
+
 ## 6. Verifying (from outside the LAN)
 
 ```bash
@@ -158,6 +174,25 @@ Expected: step 1 `{"ok":true,...}`, step 3 `200`, step 4 `401` with
 behaviour and the full auth contract are in
 [`web-sessions.md`](web-sessions.md); the end-to-end checklist lives with the
 MCP E2E card.
+
+`deploy/mcp/verify.sh` runs steps 3–5 (plus the DNS, host-port and DockFlare
+checks) in one pass, with an optional token argument.
+
+### Observed on 2026-12-04 (deployed)
+
+| Check | Result |
+|---|---|
+| `dockflare rules` | `mcp.dreamsasi.de / active docker public-default-bypass http://plantpad-mcp:3100` |
+| Access app | `mcp.dreamsasi.de` `self_hosted`, only policy `DockFlare-Default-Public-Access-Bypass` (`bypass`, `everyone`) — scoped to this hostname; `plantpad.dreamsasi.de` still `personal` (allow `niklas.braun30419@gmail.com`) |
+| DNS (DoH via 1.1.1.1) | `mcp.dreamsasi.de → 104.21.3.16 / 172.67.130.8` |
+| `GET /healthz` through the edge | `200 {"ok":true,"server":"plantpad","version":"0.1.0"}` |
+| `POST /mcp` no token | `401`, `www-authenticate: Bearer`, `{"detail":"Invalid or expired session"}`, no Access redirect |
+| `POST /mcp` garbage token | `401` |
+| `POST /mcp` with a real `kind='mcp'` token | `200` `initialize` (`serverInfo: plantpad`) and `200` `tools/list` (11 tools) |
+| logout, then replay the same token | `200 {"ok":true,"revoked":true}` → next `/mcp` request `401` |
+| Host port `3100` | nothing listening (`ss -ltn` empty); `docker port plantpad-mcp` empty |
+| Images | `plantpad-mcp:local` = `c6fef9b41050`, `plantpad:local` = `bfdf4f8a471b` (runtime, `uvicorn app.main:app`) |
+
 
 ## 7. Residual risk / limitations
 
