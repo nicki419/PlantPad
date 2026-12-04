@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   openFile, saveFile, fetchWorkspaceTree, renderSvg, downloadExport, downloadWorkspaceItem,
   createFile, createFolder, deleteFile, deleteFolder, duplicateFile, renameFile,
@@ -24,13 +24,11 @@ import { NewItemDialog } from './components/NewItemDialog';
 import { ProfileModal } from './components/ProfileModal';
 import { ProjectSettingsDialog } from './components/projects/ProjectSettingsDialog';
 import { ProjectsLanding } from './components/projects/ProjectsLanding';
-import { VisualEditor } from './components/VisualEditor';
 import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
 import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
-import { styleClassesInSource } from './lib/styleClassEditor';
 import { loadSettings, saveSettings, loadPlantumlChoice, savePlantumlChoice, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -196,10 +194,6 @@ export function App() {
 
   // Profile modal
   const [showProfile, setShowProfile] = useState(false);
-
-  // Visual editor
-  const [visualMode, setVisualMode] = useState(false);
-  useEffect(() => { setVisualMode(false); }, [activeTabId]);
 
   // New item dialog
   const [newItemMode, setNewItemMode] = useState<'file' | 'folder' | null>(null);
@@ -447,18 +441,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, []);
 
-  // Ctrl+S in visual mode (EditorPane is unmounted so its shortcut is gone)
-  useEffect(() => {
-    if (!visualMode) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); handleSave(); }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visualMode, activeTabId]);
-
-  // Shift+Cmd/Ctrl+F: Format current source. Works in both text and visual modes.
+  // Shift+Cmd/Ctrl+F: Format current source.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'f' || e.key === 'F')) {
@@ -474,17 +457,6 @@ export function App() {
   // --- Tab management ---
   const activeContent = activeTab ? documents[activeTab.path] : undefined;
   const source = activeContent ?? '';
-  const knownStyleClasses = useMemo(() => {
-    const classes = new Map<string, StyleClass>();
-    for (const styleClass of settings.globalStyleClasses ?? []) {
-      const name = styleClass.name.toLowerCase();
-      if (!classes.has(name)) classes.set(name, styleClass);
-    }
-    for (const name of styleClassesInSource(source)) {
-      if (!classes.has(name)) classes.set(name, { name, declarations: [] });
-    }
-    return [...classes.values()];
-  }, [source, settings.globalStyleClasses]);
   const dirty = source !== (savedDocuments[activeTab?.path ?? ''] ?? '');
 
   function openTab(path: string, content: string) {
@@ -1082,8 +1054,6 @@ export function App() {
         downloadBusy={!!downloadingKey}
         hasActiveFile={!!activeTab}
         hasProject={!!activeProject}
-        visualMode={visualMode}
-        onToggleVisual={() => setVisualMode(v => !v)}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode(d => !d)}
         onQuickAction={() => setShowCommandPalette(true)}
@@ -1133,20 +1103,16 @@ export function App() {
             {openTabs.length === 0 && <div className="tab-empty">Open a file from the sidebar</div>}
           </div>
           <div className="split" style={splitStyle}>
-            {visualMode ? (
-              <VisualEditor source={source} onChange={handleChange} onExitVisual={() => setVisualMode(false)} availableClasses={knownStyleClasses} />
-            ) : (
-              <EditorPane
-                ref={editorRef}
-                source={source}
-                path={activeTab?.path ?? ''}
-                dirty={dirty}
-                onChange={handleChange}
-                onSave={handleSave}
-                maximized={paneMode === 'editor'}
-                onMaximize={() => setPaneMode(m => m === 'editor' ? 'split' : 'editor')}
-              />
-            )}
+            <EditorPane
+              ref={editorRef}
+              source={source}
+              path={activeTab?.path ?? ''}
+              dirty={dirty}
+              onChange={handleChange}
+              onSave={handleSave}
+              maximized={paneMode === 'editor'}
+              onMaximize={() => setPaneMode(m => m === 'editor' ? 'split' : 'editor')}
+            />
             <div className="split-handle" onMouseDown={handleSplitMouseDown} onDoubleClick={() => setSplitPercent(50)} />
             <PreviewPane
               result={renderResult}

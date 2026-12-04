@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { StyleClass, StyleDeclaration } from '../api/client';
-import { makeId } from '../lib/visualModel';
+import { makeId } from '../lib/ids';
 import {
   STYLE_CLASS_PROPERTIES, STYLE_CLASS_SCOPES, classDefinitionWarnings,
   newStyleClass, normaliseStyleClassName, validateStyleClasses,

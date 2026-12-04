@@ -1,6 +1,6 @@
 import type { StyleClass } from '../api/client';
 import { STYLE_BLOCK_END, STYLE_BLOCK_START } from '../editor/styleBlocks';
-import { isValidClassName, normalizeClassName, STYLE_CLASS_NAME_RE } from './visualModel';
+import { isValidClassName, normalizeClassName, STYLE_CLASS_NAME_RE } from './styleClassModel';
 
 export const STYLE_CLASS_PROPERTIES = [
   'BackgroundColor', 'LineColor', 'FontColor', 'FontName', 'FontSize',
@@ -77,7 +77,7 @@ export function styleClassesInSource(source?: string): string[] {
   return [...names];
 }
 
-/** Separate the server-composed class sheet so the visual editor can reapply its entire prelude. */
+/** Separate the server-composed class sheet from the diagram source it was applied to. */
 export function splitAppliedClassStyle(source: string): { diagramSource: string; block?: string } {
   const lines = source.split('\n');
   const start = lines.findIndex(line => line.trim() === STYLE_BLOCK_START);

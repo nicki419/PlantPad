@@ -12,8 +12,15 @@ import {
   removeClass,
   setClasses,
   unresolvedClasses,
-  type SequenceParticipant,
-} from './visualModel';
+} from './styleClassModel';
+
+/** Minimal element shape the helpers operate on. */
+interface SequenceParticipant {
+  id: string;
+  kind: string;
+  name: string;
+  classes?: string[];
+}
 
 function participant(): SequenceParticipant {
   return { id: 'p1', kind: 'participant', name: 'Alice' };

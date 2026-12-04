@@ -182,8 +182,6 @@ interface HeaderProps {
   downloadBusy?: boolean;
   hasActiveFile: boolean;
   hasProject?: boolean;
-  visualMode: boolean;
-  onToggleVisual: () => void;
   darkMode: boolean;
   onToggleDark: () => void;
   onQuickAction: () => void;
@@ -195,7 +193,7 @@ export function Header({
   renderMode, onRenderModeChange, onOpenExport, onExportFormat, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenProjectSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar,
   onNewFile, onNewFolder, onSave, onFormat, onDownloadFile, onDownloadProject, downloadBusy, hasActiveFile, hasProject,
-  visualMode, onToggleVisual, darkMode, onToggleDark, onQuickAction,
+  darkMode, onToggleDark, onQuickAction,
   onOpenProfile, currentUser,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -323,14 +321,6 @@ export function Header({
         onClick={onToggleSidebar}
       >
         ☰
-      </button>
-      <button
-        className={`btn sm${visualMode ? ' active' : ''}`}
-        title="Switch to visual editor"
-        onClick={onToggleVisual}
-        disabled={!hasActiveFile}
-      >
-        Visual
       </button>
       <button className="btn sm" onClick={onQuickAction}>
         <Icon name="command" size={12} /> Quick action <span className="kbd">⌘K</span>

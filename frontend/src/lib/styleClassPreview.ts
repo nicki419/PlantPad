@@ -1,5 +1,5 @@
 import type { StyleClass } from '../api/client';
-import { classRefs } from './plantumlCodegen';
+import { classRefs } from './styleClassRefs';
 import { normaliseStyleClassName, STYLE_CLASS_SCOPES } from './styleClassEditor';
 
 type Scope = typeof STYLE_CLASS_SCOPES[number]['value'];
