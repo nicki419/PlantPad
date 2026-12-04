@@ -34,6 +34,15 @@ Newest first.
 
 ### Added
 
+- **MCP deployment note** — `docs/mcp-deployment.md` records how the MCP server
+  actually runs today (stdio spawned per client, no listener, no container, no
+  health route), what the live container and DockFlare tunnel expose, and the
+  target shape for making it web-reachable: upstream
+  `http://plantpad-mcp:3100` with `/mcp` and `/healthz`, public
+  `https://mcp.dreamsasi.de`, the env vars the service needs, and the Cloudflare
+  Access constraints (interactive SSO is impossible for MCP clients; the 4 h
+  session must stay application-level). Documentation only — no deployment
+  change.
 - **PlantUML jar versions are managed and selectable** — the image now ships
   PlantUML 1.2026.10 alongside the existing 1.2026.3 `-pdf` build, and a
   persistent registry (`plantuml_versions`) records every usable jar with its
