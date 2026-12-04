@@ -37,11 +37,11 @@ function plantPadTheme() {
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65' },
     '.cm-content': { padding: '14px 0' },
     '.cm-line': { padding: '0 16px' },
-    '.cm-gutters': { backgroundColor: '#f5f1e8', color: 'var(--text-3)', borderRight: '1px solid var(--border)' },
-    '.cm-activeLine': { backgroundColor: 'rgba(194, 65, 12, 0.06)' },
-    '.cm-activeLineGutter': { backgroundColor: 'rgba(194, 65, 12, 0.08)', color: 'var(--accent)' },
+    '.cm-gutters': { backgroundColor: 'var(--editor-gutter-bg)', color: 'var(--editor-gutter-fg)', borderRight: '1px solid var(--border)' },
+    '.cm-activeLine': { backgroundColor: 'var(--editor-active-line-bg)' },
+    '.cm-activeLineGutter': { backgroundColor: 'var(--editor-active-gutter-bg)', color: 'var(--editor-active-gutter-fg)' },
     '.cm-cursor': { borderLeftColor: 'var(--accent)' },
-    '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'rgba(194, 65, 12, 0.18)' },
+    '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--editor-selection-bg)' },
   });
 }
 

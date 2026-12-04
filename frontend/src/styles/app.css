@@ -3,6 +3,8 @@
   --bg: #f8f6ef; --bg-2: #fffdf8; --panel: #fbfaf6; --text: #1f1d19; --text-2: #565147; --text-3: #8a8375;
   --border: #ded8c9; --accent: #c2410c; --accent-soft: rgba(194,65,12,.1); --accent-fg: #fff;
   --green: #15803d; --editor-bg: #fffdf8;
+  --editor-gutter-bg: #f5f1e8; --editor-gutter-fg: #8a8375; --editor-active-line-bg: rgba(194,65,12,.06); --editor-active-gutter-fg: var(--accent);
+  --editor-active-gutter-bg: rgba(194,65,12,.08); --editor-selection-bg: rgba(194,65,12,.18);
   --cm-keyword: #a13d11; --cm-directive: #7c3aed; --cm-string: #047857; --cm-comment: #8a8375; --cm-number: #0f766e; --cm-operator: #b45309; --cm-attribute: #2563eb; --cm-type: #7c2d12; --cm-variable: #374151;
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -127,7 +129,7 @@ body.dark .code-editor .cm-editor .cm-searchMatch { box-shadow: inset 0 0 0 1px 
 body.dark .code-editor .cm-editor .cm-searchMatch-selected { background: rgba(224, 90, 43, .45); }
 @media (max-width: 560px) { .code-editor .cm-editor .cm-find-widget { padding: 7px 8px; } }
 .static-editor { display: grid; grid-template-columns: 48px 1fr; min-height: 0; overflow: auto; background: #fffdf8; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; }
-.gutter { color: var(--text-3); text-align: right; padding: 14px 10px; user-select: none; background: #f5f1e8; border-right: 1px solid var(--border); }
+.gutter { color: var(--editor-gutter-fg); text-align: right; padding: 14px 10px; user-select: none; background: var(--editor-gutter-bg); border-right: 1px solid var(--border); }
 .static-editor pre { margin: 0; padding: 14px; color: #29261b; white-space: pre; }
 .preview-meta { color: var(--text-3); font-family: var(--font-mono); font-size: 11px; }
 /* Preview header labels are single-line content. The toolbar is a wrapping flex row,
@@ -237,6 +239,8 @@ body.dark {
   --bg: #1a1814; --bg-2: #1f1d19; --panel: #231f1b; --text: #e8e4dc; --text-2: #a09890; --text-3: #6b6358;
   --border: #3a3630; --accent: #e05a2b; --accent-soft: rgba(224,90,43,.12); --accent-fg: #fff;
   --green: #22c55e; --editor-bg: #1f1d19;
+  --editor-gutter-bg: #1a1814; --editor-gutter-fg: #9a9184; --editor-active-line-bg: rgba(224,90,43,.12); --editor-active-gutter-fg: #f1906b;
+  --editor-active-gutter-bg: rgba(224,90,43,.18); --editor-selection-bg: rgba(224,90,43,.28);
 }
 body.dark .hdr { background: rgba(35,31,27,.96); }
 body.dark .sidebar { background: #201e1a; }
