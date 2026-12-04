@@ -28,6 +28,69 @@ def test_defaults_are_repo_local():
     assert config.transport == "stdio"
 
 
+def test_http_environment(tmp_path: Path):
+    config = load_config({
+        "PLANTPAD_MCP_TRANSPORT": "HtTp",
+        "PLANTPAD_MCP_HOST": "0.0.0.0",
+        "PLANTPAD_MCP_PORT": "3100",
+        "PLANTPAD_MCP_PUBLIC_URL": "https://mcp.dreamsasi.de",
+        "PLANTPAD_MCP_INTROSPECT_URL": "http://plantpad:3000/api/auth/session",
+        "PLANTPAD_MCP_INTROSPECT_TIMEOUT_SECONDS": "2.5",
+        "PLANTPAD_MCP_SESSION_TTL_SECONDS": "14400",
+        "PLANTPAD_MCP_ALLOWED_HOSTS": "mcp.dreamsasi.de, plantpad-mcp:3100,, 127.0.0.1:3100, ",
+        "PLANTPAD_MCP_JSON_RESPONSE": "oFf",
+        "PLANTPAD_MCP_STORAGE_ROOT": str(tmp_path),
+        "PLANTPAD_MCP_RENDER_OUTPUT_DIR": str(tmp_path / "renders"),
+    })
+    assert config == ServerConfig(
+        storage_root=tmp_path,
+        render_output_dir=tmp_path / "renders",
+        transport="http",
+        host="0.0.0.0",
+        port=3100,
+        public_url="https://mcp.dreamsasi.de",
+        introspect_url="http://plantpad:3000/api/auth/session",
+        introspect_timeout_seconds=2.5,
+        session_ttl_seconds=14400,
+        allowed_hosts=("mcp.dreamsasi.de", "plantpad-mcp:3100", "127.0.0.1:3100"),
+        json_response=False,
+    )
+
+
+@pytest.mark.parametrize(("suffix", "value"), [
+    ("TRANSPORT", "sse"),
+    ("PORT", "abc"),
+    ("PORT", "0"),
+    ("PORT", "65536"),
+    ("PUBLIC_URL", "ftp://mcp.example"),
+    ("INTROSPECT_URL", "plantpad:3000"),
+    ("INTROSPECT_TIMEOUT_SECONDS", "0.09"),
+    ("INTROSPECT_TIMEOUT_SECONDS", "nan"),
+    ("SESSION_TTL_SECONDS", "0"),
+    ("JSON_RESPONSE", "sometimes"),
+])
+def test_invalid_http_settings(suffix: str, value: str):
+    variable = f"PLANTPAD_MCP_{suffix}"
+    with pytest.raises(ConfigError, match=variable) as error:
+        load_config({variable: value})
+    if suffix == "TRANSPORT":
+        assert "stdio" in str(error.value) and "http" in str(error.value)
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("1", True), ("0", False), ("true", True), ("False", False),
+    ("yes", True), ("no", False), ("on", True), ("off", False),
+])
+def test_json_response_bool_values(value: str, expected: bool):
+    assert load_config({"PLANTPAD_MCP_JSON_RESPONSE": value}).json_response is expected
+
+
+def test_http_requires_introspection_url():
+    with pytest.raises(ConfigError) as error:
+        load_config({"PLANTPAD_MCP_TRANSPORT": "http"})
+    assert str(error.value) == "PLANTPAD_MCP_INTROSPECT_URL is required when PLANTPAD_MCP_TRANSPORT=http"
+
+
 def test_storage_root_env_vars(tmp_path: Path):
     assert load_config({"PLANTPAD_MCP_STORAGE_ROOT": str(tmp_path)}).storage_root == tmp_path.resolve()
 

@@ -1,4 +1,4 @@
-"""MCP server assembly and the stdio runner.
+"""MCP server assembly, stdio transport, and CLI.
 
 ``create_server`` is the seam used by tests: it takes a config, builds the tool
 registry, and returns a configured low-level MCP ``Server``. ``serve_stdio``
@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -66,6 +67,16 @@ def build_registry() -> ToolRegistry:
     return register_all(ToolRegistry())
 
 
+def _request_actor(server: Server) -> dict[str, Any] | None:
+    try:
+        actor = server.request_context.request.scope["user"].access_token.claims["plantpad_user"]
+    except (LookupError, AttributeError, TypeError):
+        return None
+    if not isinstance(actor, dict) or "id" not in actor:
+        return None
+    return dict(actor)
+
+
 def create_server(
     config: ServerConfig,
     registry: ToolRegistry | None = None,
@@ -90,8 +101,12 @@ def create_server(
     # envelope instead of a generic protocol error.
     @server.call_tool(validate_input=False)
     async def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any] | types.CallToolResult:
+        actor = _request_actor(server)
+        if actor is None and config.transport == "http":
+            return error_result(name, ToolError(code="forbidden", message="Authentication required"))
+        call_context = context.for_user(actor) if actor is not None else context
         try:
-            return await tools.call(name, arguments, context)
+            return await tools.call(name, arguments, call_context)
         except Exception as exc:  # noqa: BLE001 - last resort, keep the session alive
             _logger.exception("Registry failure for tool %s", name)
             # Deliberately not the traceback: the client gets a stable code.
@@ -141,14 +156,15 @@ def describe_tools(registry: ToolRegistry) -> dict[str, Any]:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="plantpad-mcp",
-        description="PlantPad MCP server (stdio transport).",
+        description="PlantPad MCP server (stdio or authenticated streamable HTTP).",
     )
     parser.add_argument(
         "--transport",
-        choices=("stdio",),
-        default="stdio",
-        help="Transport to serve. Only stdio is supported today (default: stdio).",
+        choices=("stdio", "http"),
+        help="Transport override (PLANTPAD_MCP_TRANSPORT; default: stdio).",
     )
+    parser.add_argument("--host", help="HTTP bind address (overrides PLANTPAD_MCP_HOST).")
+    parser.add_argument("--port", type=int, help="HTTP bind port (overrides PLANTPAD_MCP_PORT).")
     parser.add_argument(
         "--storage-root",
         type=Path,
@@ -184,9 +200,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint. Returns a process exit code."""
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.port is not None and not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+    env = dict(os.environ)
+    for flag in ("transport", "host", "port"):
+        value = getattr(args, flag)
+        if value is not None:
+            env[f"PLANTPAD_MCP_{flag.upper()}"] = str(value)
 
     try:
-        config = load_config()
+        config = load_config(env)
         overrides: dict[str, Any] = {}
         if args.storage_root is not None:
             storage_root = args.storage_root.expanduser().resolve(strict=False)
@@ -198,7 +221,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             overrides["log_level"] = args.log_level
         if overrides:
             config = config.with_overrides(**overrides)
-        config = config.with_overrides(transport=args.transport)
     except ConfigError as exc:
         print(f"plantpad-mcp: configuration error: {exc}", file=sys.stderr)
         return 2
@@ -206,25 +228,32 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(config.log_level)
 
     if args.check:
-        print(
-            json.dumps(
-                {
-                    "server": SERVER_NAME,
-                    "version": __version__,
-                    "transport": config.transport,
-                    "storage_root": str(config.storage_root),
-                    "render_output_dir": str(config.render_output_dir),
-                    "log_level": config.log_level,
-                    "user_id": config.user_id,
-                    "plantuml_jar_path": config.plantuml_jar_path,
-                    "plantuml_jar_found": Path(config.plantuml_jar_path).is_file(),
-                    **plantuml_status(config),
-                    "java_binary": config.java_binary,
-                    "tool_count": len(build_registry()),
-                },
-                indent=2,
-            )
-        )
+        payload = {
+            "server": SERVER_NAME,
+            "version": __version__,
+            "transport": config.transport,
+            "storage_root": str(config.storage_root),
+            "render_output_dir": str(config.render_output_dir),
+            "log_level": config.log_level,
+            "user_id": config.user_id if config.transport == "stdio" else None,
+            "plantuml_jar_path": config.plantuml_jar_path,
+            "plantuml_jar_found": Path(config.plantuml_jar_path).is_file(),
+            **plantuml_status(config),
+            "java_binary": config.java_binary,
+            "tool_count": len(build_registry()),
+        }
+        if config.transport == "http":
+            payload["http"] = {
+                "host": config.host,
+                "port": config.port,
+                "public_url": config.public_url,
+                "introspect_url": config.introspect_url,
+                "introspect_timeout_seconds": config.introspect_timeout_seconds,
+                "session_ttl_seconds": config.session_ttl_seconds,
+                "allowed_hosts": config.allowed_hosts,
+                "json_response": config.json_response,
+            }
+        print(json.dumps(payload, indent=2))
         return 0
 
     if args.list_tools:
@@ -232,7 +261,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     try:
-        asyncio.run(serve_stdio(config))
+        if config.transport == "http":
+            from .http import serve_http
+
+            serve_http(config)
+        else:
+            asyncio.run(serve_stdio(config))
     except KeyboardInterrupt:  # pragma: no cover - interactive only
         return 130
     except ConfigError as exc:

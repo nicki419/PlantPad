@@ -42,7 +42,7 @@ LIMIT 1
 """
 
 LIST_PROJECTS_DESCRIPTION = """\
-List the PlantPad projects the server's configured user can see.
+List the PlantPad projects the acting user can see.
 
 Returns each project's numeric id (the identifier every file and render tool
 takes), its name, its diagram directory relative to the storage root, creation
@@ -60,8 +60,8 @@ Create a new PlantPad project with an empty diagram directory.
 The name is trimmed and must be 1-120 characters without path separators.
 Names are matched case-insensitively: creating a project whose name is already
 taken by a project the user can see fails with error code `conflict` and
-`details.existing_project_id`. Projects are owned by the server's configured
-user and are immediately visible in the web app's sidebar. Returns the new
+`details.existing_project_id`. Projects are owned by the acting user and are
+immediately visible in the web app's sidebar. Returns the new
 project's id, name and diagram path.
 """
 
@@ -121,11 +121,13 @@ def _validate_name(raw: str) -> str:
 
 
 def _require_actor(ctx: ToolContext, database: Any) -> None:
-    """Fail clearly when the configured user is not in this database."""
-    user_id = ctx.config.user_id
+    """Fail clearly when the acting user is not in this database."""
+    user_id = ctx.user["id"]
     with database.get_db() as conn:
         row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None:
+        if ctx.config.transport == "http":
+            raise ToolError("forbidden", "Authenticated user is not in this PlantPad database")
         raise ToolError(
             "config_error",
             (
@@ -139,7 +141,7 @@ def _require_actor(ctx: ToolContext, database: Any) -> None:
 
 def _find_duplicate(ctx: ToolContext, database: Any, name: str) -> Any:
     """Return the visible project whose name matches ``name`` case-insensitively."""
-    user_id = ctx.config.user_id
+    user_id = ctx.user["id"]
     with database.get_db() as conn:
         return conn.execute(
             _DUPLICATE_PROJECT_SQL,

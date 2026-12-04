@@ -91,7 +91,72 @@ def test_invalid_environment_fails_without_polluting_stdout():
     assert "Traceback" not in result.stderr
 
 
-def test_unsupported_transport_is_rejected():
-    result = run_cli("--transport", "http")
+def test_unknown_transport_is_rejected():
+    result = run_cli("--transport", "unknown")
     assert result.returncode == 2
     assert "invalid choice" in result.stderr.lower()
+
+
+def test_http_check_requires_introspection_url():
+    result = run_cli("--transport", "http", "--check")
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "PLANTPAD_MCP_INTROSPECT_URL" in result.stderr
+
+
+def test_http_check_prints_effective_config(tmp_path: Path):
+    env = _env(PLANTPAD_MCP_INTROSPECT_URL="http://plantpad:3000/api/auth/session")
+    result = run_cli("--transport", "http", "--check", "--storage-root", str(tmp_path), env=env)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["transport"] == "http"
+    assert payload["user_id"] is None
+    assert payload["http"] == {
+        "host": "0.0.0.0",
+        "port": 3100,
+        "public_url": None,
+        "introspect_url": env["PLANTPAD_MCP_INTROSPECT_URL"],
+        "introspect_timeout_seconds": 5.0,
+        "session_ttl_seconds": 14400,
+        "allowed_hosts": [],
+        "json_response": True,
+    }
+
+
+def test_http_check_honours_environment_and_cli_overrides(tmp_path: Path):
+    env = _env(
+        PLANTPAD_MCP_TRANSPORT="http",
+        PLANTPAD_MCP_INTROSPECT_URL="http://plantpad:3000/api/auth/session",
+        PLANTPAD_MCP_STORAGE_ROOT=str(tmp_path),
+        PLANTPAD_MCP_HOST="0.0.0.0",
+        PLANTPAD_MCP_PORT="3100",
+    )
+    result = run_cli("--check", "--host", "127.0.0.1", "--port", "3200", env=env)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["transport"] == "http"
+    assert payload["http"]["host"] == "127.0.0.1"
+    assert payload["http"]["port"] == 3200
+
+
+def test_cli_stdio_override_does_not_require_http_configuration(tmp_path: Path):
+    env = _env(PLANTPAD_MCP_TRANSPORT="http", PLANTPAD_MCP_STORAGE_ROOT=str(tmp_path))
+    result = run_cli("--check", "--transport", "stdio", env=env)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["transport"] == "stdio"
+    assert payload["user_id"] == 1
+    assert "http" not in payload
+
+
+def test_cli_rejects_out_of_range_port():
+    result = run_cli("--check", "--port", "65536")
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "--port" in result.stderr
+
+
+def test_help_works_with_incomplete_http_environment():
+    result = run_cli("--help", env=_env(PLANTPAD_MCP_TRANSPORT="http"))
+    assert result.returncode == 0, result.stderr
+    assert "{stdio,http}" in result.stdout
