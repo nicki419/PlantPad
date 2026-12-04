@@ -32,6 +32,10 @@ jobs:
         working-directory: backend
         env:
           NODE_ENV: ''
+          # Match the runtime image's font inventory, not the runner's
+          # Liberation/Nimbus substitutions for Helvetica, Courier New, etc.
+          # Export only rewrites to JVM-loaded families; otherwise PDF text can overflow.
+          FONTCONFIG_FILE: ${{ github.workspace }}/backend/tests/fontconfig-runtime.conf
         run: python -m pytest -q
 
   mcp:
