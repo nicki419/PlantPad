@@ -2,7 +2,9 @@
 #   docker compose -f docker-compose.host.yml up -d --build
 services:
   plantpad:
-    build: .
+    build:
+      context: .
+      target: runtime
     image: plantpad:local
     container_name: plantpad
     restart: unless-stopped

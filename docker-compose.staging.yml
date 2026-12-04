@@ -10,7 +10,9 @@
 #   staging-2   s2.plantpad.dreamsasi.de   127.0.0.1:13011   ./data-staging-2
 services:
   staging-1:
-    build: .
+    build:
+      context: .
+      target: runtime
     image: plantpad:staging
     container_name: plantpad-staging-1
     restart: unless-stopped
@@ -37,7 +39,9 @@ services:
       - cloudflare-net
 
   staging-2:
-    build: .
+    build:
+      context: .
+      target: runtime
     image: plantpad:staging
     container_name: plantpad-staging-2
     restart: unless-stopped

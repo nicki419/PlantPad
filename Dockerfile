@@ -95,3 +95,11 @@ ENV PYTHONPATH=/app/mcp_server \
 EXPOSE 3100
 CMD ["python", "-m", "plantpad_mcp", "--transport", "http"]
 
+# Default target. Docker builds the LAST stage when no --target is given, and
+# for years that was `runtime`; keep it that way so a bare `docker build .` (or
+# a compose file whose `build:` block omits `target:`) still produces the web
+# app and not the MCP service. Compose files also pass `target: runtime`
+# explicitly — both guards exist because getting this wrong silently replaces
+# `plantpad:local` with an image that runs `python -m plantpad_mcp`.
+FROM runtime AS web
+
