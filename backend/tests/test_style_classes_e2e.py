@@ -54,9 +54,13 @@ def _legacy_effective_source(source: str, global_style: str | None) -> str:
 
 
 @pytest.fixture
-def capture_plantuml(monkeypatch):
+def capture_plantuml(data_dir, tmp_path, monkeypatch):
     """Stub PlantUML and hand back the exact bytes written for each render."""
-    monkeypatch.setattr(settings, 'plantuml_jar_path', '/opt/plantuml/plantuml.jar')
+    jar_dir = tmp_path / 'jars'
+    jar_dir.mkdir(exist_ok=True)
+    jar = jar_dir / 'plantuml-pdf-1.2026.3.jar'
+    jar.write_bytes(b'')
+    monkeypatch.setattr(settings, 'plantuml_jar_path', str(jar))
     written_sources: list[bytes] = []
 
     def fake_run(args, **kwargs):

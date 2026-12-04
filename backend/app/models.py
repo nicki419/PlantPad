@@ -62,6 +62,7 @@ class RenderRequest(BaseModel):
     filename: str = 'diagram.puml'
     global_style: str | None = None
     classes: list[StyleClass] | None = None
+    plantuml_version: str | None = None
 
 
 class ExportOptions(BaseModel):
@@ -86,6 +87,7 @@ class ExportRequest(BaseModel):
     filename: str = 'diagram'
     global_style: str | None = None
     options: ExportOptions = ExportOptions()
+    plantuml_version: str | None = None
 
 
 class RenderResponse(BaseModel):
@@ -98,6 +100,8 @@ class RenderResponse(BaseModel):
     error: str | None = None
     line: int | None = None
     details: str | None = None
+    plantuml_version: str | None = None
+    plantuml_version_source: str | None = None
 
 
 class UserStorageStats(BaseModel):

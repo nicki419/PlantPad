@@ -11,7 +11,11 @@ from .admin import router as admin_router
 from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
-from .plantuml_versions import admin_router as plantuml_admin_router, public_router as plantuml_public_router
+from .plantuml_versions import (
+    admin_router as plantuml_admin_router,
+    public_router as plantuml_public_router,
+    resolve_plantuml_jar,
+)
 from .projects import require_project_access, router as projects_router
 from .security import sanitize_download_filename
 from .styles import router as styles_router
@@ -146,20 +150,31 @@ def render_svg(
     current_user: Annotated[dict, Depends(get_current_user)],
     project: int | None = None,
 ) -> RenderResponse:
-    # Project context is optional — render is pure compute over the request body.
-    # Style Studio previews etc. don't have a project, but still require auth.
+    # Project context is optional: Style Studio previews etc. still require auth
+    # but have no project, so only a supplied project contributes its jar default.
     if project is not None:
         require_project_access(project, current_user, 'viewer')
-    return renderer.render_svg(payload.source, payload.filename, payload.global_style, payload.classes)
+    resolution = resolve_plantuml_jar(project, payload.plantuml_version)
+    response = renderer.render_svg(
+        payload.source, payload.filename, payload.global_style, payload.classes, jar_path=resolution.path,
+    )
+    response.warnings = [*resolution.warnings, *response.warnings]
+    response.plantuml_version = resolution.slug
+    response.plantuml_version_source = resolution.source
+    return response
 
 
 @app.post('/api/export/{export_kind}')
 def export_diagram(export_kind: str, payload: ExportRequest, _project_id: int = Depends(_viewer)) -> Response:
-    artifact = exporter.export_diagram(payload, export_kind)
+    resolution = resolve_plantuml_jar(_project_id, payload.plantuml_version)
+    artifact = exporter.export_diagram(payload, export_kind, jar_path=resolution.path)
+    headers = {'Content-Disposition': f'attachment; filename="{artifact.filename}"'}
+    if resolution.slug is not None:
+        headers['X-PlantUML-Version'] = resolution.slug
     return Response(
         content=artifact.content,
         media_type=artifact.media_type,
-        headers={'Content-Disposition': f'attachment; filename="{artifact.filename}"'},
+        headers=headers,
     )
 
 

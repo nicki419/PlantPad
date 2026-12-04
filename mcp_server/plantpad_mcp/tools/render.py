@@ -69,7 +69,7 @@ def _svg_content(response: RenderResponse) -> bytes:
     raise ToolError("render_failed", message, {"error": response.error, **details})
 
 
-def _render_png(ctx: ToolContext, source: str, filename: str) -> bytes:
+def _render_png(ctx: ToolContext, source: str, filename: str, jar_path: str) -> bytes:
     # Keep FastAPI optional for tool discovery and schema-only usage.
     from fastapi import HTTPException
 
@@ -77,7 +77,7 @@ def _render_png(ctx: ToolContext, source: str, filename: str) -> bytes:
     models = plantpad.import_backend("models", ctx.config)
     request = models.ExportRequest(source=source, filename=PurePosixPath(filename).stem)
     try:
-        return exporter.export_diagram(request, "png").content
+        return exporter.export_diagram(request, "png", jar_path=jar_path).content
     except HTTPException as exc:
         detail: object = exc.detail
         error = detail.get("error") if isinstance(detail, dict) else detail
@@ -91,6 +91,20 @@ def _render_png(ctx: ToolContext, source: str, filename: str) -> bytes:
         if exc.status_code == 413:
             raise ToolError("validation_failed", message, {"field": "source"}) from exc
         raise ToolError("render_failed", message, {"plantuml": detail}) from exc
+
+
+def _resolve_jar(ctx: ToolContext, project_id: int | None, slug: str | None):
+    from fastapi import HTTPException
+
+    versions = plantpad.import_backend("plantuml_versions", ctx.config)
+    try:
+        return versions.resolve_plantuml_jar(project_id, slug)
+    except HTTPException as exc:
+        raise ToolError(
+            "validation_failed" if exc.status_code == 422 else "render_failed",
+            str(exc.detail),
+            {"plantuml_version": slug, "http_status": exc.status_code},
+        ) from exc
 
 
 def _render_plantuml(ctx: ToolContext, args: RenderPlantumlInput) -> RenderPlantumlOutput:
@@ -140,19 +154,22 @@ def _render_plantuml(ctx: ToolContext, args: RenderPlantumlInput) -> RenderPlant
             {"field": "source", "size_bytes": size_bytes, "max_bytes": config.max_source_bytes},
         )
 
-    warnings: list[str] = []
+    plantpad.ensure_database(config)
     with _render_settings(ctx, args.timeout_seconds):
+        resolution = _resolve_jar(ctx, args.project_id, args.plantuml_version)
+        jar_path = resolution.path
+        warnings = list(resolution.warnings)
         if args.format == "svg":
             renderer = plantpad.import_backend("renderer", config)
-            response = renderer.render_svg(source, filename=filename)
+            response = renderer.render_svg(source, filename=filename, jar_path=jar_path)
             content = _svg_content(response)
             width, height = response.width, response.height
             render_ms = response.render_ms
-            warnings = list(response.warnings or [])
+            warnings = [*warnings, *(response.warnings or [])]
             mime_type = "image/svg+xml"
         else:
             start = time.perf_counter()
-            content = _render_png(ctx, source, filename)
+            content = _render_png(ctx, source, filename, jar_path)
             render_ms = int((time.perf_counter() - start) * 1000)
             if len(content) < 24 or content[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
                 raise ToolError("render_failed", "PlantUML export did not produce a valid PNG header.")

@@ -109,3 +109,28 @@ def ensure_database(config: ServerConfig, *, migrate_legacy: bool = False) -> No
     database = import_backend("database", config)
     database.init_db(migrate_legacy=migrate_legacy)
     logger.debug("Initialised PlantPad database at %s", config.database_path)
+
+
+def plantuml_status(config: ServerConfig) -> dict[str, object]:
+    """Registry summary for ``--check``; never raises and never creates a database."""
+    status: dict[str, object] = {
+        "plantuml_jar_dir": None,
+        "plantuml_versions_registered": None,
+        "plantuml_default_slug": None,
+    }
+    try:
+        settings = backend_settings(config)
+        status["plantuml_jar_dir"] = str(settings.plantuml_jar_dir)
+        if not config.database_path.is_file():
+            status["plantuml_versions_registered"] = 0
+            return status
+        database = import_backend("database", config)
+        versions = import_backend("plantuml_versions", config)
+        with database.get_db() as conn:
+            status["plantuml_versions_registered"] = len(
+                versions.list_versions(conn, include_disabled=True)
+            )
+            status["plantuml_default_slug"] = versions.get_global_default_slug(conn)
+    except Exception as exc:  # noqa: BLE001 - the check must still print the rest
+        logger.debug("PlantUML registry status unavailable: %s", exc)
+    return status
