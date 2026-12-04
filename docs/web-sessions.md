@@ -88,12 +88,10 @@ Authorization: Bearer <token>
 - `401` → missing, invalid, expired or revoked: answer `401` with
   `WWW-Authenticate: Bearer` and do not leak the reason.
 
-Cache the answer for at most a few seconds if throughput matters; everything
-else (TTL, revocation, logout) is already decided by the web app. Reading
-`/data/auth.db` directly is the fallback when an HTTP hop is unwanted —
-`token_hash = sha256(token)`, `revoked_at IS NULL`, `kind = 'mcp'`,
-`julianday(expires_at) > julianday('now')` and
-`julianday(created_at) > julianday('now', '-14400 seconds')`.
+The MCP server now introspects every `/mcp` request without caching, requires a
+bearer session of kind `mcp`, caps its lifetime at `issued_at + TTL` and uses
+its user for tool calls. See [PlantPad MCP over HTTP](mcp-http-auth.md) for
+the configuration, error responses and manual checks.
 
 The token is minted by a signed-in user in **Settings → MCP access**, which
 calls `POST /api/auth/session/mcp-token` and shows the token exactly once. Four
@@ -171,6 +169,15 @@ curl -s -X DELETE -b $C -H "X-CSRF-Token: $CSRF" $B/api/auth/sessions/<id>
 # 9. Nothing secret in the browser
 curl -s $B/api/auth/config   # only google_enabled, microsoft_enabled, auth_enabled, session_ttl_seconds
 ```
+
+### MCP endpoint
+
+Follow the [MCP HTTP curl checklist](mcp-http-auth.md#curl-checklist):
+
+- Check public health and `401` without a valid MCP bearer.
+- Initialize and list tools with a freshly minted token.
+- Verify `401` after revoking the token and after backdating a disposable staging session.
+- Run `--check` with the HTTP service configuration.
 
 Automated coverage lives in `backend/tests/test_sessions.py` (cookie flags and
 TTL, login body leak check, session introspection, bearer-only auth, CSRF

@@ -18,6 +18,10 @@ Newest first.
   `deploy/mcp/constraints.txt` keeps the MCP image on the web app's ASGI stack
   (`mcp<1.28`, `starlette<0.42`). Deploy, verify and rollback steps:
   `docs/mcp-exposure.md`.
+- **Authenticated streamable HTTP for MCP** — `/mcp` requires a `kind='mcp'`
+  bearer session and uses its user identity on every request. Invalid or
+  expired sessions return a bearer `401`; introspection failures return `503`.
+  `/healthz` is public. Configuration and checks: `docs/mcp-http-auth.md`.
 
 ### Changed
 
