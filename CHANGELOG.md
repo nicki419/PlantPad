@@ -34,6 +34,21 @@ Newest first.
 
 ### Added
 
+- **PlantUML jar versions are managed and selectable** — the image now ships
+  PlantUML 1.2026.10 alongside the existing 1.2026.3 `-pdf` build, and a
+  persistent registry (`plantuml_versions`) records every usable jar with its
+  version, SHA-256, source URL, file name and whether the build bundles Batik
+  (`supports_latex`). Admins get a **PlantUML versions** tab under `/admin`
+  (enable/disable, set the global default, JVM probe, register a jar already in
+  the jar directory), project owners can pin a default in project settings, and
+  the preview toolbar and Export Studio offer a per-render version picker.
+  Resolution is explicit request → project default → global default → legacy row
+  → `PLANTPAD_PLANTUML_JAR_PATH`, with unknown/disabled explicit slugs rejected
+  as `422`; the render response and the `X-PlantUML-Version` export header say
+  which jar was used. New installs and upgrades keep **1.2026.3 `-pdf`** as the
+  default, so existing diagrams do not change. The MCP `render_plantuml` tool
+  accepts the same `plantuml_version` slug. Design note:
+  `docs/plantuml-jar-versions.md`.
 - **MCP server for projects, files and rendering** — `mcp_server/` exposes eleven
   tools over stdio (`list_projects`, `create_project`, `delete_project`,
   `list_files`, `read_file`, `create_file`, `rename_file`, `delete_file`,
@@ -82,6 +97,18 @@ Newest first.
   render warnings show in the status bar.
 
 ### Changed
+
+- **The image is pinned to two PlantUML releases instead of one mutable jar** —
+  PlantUML stopped publishing `plantuml-pdf-*.jar` after 1.2026.3, so the newest
+  stable 1.2026.10 build has no Batik (`<latex>` labels fall back to un-typeset
+  text). The Dockerfile downloads both jars into `/opt/plantuml/jars`, verifies
+  their SHA-256 digests at build time, ships the GPL text, and keeps
+  `/opt/plantuml/plantuml.jar` as a symlink to the 1.2026.3 `-pdf` build so the
+  existing compose `PLANTPAD_PLANTUML_JAR_PATH` and bind-mounted deployments
+  keep working. `PLANTPAD_PLANTUML_JAR_DIR` is now set explicitly in the compose
+  files. Because resolution is strict, a deployment with no jar at all now
+  returns `503 No PlantUML runtime available` instead of a `200` with
+  `ok=false`. Provenance and digests: `docs/third-party-plantuml.md`.
 
 - **The Style Studio writes CSS style sheets instead of skinparams** — a generated
   style, the 16 built-in presets, the cloud-deployment template and the editor

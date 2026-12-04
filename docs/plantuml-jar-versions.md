@@ -1,7 +1,8 @@
 # PlantUML jar versions: audit and implementation design
 
-Status: design, not implemented. Written for the four follow-up work items
-(packaging, backend registry + admin API, render/export wiring, UI).
+Status: implemented (registry + admin API, render/export selection, admin and
+in-editor UI, two pinned jars). This note remains the reference for the design;
+the serving code is `backend/app/plantuml_versions.py`.
 
 Goal: a user can pick which PlantUML build renders a diagram; a project can
 pin a default; an admin decides which jars exist and which one is the global

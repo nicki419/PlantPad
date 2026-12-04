@@ -81,6 +81,15 @@ def backend(config: ServerConfig, monkeypatch: pytest.MonkeyPatch):
     from app.config import settings as backend_settings  # noqa: PLC0415 - after sys.path
 
     monkeypatch.setattr(backend_settings, "data_dir", config.storage_root)
+    # Hermetic jar registry: never seed from a host/image jar that happens to sit
+    # at the default path. Tests that exercise version selection point
+    # plantuml_jar_dir at their own directory and call init_db() themselves.
+    empty_jar_dir = config.storage_root / "plantuml-jars"
+    empty_jar_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(backend_settings, "plantuml_jar_dir", empty_jar_dir)
+    monkeypatch.setattr(
+        backend_settings, "plantuml_jar_path", str(config.storage_root / "missing-plantuml.jar"),
+    )
 
     plantpad.ensure_database(config)
     database = plantpad.import_backend("database", config)

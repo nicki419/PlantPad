@@ -47,6 +47,20 @@ password-less on first boot, and sign-in works through "forgot password" (or
 Google once OAuth credentials are set). Nothing is seeded from live data —
 staging starts empty on purpose.
 
+### PlantUML jars
+
+The image ships two digest-pinned PlantUML releases in `/opt/plantuml/jars`
+(`plantuml-pdf-1.2026.3.jar`, the default and only build with Batik for
+`<latex>`, plus `plantuml-1.2026.10.jar`) and keeps
+`/opt/plantuml/plantuml.jar` as a symlink to the `-pdf` build. Compose sets both
+`PLANTPAD_PLANTUML_JAR_PATH` (last-resort fallback) and
+`PLANTPAD_PLANTUML_JAR_DIR` (the only directory the registry may execute jars
+from). To add a release without rebuilding, copy a
+`plantuml[-pdf]-<version>.jar` into that directory inside the container and
+register it under `/admin → PlantUML versions`; the global default is stored in
+the database, so a redeploy never changes an admin's choice. See
+`docs/plantuml-jar-versions.md`.
+
 ## Exposure (DockFlare)
 
 Each compose service carries `dockflare.*` labels; DockFlare reconciles the
