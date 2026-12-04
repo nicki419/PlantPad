@@ -190,7 +190,7 @@ credentials. Give it an explicit `environment:` list rather than
 dockflare rules | grep -E 'plantpad|mcp'          # rules + Access groups
 curl -s http://127.0.0.1:13000/api/health          # web origin alive
 docker inspect plantpad --format '{{range .Config.Env}}{{println .}}{{end}}' | cut -d= -f1
-ss -ltn | grep 1300                               # 13000-13011 taken, 13020 free
+ss -ltn | grep -E '130[0-2][0-9]'               # 13000-13011 taken, 13020 free
 curl -sI https://plantpad.dreamsasi.de/ | head -1  # 302 -> cloudflareaccess.com
 ```
 
