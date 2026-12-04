@@ -316,3 +316,36 @@ turns every later deletion into a file removal with no cross-feature blast radiu
       editor (keep), `docs/visual-regression.md` + `backend/tests/fixtures/visual/` +
       `scripts/visual-regression/` are style-render regression (keep), `PaneMode = 'editor'`
       and project role `'editor'` are unrelated (`types.ts`, `api/client.ts`).
+
+---
+
+## 11. Backend / data verification (task `t_014fa69e`)
+
+Executed on `cee5a61` (the frontend removal), i.e. against the tree the removal shipped with.
+Outcome: **the server side had nothing to remove** — no route, model, job, config key, flag,
+or schema object was editor-specific — and **no data migration was written**, because there
+is no editor state in the database to drop.
+
+| Check | How | Result |
+|---|---|---|
+| Route surface | mounted `app.main:app`, enumerated `app.routes` + `/openapi.json` | 80 routes (58 under `/api`); 0 paths matching `visual\|editor\|canvas\|toolbox\|wysiwyg`. Every path is auth/session, workspace/files/versions, render, export, styles, projects, admin, plantuml-version or MCP token. |
+| Endpoint probe | `POST` to `/api/visual-editor`, `/api/editor/visual`, `/api/visual/render`, `/api/editor/save`, `/api/canvas` | 405 (method not allowed on the SPA catch-all) — no handler exists; the only `"editor"` strings in the OpenAPI document are the project-member role enum `owner\|editor\|viewer`. |
+| Models / DTOs | `backend/app/models.py` | 33 Pydantic models; none carries a diagram/canvas model. `RenderRequest`/`ExportRequest` take `source: str`, the same text the text editor writes. |
+| Schema | `database.init_db()` on a scratch dir, then `sqlite_master` + `PRAGMA table_info` | 13 application tables, no `visual`/`canvas`/`toolbox`/`wysiwyg` term in any `CREATE TABLE`, column name or index. |
+| Migrations | searched for Alembic/Flyway/`migrations/` | None. The project has no migration framework: `init_db()` creates the schema with `CREATE TABLE IF NOT EXISTS` and `_ensure_columns()` adds columns additively. Nothing editor-related was ever added there, so there is no forward or backward migration to run, and reverting the removal branch changes no data. |
+| Existing-database compatibility | copied the live `data/auth.db` (1 user, 2 projects, 2 styles, 7 sessions) into a scratch dir and ran `init_db()` twice | both calls succeeded, all 13 tables present before and after, per-table row counts identical — the schema code is a no-op on a pre-removal database. |
+| Clean start | `uvicorn app.main:app` on the scratch dir and again on the copied live DB | "Application startup complete", `GET /api/health` → 200 `{"ok":"true"}`, unauthenticated `/api/workspace/tree`, `/api/projects`, `/api/styles` → 401 (auth enforced, no 404/500). |
+| Backend tests | `python -m pytest -q` in `backend/` | 384 passed, 78 skipped, 0 failed (skips are jar/`pdftotext`/fontconfig-gated environment skips; the style visual-regression suite passes). |
+| Server config | `backend/app/config.py` (36 `PLANTPAD_*` settings), `.env.example`, `docker-compose{,.host,.staging}.yml`, `Dockerfile`, `deploy/**` | zero editor keys, env vars, feature flags, volumes or proxy rules; `.env.example` needed no change. |
+| Anything left outside `frontend/` and `docs/` | `git grep` for the 10 removed module/component names | only `CHANGELOG.md:81` (historical entry, rewritten by the docs task). |
+
+### Retained data, with reasons
+
+Every table and column is retained; none was ever editor-only.
+
+| Object | Why it stays |
+|---|---|
+| `styles`, `styles.classes`, `styles.source`, `style_shares` | Style Studio styles and `<<pp-*>>` class tokens; consumed by the text editor, the renderer and the shared style path. |
+| `projects`, `project_members`, `workspace files` (on disk), `plantuml_versions`, `app_settings` | Core product features; the editor only *edited text through them*. |
+| `users`, `user_emails`, `sessions`, `oauth_states`, `user_oauth_tokens`, `password_resets`, `invites` | Auth/admin; untouched by the removal. |
+| Stored `.puml` files last written in visual mode | Plain text on the normal save path, no editor marker to key on; they render exactly as before, and the removal ends the lossy round-trip risk for future edits. |
