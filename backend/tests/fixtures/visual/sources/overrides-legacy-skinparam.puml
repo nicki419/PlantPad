@@ -1,0 +1,12 @@
+@startuml
+' User-supplied overrides in the legacy skinparam syntax. They are written after
+' the injected theme block, so by the documented precedence rule ("style rule vs
+' skinparam resolved by document position") they must still win after the
+' migration to <style> blocks.
+class Order
+class Invoice
+Order --> Invoice
+
+skinparam ClassBackgroundColor #FF00FF
+skinparam ClassBorderColor #00FF00
+@enduml

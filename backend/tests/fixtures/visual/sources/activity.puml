@@ -1,0 +1,24 @@
+@startuml
+' Activity family: rounded activity boxes, diamond decision, bar (fork), start/end.
+start
+:User submits diagram;
+
+if (Source valid?) then (yes)
+  :Send to renderer;
+  if (Render OK?) then (yes)
+    :Return SVG;
+  else (error)
+    :Show error with line number;
+  endif
+else (no)
+  :Show validation error;
+endif
+
+fork
+  :Display in preview;
+fork again
+  :Warm the cache;
+end fork
+
+stop
+@enduml

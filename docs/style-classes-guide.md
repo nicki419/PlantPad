@@ -11,10 +11,12 @@ live in [`class-based-styles.md`](./class-based-styles.md).
 
 **Before** — one global style, every element inherits it:
 
-```
-skinparam classBackgroundColor #FDE68A
-skinparam classBorderColor #B45309
-skinparam shadowing false
+```text
+<style>
+element { class { BackGroundColor #FDE68A } }
+element { class { LineColor #B45309 } }
+root { Shadowing 0 }
+</style>
 ```
 
 ```plantuml
@@ -40,7 +42,6 @@ hide <<pp-warn>> stereotype
 }
 </style>
 ' PlantPad classes: END
-skinparam shadowing false
 ```
 
 and the diagram marks the element:
@@ -67,7 +68,7 @@ so the two routes produce the same text.
 1. Open **Style Studio** and switch to **+ Create**.
 2. Toggle **Visual → Classes** (the tab sits between Visual and Code, and is
    independent of them: it edits only the class list, while Visual/Code decide
-   the `skinparam` text that travels with it).
+   the style block that travels with it).
 3. **+ Add class**, then set:
    - **Class name** — lowercase letters, digits and hyphens, starting with a
      letter, 40 characters max (normalised on blur; invalid or duplicate names
@@ -106,7 +107,7 @@ is also remembered in settings, which is what feeds the properties-panel chips.
 ```json
 {
   "name": "Review palette",
-  "source": "skinparam shadowing false",
+  "source": "<style>\nroot { Shadowing 0 }\n</style>",
   "classes": [
     {
       "name": "warn",
@@ -136,7 +137,6 @@ hide <<pp-warn>> stereotype
 }
 </style>
 ' PlantPad classes: END
-skinparam shadowing false
 ```
 
 `PATCH /api/styles/{id}` with `classes` replaces the whole list; omit the field
@@ -151,7 +151,7 @@ them, so the browser never needs its own copy of the serializer:
 {
   "source": "@startuml\nclass Payment <<pp-warn>>\nclass Logger\n@enduml",
   "filename": "diagram.puml",
-  "global_style": "skinparam shadowing false",
+  "global_style": "<style>\nroot { Shadowing 0 }\n</style>",
   "classes": [ { "name": "warn", "declarations": [ { "property": "BackgroundColor", "value": "#FDE68A" } ] } ]
 }
 ```
@@ -212,7 +212,8 @@ Precedence, highest first:
 2. **Classes, in the order written on the element.** First class wins a
    conflict; later classes fill in the rest. Stylesheet declaration order does
    not matter.
-3. **Legacy global style text** (`skinparam …`) and PlantUML defaults.
+3. **The global style's widget rules** (plus any legacy `skinparam` text) and
+   PlantUML defaults.
 
 Inside one class, a repeated property uses its last value. A `<style>` block
 written inside the document sits below the injected sheet and therefore wins
@@ -236,10 +237,10 @@ against a same-name selector — that is the escape hatch for one-off overrides.
    documents keep rendering exactly as before. This is pinned by tests in
    `backend/tests/test_style_classes_e2e.py` (`test_legacy_render_bytes_are_unchanged`,
    and a real-render SVG byte comparison).
-2. Optionally move one rule at a time from `skinparam` text into a class:
+2. Optionally move one rule at a time from the theme's widget rules into a class:
    define `.pp-<name>`, add the token to the elements that should keep that look,
-   and remove the now-redundant `skinparam` line. If a property should still
-   apply to everything, leave it in `skinparam`.
+   and remove the now-redundant rule. If a property should still
+   apply to everything, leave it in the generated style block.
 3. Classes are additive across styles and sharing: `GET /api/styles`,
    `GET /api/styles/{id}` and the shared-style endpoints all return `classes`
    and `resolved_source`, so sharing a style carries its classes.

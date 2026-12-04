@@ -1,6 +1,7 @@
 """The single place that serializes named style classes.
 
 The renderer must consume compose_global_style() instead of re-implementing it.
+Its legacy_source argument carries generated CSS and may still hold legacy skinparams.
 See docs/class-based-styles.md §4.
 """
 
@@ -117,6 +118,7 @@ def serialize_style_sheet(classes: list[StyleClass] | None) -> str:
 
 
 def compose_global_style(classes: list[StyleClass] | None, legacy_source: str | None) -> str:
+    """Prepend class rules to the generated style block or legacy skinparam text."""
     sheet = serialize_style_sheet(classes)
     if not sheet:
         return legacy_source or ''

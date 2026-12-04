@@ -77,7 +77,7 @@ export function styleClassesInSource(source?: string): string[] {
   return [...names];
 }
 
-/** Keep an applied class sheet opaque to the visual parser, which cannot round-trip style rules. */
+/** Separate the server-composed class sheet so the visual editor can reapply its entire prelude. */
 export function splitAppliedClassStyle(source: string): { diagramSource: string; block?: string } {
   const lines = source.split('\n');
   const start = lines.findIndex(line => line.trim() === STYLE_BLOCK_START);

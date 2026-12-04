@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentStyleType="text/css" data-diagram-type="CLASS" height="181px" preserveAspectRatio="none" style="width:280px;height:181px;background:#DFBB3A;" version="1.1" viewBox="0 0 280 181" width="280px" zoomAndPan="magnify">
+<?plantuml 1.2026.3?>
+<defs>
+<filter height="300%" id="_filter_" width="300%" x="-1" y="-1">
+<feGaussianBlur result="blurOut" stdDeviation="2"/>
+<feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/>
+<feOffset dx="4" dy="4" in="blurOut2" result="blurOut3"/>
+<feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/>
+</filter>
+</defs>
+<g>
+<rect fill="#DFBB3A" height="181" style="stroke:none;stroke-width:1;" width="280" x="0" y="0"/>
+<!--class A-->
+<g class="entity" data-qualified-name="A" id="ent0002">
+<rect fill="#DFBE3A" filter="url(#_filter_)" height="46.9531" rx="6" ry="6" style="stroke:#7EDF3A;stroke-width:0.5;" width="40.3135" x="97" y="53"/>
+<rect fill="#3AC6DF" height="30.9531" rx="6" ry="6" style="stroke:#3AC6DF;stroke-width:0.5;" width="40.3135" x="97" y="53"/>
+<rect fill="#3AC6DF" height="6" style="stroke:#3AC6DF;stroke-width:0.5;" width="40.3135" x="97" y="77.9531"/>
+<rect fill="none" height="46.9531" rx="6" ry="6" style="stroke:#7EDF3A;stroke-width:0.5;" width="40.3135" x="97" y="53"/>
+<ellipse cx="110" cy="68.4766" fill="#DF3A60" rx="9" ry="9" style="stroke:#181818;stroke-width:1;"/>
+<path d="M111.25,71.7891 Q110.9375,71.9453 110.5938,72.0234 Q110.2656,72.1016 109.8906,72.1016 Q108.5625,72.1016 107.8594,71.2266 Q107.1719,70.3516 107.1719,68.6953 Q107.1719,67.0391 107.8594,66.1641 Q108.5625,65.2891 109.8906,65.2891 Q110.2656,65.2891 110.6094,65.3828 Q110.9531,65.4609 111.25,65.6172 L111.25,67.0547 Q110.9219,66.7422 110.5938,66.6016 Q110.2813,66.4609 109.9531,66.4609 Q109.25,66.4609 108.875,67.0234 Q108.5156,67.5859 108.5156,68.6953 Q108.5156,69.8047 108.875,70.3828 Q109.25,70.9453 109.9531,70.9453 Q110.2813,70.9453 110.5938,70.8047 Q110.9219,70.6484 111.25,70.3516 L111.25,71.7891 Z " fill="#81DF3A"/>
+<text fill="#3A45DF" font-family="'DejaVu Sans'" font-size="18" lengthAdjust="spacing" textLength="12.3135" x="122" y="74.708">A</text>
+<line style="stroke:#7EDF3A;stroke-width:0.5;" x1="98" x2="136.3135" y1="83.9531" y2="83.9531"/>
+<line style="stroke:#7EDF3A;stroke-width:0.5;" x1="98" x2="136.3135" y1="91.9531" y2="91.9531"/>
+</g>
+<!--class B-->
+<g class="entity" data-qualified-name="B" id="ent0003">
+<rect fill="#DFBE3A" filter="url(#_filter_)" height="46.9531" rx="6" ry="6" style="stroke:#7EDF3A;stroke-width:0.5;" width="40.3486" x="97" y="115"/>
+<rect fill="#3AC6DF" height="30.9531" rx="6" ry="6" style="stroke:#3AC6DF;stroke-width:0.5;" width="40.3486" x="97" y="115"/>
+<rect fill="#3AC6DF" height="6" style="stroke:#3AC6DF;stroke-width:0.5;" width="40.3486" x="97" y="139.9531"/>
+<rect fill="none" height="46.9531" rx="6" ry="6" style="stroke:#7EDF3A;stroke-width:0.5;" width="40.3486" x="97" y="115"/>
+<ellipse cx="110" cy="130.4766" fill="#DF3A60" rx="9" ry="9" style="stroke:#181818;stroke-width:1;"/>
+<path d="M111.25,133.7891 Q110.9375,133.9453 110.5938,134.0234 Q110.2656,134.1016 109.8906,134.1016 Q108.5625,134.1016 107.8594,133.2266 Q107.1719,132.3516 107.1719,130.6953 Q107.1719,129.0391 107.8594,128.1641 Q108.5625,127.2891 109.8906,127.2891 Q110.2656,127.2891 110.6094,127.3828 Q110.9531,127.4609 111.25,127.6172 L111.25,129.0547 Q110.9219,128.7422 110.5938,128.6016 Q110.2813,128.4609 109.9531,128.4609 Q109.25,128.4609 108.875,129.0234 Q108.5156,129.5859 108.5156,130.6953 Q108.5156,131.8047 108.875,132.3828 Q109.25,132.9453 109.9531,132.9453 Q110.2813,132.9453 110.5938,132.8047 Q110.9219,132.6484 111.25,132.3516 L111.25,133.7891 Z " fill="#81DF3A"/>
+<text fill="#3A45DF" font-family="'DejaVu Sans'" font-size="18" lengthAdjust="spacing" textLength="12.3486" x="122" y="136.708">B</text>
+<line style="stroke:#7EDF3A;stroke-width:0.5;" x1="98" x2="136.3486" y1="145.9531" y2="145.9531"/>
+<line style="stroke:#7EDF3A;stroke-width:0.5;" x1="98" x2="136.3486" y1="153.9531" y2="153.9531"/>
+</g>
+<g class="entity" data-qualified-name="GMN5" id="ent0006">
+<path d="M19,12 L19,32.1172 A6,6 0 0 0 25,38.1172 L113,38.1172 L117,52.88 L121,38.1172 L209.1006,38.1172 A6,6 0 0 0 215.1006,32.1172 L215.1006,16 L205.1006,6 L25,6 A6,6 0 0 0 19,12" fill="#4DDF3A" filter="url(#_filter_)" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<path d="M205.1006,6 L205.1006,13 A3,3 0 0 0 208.1006,16 L215.1006,16 L205.1006,6" fill="#4DDF3A" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<text fill="#3A95DF" font-family="'DejaVu Sans'" font-size="19" lengthAdjust="spacing" textLength="175.1006" x="25" y="28.6362">detached top note</text>
+</g>
+<g class="entity" data-qualified-name="GMN8" id="ent0009">
+<path d="M151,128.5 L151,135 L137.2,139 L151,143 L151,148.6172 A6,6 0 0 0 157,154.6172 L259.4878,154.6172 A6,6 0 0 0 265.4878,148.6172 L265.4878,132.5 L255.4878,122.5 L157,122.5 A6,6 0 0 0 151,128.5" fill="#4DDF3A" filter="url(#_filter_)" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<path d="M255.4878,122.5 L255.4878,129.5 A3,3 0 0 0 258.4878,132.5 L265.4878,132.5 L255.4878,122.5" fill="#4DDF3A" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<text fill="#3A95DF" font-family="'DejaVu Sans'" font-size="19" lengthAdjust="spacing" textLength="93.4878" x="157" y="145.1362">right note</text>
+</g>
+<!--link A to B-->
+<g class="link" data-entity-1="ent0002" data-entity-2="ent0003" data-link-type="dependency" id="lnk4">
+<path d="M117,100.29 C117,105.07 117,104.1 117,108.87" fill="none" id="A-to-B" style="stroke:#CEDF3A;stroke-width:10;"/>
+<polygon fill="#CEDF3A" points="117,114.87,121,105.87,117,109.87,113,105.87,117,114.87" style="stroke:#CEDF3A;stroke-width:10;"/>
+<path d="M6,73.58 L6,93.58 A6,6 0 0 0 12,99.58 L103,99.58 A6,6 0 0 0 109,93.58 L109,77.58 L99,67.58 L12,67.58 A6,6 0 0 0 6,73.58" fill="#4DDF3A" filter="url(#_filter_)" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<path d="M99,67.58 L99,74.58 A3,3 0 0 0 102,77.58 L109,77.58 L99,67.58" fill="#4DDF3A" style="stroke:#3ADFA8;stroke-width:0.5;"/>
+<text fill="#3A95DF" font-family="'DejaVu Sans'" font-size="19" lengthAdjust="spacing" textLength="82.4478" x="12" y="90.2162">link note</text>
+</g>
+</g>
+</svg>

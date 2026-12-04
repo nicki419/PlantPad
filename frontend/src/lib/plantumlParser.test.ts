@@ -5,6 +5,7 @@ import {
   generateClass_,
   generateComponent,
   generateMindmap,
+  generatePlantUML,
   generateSequence,
   generateState,
   generateUseCase,
@@ -153,5 +154,26 @@ describe('round trip', () => {
     const parsed = parsePlantUML(source) as ClassDiagram;
     expect(parsed.classes[0].stereotype).toBe('Service');
     expect(parsed.classes[0].classes).toEqual(['warn', 'muted']);
+  });
+});
+
+describe('style sheet round trip', () => {
+  it('keeps style sheets and legacy directives in source order', () => {
+    const sheet = "' PlantPad Style: START\nskinparam roundcorner 6\n<style>\narrow { LineColor #123456 }\n</style>\n' PlantPad Style: END";
+    const prelude = `${sheet}\n  skinparam ArrowColor #654321`;
+    for (const body of ['class Example', 'participant Example', 'component Example']) {
+      const parsed = parsePlantUML(`@startuml\n${prelude}\n${body}\n@enduml`);
+      expect(generatePlantUML(parsed!)).toContain(prelude);
+    }
+  });
+
+  it.each([
+    ['class', 'class Example'],
+    ['sequence', 'participant Alice\nparticipant Bob\nAlice -> Bob: hello'],
+  ])('preserves style sheets verbatim in a %s diagram', (type, body) => {
+    const sheet = '  <style>\n    element { class { FontName "Arial" } }  \n\n  </style>\n<style>arrow { LineColor #123456 }</style>';
+    const parsed = parsePlantUML(`@startuml\ntitle Example\n${sheet}\n${body}\n@enduml`);
+    expect(parsed?.type).toBe(type);
+    expect(generatePlantUML(parsed!)).toContain(`title Example\n\n${sheet}\n`);
   });
 });

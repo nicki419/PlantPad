@@ -1,0 +1,26 @@
+@startuml
+' Component family: component, database, cloud, node, interface and package frames.
+package "Frontend" {
+  [React App] as ui
+  [API Client] as apiclient
+}
+
+package "Backend" {
+  [FastAPI] as api
+  database "SQLite" as db
+  [Renderer] as renderer
+}
+
+node "Host" {
+  cloud "PlantUML" as plantuml
+}
+
+() "HTTP" as http
+
+[Browser] --> ui
+ui --> apiclient
+apiclient --> http
+api --> db
+api --> renderer
+renderer --> plantuml
+@enduml

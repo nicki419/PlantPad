@@ -2,7 +2,8 @@
 
 PlantUML measures labels with AWT, but CairoSVG paints them using fontconfig. Rewrite
 requested families to a physical face both stacks resolve so that boxes are sized for
-what gets painted. Only faces the JVM loads (RUNTIME_FONT_FAMILIES) are valid targets.
+what gets painted. Align both legacy font-name skinparams and FontName declarations
+in <style> blocks. Only faces the JVM loads (RUNTIME_FONT_FAMILIES) are valid targets.
 """
 
 from __future__ import annotations
@@ -28,6 +29,22 @@ _FONT_SKINPARAM_RE = re.compile(
 )
 
 
+# Skip PlantUML comments before looking for actual stylesheet tags.
+_STYLE_REGION_RE = re.compile(
+    r"/'[\s\S]*?'/|^[ \t]*'[^\r\n]*|^[ \t]*<style>(?P<body>[\s\S]*?)</style>",
+    re.IGNORECASE | re.MULTILINE,
+)
+_FONT_STYLE_RE = re.compile(
+    r"/\*[\s\S]*?\*/|/'[\s\S]*?'/|^[ \t]*'[^\r\n]*|"
+    # Match either a property on its own line or a nested inline rule.
+    r'^[ \t]*(?:[\w.-]+[ \t]*\{[ \t]*)*FontName[ \t]+'
+    r'(?P<quote>["\'])?'
+    r'(?P<family>(?(quote)(?:(?!(?P=quote))[^\r\n])+|[^\s"\'{}](?:[^"\'{}\r\n]*[^\s"\'{}])?))'
+    r'(?(quote)(?P=quote))(?=[ \t]*(?:\}|\r?$))',
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 @lru_cache(maxsize=64)
 def resolve_font_family(family: str) -> str | None:
     """Return fontconfig's physical family if the runtime JVM can also use it."""
@@ -49,18 +66,40 @@ def resolve_font_family(family: str) -> str | None:
     return resolved if resolved in RUNTIME_FONT_FAMILIES else None
 
 
-def align_font_families(source: str) -> str:
-    """Rewrite resolvable font-name skinparams without changing surrounding source."""
+def _align_matches(source: str, pattern: re.Pattern[str]) -> str:
     chunks: list[str] = []
     offset = 0
-    for match in _FONT_SKINPARAM_RE.finditer(source):
+    for match in pattern.finditer(source):
         family = match['family']
+        if family is None:  # A comment matched by the stylesheet pattern.
+            continue
         resolved = resolve_font_family(family)
         if resolved is None or resolved == family:
             continue
         logger.debug('Aligning PlantUML font family %r to %r', family, resolved)
         start, end = match.span('family')
         chunks.extend((source[offset:start], resolved))
+        offset = end
+    if not chunks:
+        return source
+    chunks.append(source[offset:])
+    return ''.join(chunks)
+
+
+def align_font_families(source: str) -> str:
+    """Rewrite resolvable font declarations without changing surrounding source."""
+    source = _align_matches(source, _FONT_SKINPARAM_RE)
+    chunks: list[str] = []
+    offset = 0
+    for region in _STYLE_REGION_RE.finditer(source):
+        body = region['body']
+        if body is None:
+            continue
+        aligned = _align_matches(body, _FONT_STYLE_RE)
+        if aligned is body:
+            continue
+        start, end = region.span('body')
+        chunks.extend((source[offset:start], aligned))
         offset = end
     if not chunks:
         return source

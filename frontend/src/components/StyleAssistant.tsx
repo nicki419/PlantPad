@@ -43,7 +43,7 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   // Import shared tab
   const [shareInput, setShareInput] = useState('');
   const [shareError, setShareError] = useState('');
-  // Raw skinparam paste import
+  // Raw paste import for CSS style blocks and legacy directives
   const [rawPaste, setRawPaste] = useState('');
   const [rawPasteName, setRawPasteName] = useState('');
   const [rawPasteError, setRawPasteError] = useState('');
@@ -51,9 +51,9 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   async function handleImportRawPaste() {
     setRawPasteError('');
     const cleaned = rawPaste.trim();
-    if (!cleaned) { setRawPasteError('Paste a block of skinparam / !option lines first.'); return; }
-    if (!/skinparam|!option|!include/i.test(cleaned)) {
-      setRawPasteError("Doesn't look like a PlantUML style block — expected `skinparam` or `!option` lines.");
+    if (!cleaned) { setRawPasteError('Paste a <style> block or skinparam / !option / !include lines first.'); return; }
+    if (!/skinparam|!option|!include|<style\s*>[\s\S]*?<\/style\s*>/i.test(cleaned)) {
+      setRawPasteError("Doesn't look like PlantUML style text — expected a <style> block or skinparam / !option / !include lines.");
       return;
     }
     const name = rawPasteName.trim() || `Pasted style ${new Date().toISOString().slice(0, 16)}`;
@@ -447,8 +447,8 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
 
             <div className="style-import-divider" />
 
-            <div className="ttl small">Or paste raw <code>skinparam</code> block</div>
-            <p className="style-import-hint">Drop any PlantUML style snippet (lines starting with <code>skinparam</code>, <code>!option</code>, etc.). Comments and blank lines are kept.</p>
+            <div className="ttl small">Or paste a raw style block</div>
+            <p className="style-import-hint">Drop a PlantUML style snippet: a <code>{'<style> … </style>'}</code> block, or legacy <code>skinparam</code> / <code>!option</code> lines. Comments and blank lines are kept.</p>
             <label className="field-label">
               Style name
               <input
@@ -464,7 +464,7 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
                 onChange={e => setRawPaste(e.target.value)}
                 rows={10}
                 spellCheck={false}
-                placeholder={`skinparam backgroundColor #EAF4F6\nskinparam ArrowColor #06485A\nskinparam ClassBorderColor #0B8EA0\n…`}
+                placeholder={`<style>\ndocument { BackGroundColor #EAF4F6 }\narrow { LineColor #06485A }\nelement { class { LineColor #0B8EA0 } }\n</style>`}
                 className="style-raw-paste-input"
               />
             </label>

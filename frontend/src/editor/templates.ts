@@ -376,10 +376,10 @@ sunday are closed
     description: 'Cloud deployment topology with regions and zones.',
     source: `@startuml cloud-deployment
 !define AWSPuml https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v18.0/dist
-skinparam rectangle {
-  BackgroundColor #EEF2FF
-  BorderColor #6366F1
-}
+<style>
+rectangle { BackGroundColor #EEF2FF }
+rectangle { LineColor #6366F1 }
+</style>
 
 cloud "Internet" as internet
 

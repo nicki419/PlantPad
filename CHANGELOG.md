@@ -81,6 +81,28 @@ Newest first.
   panel offers per-element chips (with unresolved references flagged), and
   render warnings show in the status bar.
 
+### Changed
+
+- **The Style Studio writes CSS style sheets instead of skinparams** — a generated
+  style, the 16 built-in presets, the cloud-deployment template and the editor
+  snippet now emit a PlantUML `<style>` block (`root { Shadowing 0 }`,
+  `element { class { BackGroundColor #FFFFF0 } }`, …) in place of the 95-line
+  skinparam block. The generator is driven by one declarative
+  `SKINPARAM_TO_CSS` table: 73 keys are ported to 74 widget rules, 11 keys that
+  CSS cannot reproduce stay skinparams and are emitted before the block
+  (`defaultFont*` for the class stereotype label, `ArrowThickness` for dashed
+  arrows, `roundCorner` for notes, `padding`, `Nodesep`, `Ranksep`, `linetype`,
+  `PackageStyle`, `ClassStereotypeFontColor`), and 11 inert keys are no longer
+  emitted. Output is render-verified byte-identical on PlantUML 1.2026.3 for the
+  studio default, every preset and a distinct-value theme across seven diagram
+  families. The Library's raw paste import accepts a `<style>` block as well as
+  `skinparam` / `!option` text. Existing styles, hand-written skinparams, presets
+  already written into files and the render/export API are unchanged; legacy text
+  still renders. New docs: [`docs/style-studio-guide.md`](docs/style-studio-guide.md)
+  (CSS-first user guide, widget reference, recipes, precedence) and
+  [`docs/skinparam-migration.md`](docs/skinparam-migration.md) (every old key and
+  its replacement, the kept keys, and the controls that never had an effect).
+
 ### Removed
 
 - **Workspace project switcher** — the sidebar project dropdown (chip + panel +

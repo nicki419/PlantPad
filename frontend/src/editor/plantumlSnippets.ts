@@ -10,6 +10,6 @@ export const PLANTUML_SNIPPETS = [
   { label: 'gantt', detail: 'Gantt chart template', apply: "@startgantt\nProject starts ${1:2026-01-01}\n[${2:Task 1}] lasts ${3:5} days\n[${4:Task 2}] lasts ${5:3} days\n@endgantt" },
   { label: 'json', detail: 'JSON diagram', apply: '@startjson\n{\n  "${1:key}": "${2:value}"\n}\n@endjson' },
   { label: 'note', detail: 'note block', apply: 'note ${1:right}\n${2:note text}\nend note' },
-  { label: 'skinparam', detail: 'skinparam block', apply: 'skinparam ${1:classFontName} ${2:Arial}' },
+  { label: 'style', detail: 'style sheet block', apply: '<style>\nelement { class { FontName "${1:Arial}" } }\n</style>' },
   { label: '!theme', detail: 'apply theme', apply: '!theme ${1:plain}' },
 ];
