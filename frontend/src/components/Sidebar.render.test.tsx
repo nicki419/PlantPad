@@ -50,4 +50,10 @@ describe('Sidebar', () => {
   it('still renders the file tree', () => {
     expect(markup).toContain('checkout.puml');
   });
+
+  it('renders a bin icon on file and folder delete actions', () => {
+    expect((markup.match(/title="Delete"/g) ?? []).length).toBe(2);
+    expect((markup.match(/d="M3 6h18"/g) ?? []).length).toBe(2);
+    expect(markup).not.toContain('d="M18 6L6 18"');
+  });
 });

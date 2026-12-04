@@ -86,7 +86,7 @@ function TreeNode({ node, activePath, downloadingKey, onPick, onRename, onDuplic
           <span className="tree-actions">
             <DownloadButton node={node} downloading={downloading} onDownload={onDownload} />
             <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
-            <button className="tree-action danger" title="Delete" onClick={() => onDeleteFolder(node)}><Icon name="x" size={11} /></button>
+            <button className="tree-action danger" title="Delete" onClick={() => onDeleteFolder(node)}><Icon name="trash" size={11} /></button>
           </span>
         </div>
         {node.open !== false && (
@@ -115,7 +115,7 @@ function TreeNode({ node, activePath, downloadingKey, onPick, onRename, onDuplic
         <DownloadButton node={node} downloading={downloading} onDownload={onDownload} />
         <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
         <button className="tree-action" title="Duplicate" onClick={() => onDuplicate(node)}><Icon name="copy" size={11} /></button>
-        <button className="tree-action danger" title="Delete" onClick={() => onDelete(node)}><Icon name="x" size={11} /></button>
+        <button className="tree-action danger" title="Delete" onClick={() => onDelete(node)}><Icon name="trash" size={11} /></button>
       </span>
     </div>
   );
