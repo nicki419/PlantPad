@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -128,6 +129,25 @@ def test_only_style_font_names_are_rewritten(mock_fc_match) -> None:
               '  FontSize 13\n  FontName Georgia  \n}\n</style>\nFontName Georgia')
     assert fonts.align_font_families(source) == source.replace('  FontName Georgia  ', '  FontName DejaVu Serif  ')
     assert calls == ['Georgia']
+
+
+def test_runtime_fontconfig_matches_the_image() -> None:
+    config = os.environ.get('FONTCONFIG_FILE')
+    if not config:
+        pytest.skip('FONTCONFIG_FILE is not set')
+
+    for family, expected in (
+        ('Helvetica', 'DejaVu Sans'),
+        ('Courier New', 'DejaVu Sans Mono'),
+    ):
+        result = subprocess.run(
+            ['fc-match', '--format=%{family}', '--', family],
+            capture_output=True, text=True, timeout=2.0, check=False,
+        )
+        assert result.returncode == 0 and result.stdout == expected, (
+            f'FONTCONFIG_FILE={config}: expected {family!r} to resolve to {expected!r}, '
+            f'got {result.stdout!r} (exit {result.returncode}, stderr: {result.stderr!r})'
+        )
 
 
 def test_preset_fonts_resolve_to_runtime_families() -> None:
