@@ -5,6 +5,20 @@ Newest first.
 
 ## Unreleased
 
+### Added
+
+- **MCP service container and public tunnel exposure** — the image now builds an
+  `mcp` target and `docker-compose.host.yml` runs it as `plantpad-mcp`: streamable
+  HTTP on port 3100, **no published port**, reachable only through the Cloudflare
+  Tunnel at `https://mcp.dreamsasi.de/mcp` (`/healthz` for liveness), sharing the
+  live `/data` bind. The MCP container holds no application secrets — it validates
+  PlantPad bearer tokens through `http://plantpad:3000/api/auth/session` — and the
+  hostname carries an explicit Access *bypass* app because MCP clients cannot
+  complete an interactive SSO redirect; the origin's `401` stays the gate.
+  `deploy/mcp/constraints.txt` keeps the MCP image on the web app's ASGI stack
+  (`mcp<1.28`, `starlette<0.42`). Deploy, verify and rollback steps:
+  `docs/mcp-exposure.md`.
+
 ### Changed
 
 - **Web sessions last exactly four hours and are revoked server-side** — the

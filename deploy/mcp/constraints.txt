@@ -1,0 +1,13 @@
+# Dependency constraints for the MCP image (`docker build --target mcp`).
+#
+# The MCP service imports backend/app, so it has to keep the same ASGI stack as
+# the web app. FastAPI 0.115.6 pins starlette<0.42; mcp >= 1.28 resolves
+# starlette 1.10 (via sse-starlette) and pip then reports the installed FastAPI
+# as broken. mcp 1.27.x is the newest release that still installs against
+# starlette 0.41 and it already ships `mcp/server/streamable_http.py`,
+# `streamable_http_manager.py` and `transport_security.py`, so nothing is lost.
+#
+# Applied only when building the image (`-c deploy/mcp/constraints.txt`); the
+# repository requirements files stay untouched.
+mcp<1.28
+starlette<0.42

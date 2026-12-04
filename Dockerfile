@@ -63,3 +63,35 @@ COPY --from=frontend-build /app/frontend/dist ./static
 
 EXPOSE 3000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3000"]
+
+# ---------------------------------------------------------------------------
+# MCP service (streamable HTTP), target `mcp`.
+#
+# Built from the runtime stage so it inherits the pinned PlantUML jars, the Java
+# runtime and backend/requirements.txt — the MCP tools render with the exact same
+# pipeline as the web app, which is why the host cannot run this server (no jar).
+#
+# It deliberately holds no application secrets: no PLANTPAD_JWT_SECRET, no OAuth
+# client secrets, no SMTP/Signal/R2 credentials. Caller identity comes from the
+# PlantPad bearer token, validated against the web app's /api/auth/session
+# (PLANTPAD_MCP_INTROSPECT_URL), so the only ingestible data is the shared /data
+# volume. See docs/mcp-exposure.md and docs/mcp-deployment.md.
+FROM runtime AS mcp
+
+# backend/ must sit where plantpad_mcp.plantpad.backend_dir() looks for it
+# (REPO_ROOT/backend, i.e. /app/backend), not at /app/app like the web runtime.
+COPY backend/app ./backend/app
+COPY mcp_server/requirements.txt ./mcp-requirements.txt
+COPY deploy/mcp/constraints.txt ./mcp-constraints.txt
+RUN pip install --no-cache-dir -r ./mcp-requirements.txt -c ./mcp-constraints.txt
+COPY mcp_server ./mcp_server
+
+ENV PYTHONPATH=/app/mcp_server \
+    PLANTPAD_MCP_STORAGE_ROOT=/data \
+    PLANTPAD_MCP_RENDER_OUTPUT_DIR=/data/renders \
+    PLANTPAD_MCP_LOG_LEVEL=INFO
+
+# 3100, not 3000: a misrouted tunnel rule must never be able to reach the web app.
+EXPOSE 3100
+CMD ["python", "-m", "plantpad_mcp", "--transport", "http"]
+

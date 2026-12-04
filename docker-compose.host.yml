@@ -39,6 +39,71 @@ services:
     volumes:
       - ./deploy/signal-relay/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
+  # MCP service (streamable HTTP) on https://mcp.dreamsasi.de/mcp.
+  #
+  # It has NO published port on purpose: the only route in is the Cloudflare
+  # Tunnel (`dockflare.service=http://plantpad-mcp:3100`, container DNS on
+  # cloudflare-net), so nothing on the host, the LAN or 127.0.0.1 can reach it.
+  # `docker compose exec` / `docker exec` still work for debugging.
+  #
+  # No env_file on purpose: this service must never see PLANTPAD_JWT_SECRET,
+  # Google/Microsoft secrets, SMTP, Signal or R2 credentials. It validates the
+  # PlantPad bearer token by asking the web app
+  # (`PLANTPAD_MCP_INTROSPECT_URL`) and holds no application secret of its own.
+  # Full contract: docs/mcp-exposure.md, docs/mcp-deployment.md.
+  plantpad-mcp:
+    build:
+      context: .
+      target: mcp
+    image: plantpad-mcp:local
+    container_name: plantpad-mcp
+    restart: unless-stopped
+    depends_on:
+      - plantpad
+    volumes:
+      # Same bind as live: MCP edits are the rows and files the web app serves.
+      - ./data:/data
+    environment:
+      - PLANTPAD_MCP_TRANSPORT=http
+      - PLANTPAD_MCP_HOST=0.0.0.0
+      - PLANTPAD_MCP_PORT=3100
+      - PLANTPAD_MCP_PUBLIC_URL=https://mcp.dreamsasi.de
+      - PLANTPAD_MCP_STORAGE_ROOT=/data
+      - PLANTPAD_MCP_RENDER_OUTPUT_DIR=/data/renders
+      - PLANTPAD_MCP_INTROSPECT_URL=http://plantpad:3000/api/auth/session
+      # Must equal the web app's PLANTPAD_SESSION_TTL_SECONDS (14400 = 4 h).
+      - PLANTPAD_MCP_SESSION_TTL_SECONDS=14400
+      # DNS-rebinding protection: only these Host values are answered.
+      - PLANTPAD_MCP_ALLOWED_HOSTS=mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100
+      - PLANTPAD_MCP_LOG_LEVEL=INFO
+      - PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS=30
+      - PLANTPAD_MCP_MAX_SOURCE_BYTES=1048576
+      - PLANTPAD_PLANTUML_JAR_PATH=/opt/plantuml/plantuml.jar
+      - PLANTPAD_PLANTUML_JAR_DIR=/opt/plantuml/jars
+      - PLANTPAD_JAVA_BINARY=java
+      # Deliberately absent: PLANTPAD_MCP_USER_ID. Over HTTP the acting user is
+      # the token's owner, never a fixed account.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3100/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      - "dockflare.enable=true"
+      - "dockflare.hostname=mcp.dreamsasi.de"
+      - "dockflare.service=http://plantpad-mcp:3100"
+      # MCP clients (Claude Code, Cursor, agent bridges) cannot complete an
+      # interactive Access SSO redirect, so the hostname carries an explicit
+      # bypass app and the PlantPad bearer token is the gate: every request
+      # without a valid token gets 401 from the origin. Set to a service-token
+      # Access group instead once every client can send CF-Access-* headers.
+      - "dockflare.access.group=public-default-bypass"
+    networks:
+      - cloudflare-net
+
 networks:
   cloudflare-net:
     external: true

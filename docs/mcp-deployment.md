@@ -103,9 +103,13 @@ labels:
 ```
 
 The MCP endpoint must keep working for non-browser clients, so **application
-auth stays the primary gate**: `Authorization: Bearer <mcp session token>`
-issued by the PlantPad web UI after login, 4 h TTL, revocable server-side.
-Cloudflare Access is a second, optional layer on top.
+auth stays the primary gate**: an `Authorization: Bearer` header carrying the
+MCP session token issued by the PlantPad web UI after login, 4 h TTL, revocable
+server-side. Cloudflare Access is a second, optional layer on top.
+
+*Implemented* as `plantpad-mcp` in `docker-compose.host.yml` plus the `mcp`
+image target; runbook, verification commands and rollback are in
+[`mcp-exposure.md`](mcp-exposure.md).
 
 ## 5. Cloudflare Tunnel / Zero Trust constraints
 
