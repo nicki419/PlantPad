@@ -2,7 +2,7 @@
 
 PlantPad's web login now issues **server-side sessions that last exactly four
 hours** and can be revoked. The same session table backs the bearer tokens an
-MCP client uses, so `mcp.dreamsasi.de` can authenticate callers without sharing
+MCP client uses, so `plantpad-mcp.dreamsasi.de` can authenticate callers without sharing
 a signing secret with the web app.
 
 Everything below is implemented in `backend/app/auth.py`, `config.py`,

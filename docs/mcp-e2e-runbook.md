@@ -11,8 +11,8 @@ internet, and what to do when it does not. Written from the live deployment on
 
 | URL | What answers | Authentication |
 |---|---|---|
-| `https://mcp.dreamsasi.de/mcp` | `plantpad-mcp` (streamable HTTP, JSON-RPC) | PlantPad `kind='mcp'` bearer token, per request |
-| `https://mcp.dreamsasi.de/healthz` | the same container | none, returns `{"ok":true,"server":"plantpad","version":"…"}` |
+| `https://plantpad-mcp.dreamsasi.de/mcp` | `plantpad-mcp` (streamable HTTP, JSON-RPC) | PlantPad `kind='mcp'` bearer token, per request |
+| `https://plantpad-mcp.dreamsasi.de/healthz` | the same container | none, returns `{"ok":true,"server":"plantpad","version":"…"}` |
 | `https://plantpad.dreamsasi.de` | web UI + `/api/*` | Cloudflare Access (Google SSO) **then** a PlantPad session |
 | `http://127.0.0.1:13000` (host only) | the same web app, origin leg | PlantPad session; used for debugging, never published |
 
@@ -24,11 +24,11 @@ once, is valid for **4 hours**, and is revoked by logout or by
 ## 2. Topology
 
 ```
-MCP client ──https──► Cloudflare edge (mcp.dreamsasi.de, Access app: bypass)
+MCP client ──https──► Cloudflare edge (plantpad-mcp.dreamsasi.de, Access app: bypass)
                         │
                         ▼
               cloudflared-agent-DockFlare-Tunnel
-                        │  ingress: mcp.dreamsasi.de → http://plantpad-mcp:3100
+                        │  ingress: plantpad-mcp.dreamsasi.de → http://plantpad-mcp:3100
                         ▼
               plantpad-mcp  (cloudflare-net, no published port)
                 /mcp      → 401 without a valid kind='mcp' bearer
@@ -57,10 +57,10 @@ deliberately **no** `env_file`, so it never sees OAuth/SMTP/Signal/JWT secrets).
 |---|---|---|---|
 | `PLANTPAD_MCP_TRANSPORT` | MCP | `http` | streamable HTTP instead of stdio |
 | `PLANTPAD_MCP_HOST` / `_PORT` | MCP | `0.0.0.0` / `3100` | listens inside the container only |
-| `PLANTPAD_MCP_PUBLIC_URL` | MCP | `https://mcp.dreamsasi.de` | canonical URL in metadata |
+| `PLANTPAD_MCP_PUBLIC_URL` | MCP | `https://plantpad-mcp.dreamsasi.de` | canonical URL in metadata |
 | `PLANTPAD_MCP_INTROSPECT_URL` | MCP | `http://plantpad:3000/api/auth/session` | where tokens are validated |
 | `PLANTPAD_MCP_SESSION_TTL_SECONDS` | MCP | `14400` | server-side cap on a token's lifetime |
-| `PLANTPAD_MCP_ALLOWED_HOSTS` | MCP | `mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100` | DNS-rebinding guard; unknown `Host` → `421` |
+| `PLANTPAD_MCP_ALLOWED_HOSTS` | MCP | `plantpad-mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100` | DNS-rebinding guard; unknown `Host` → `421` |
 | `PLANTPAD_MCP_MAX_SOURCE_BYTES` | MCP | `1048576` | request body ceiling |
 | `PLANTPAD_APP_URL` | web | `https://plantpad.dreamsasi.de` | derives the cookie `Secure` flag |
 | `PLANTPAD_JWT_SECRET` | web | in `.env` | signs web **and** MCP tokens |
@@ -88,9 +88,9 @@ starts that container.
 | Piece | Value | How to check |
 |---|---|---|
 | Tunnel | `DockFlare-Tunnel` (`8ecb6bea-…`), cloudflared container `cloudflared-agent-DockFlare-Tunnel` | `dockflare tunnels` |
-| Ingress | `mcp.dreamsasi.de → http://plantpad-mcp:3100` (service is container DNS on `cloudflare-net`) | `dockflare rules \| grep mcp` |
-| DNS | proxied A/AAAA for `mcp.dreamsasi.de` | DoH query, §6 step 1 |
-| Access app | `mcp.dreamsasi.de`, `self_hosted`, one policy: **bypass** (`DockFlare-Default-Public-Access-Bypass`) | Cloudflare dashboard → Zero Trust → Access → Applications |
+| Ingress | `plantpad-mcp.dreamsasi.de → http://plantpad-mcp:3100` (service is container DNS on `cloudflare-net`) | `dockflare rules \| grep mcp` |
+| DNS | proxied A/AAAA for `plantpad-mcp.dreamsasi.de` | DoH query, §6 step 1 |
+| Access app | `plantpad-mcp.dreamsasi.de`, `self_hosted`, one policy: **bypass** (`DockFlare-Default-Public-Access-Bypass`) | Cloudflare dashboard → Zero Trust → Access → Applications |
 | Web app Access | `plantpad.dreamsasi.de`, policy `personal` (allow `niklas.braun30419@gmail.com`, Google IdP) | same |
 
 Why a bypass: MCP clients cannot follow a `302` to
@@ -127,7 +127,7 @@ and was run as the final gate; the rest is `curl`.
 | # | Step | Expected | Observed |
 |---|---|---|---|
 | 0 | Operator: open `https://plantpad.dreamsasi.de` and sign in (Access → Google, then PlantPad → Google) | app loads, `plantpad_session` is `HttpOnly` | **operator step** — not executed by the agent (no Google credentials). The same login form and session path were exercised in a real headless Chromium against the same build (§ "verification without the SSO click") |
-| 1 | `GET https://mcp.dreamsasi.de/healthz` | `200 {"ok":true,…}` | `200 {"ok":true,"server":"plantpad","version":"0.1.0"}` |
+| 1 | `GET https://plantpad-mcp.dreamsasi.de/healthz` | `200 {"ok":true,…}` | `200 {"ok":true,"server":"plantpad","version":"0.1.0"}` |
 | 2 | In the web UI: Settings → MCP access → *Create MCP session token* | token shown once, "Expires" 4 h ahead, not stored in `localStorage`/`sessionStorage` | 200-char token, `Expires 04/12/2026, 16:26:02` (minted 12:26:02 UTC), storage keys unchanged |
 | 3 | `POST /mcp` with no credential | `401` + `WWW-Authenticate: Bearer`, no Access redirect | `401`, `www-authenticate: Bearer`, `{"detail":"Invalid or expired session"}`, `cache-control: no-store` |
 | 4 | `POST /mcp` with a garbage token | `401` | `401` |
@@ -151,7 +151,7 @@ Gotchas worth knowing when you re-run it:
 - `docker compose ps` shows `3100/tcp` for `plantpad-mcp` — that is `EXPOSE`,
   not a published port. Use `docker port` to check.
 - `/.well-known/cloudflare-access-protected-resource` answers `200` on
-  `mcp.dreamsasi.de`; it is Cloudflare's own metadata document, not app data.
+  `plantpad-mcp.dreamsasi.de`; it is Cloudflare's own metadata document, not app data.
 - `/mcp/` (trailing slash) is also routed and still requires a token (`401`).
 
 ### Verification without the SSO click
@@ -186,13 +186,13 @@ account you are debugging.
 |---|---|---|
 | Every `/mcp` call is `401`, even with a fresh token | web container older than `dde4d71` (no `/api/auth/session` bearer support), or `PLANTPAD_JWT_SECRET` unset | rebuild/restart the web app on a current `main`; check `GET /healthz` on the app and `/api/auth/session` with the token against `http://127.0.0.1:13000` |
 | `503 {"detail":"Authentication service unavailable"}` | the MCP container cannot reach `http://plantpad:3000/api/auth/session` (web down, wrong network, DNS) | `docker exec plantpad-mcp curl -fsS http://plantpad:3000/api/health`, then `docker exec plantpad-mcp curl -sS -H 'Authorization: Bearer <token>' http://plantpad:3000/api/auth/session`; both containers must be on `cloudflare-net` |
-| `/mcp` returns `421` | request `Host` not in `PLANTPAD_MCP_ALLOWED_HOSTS` | add the hostname to the list and restart the container; normal tunnel traffic keeps `Host: mcp.dreamsasi.de` |
+| `/mcp` returns `421` | request `Host` not in `PLANTPAD_MCP_ALLOWED_HOSTS` | add the hostname to the list and restart the container; normal tunnel traffic keeps `Host: plantpad-mcp.dreamsasi.de` |
 | Public URL returns `502`/`1033` | tunnel rule missing or the container is down | `dockflare rules \| grep mcp`, `docker ps \| grep plantpad-mcp`, `docker logs cloudflared-agent-DockFlare-Tunnel` |
-| Public MCP URL redirects to `cloudflareaccess.com` | the bypass app was replaced by an SSO policy | `dockflare access mcp.dreamsasi.de --bypass` (or restore the `dockflare.access.group` label and let DockFlare reconcile) |
+| Public MCP URL redirects to `cloudflareaccess.com` | the bypass app was replaced by an SSO policy | `dockflare access plantpad-mcp.dreamsasi.de --bypass` (or restore the `dockflare.access.group` label and let DockFlare reconcile) |
 | `plantpad.dreamsasi.de` serves something that is not PlantPad, or `docker compose build plantpad` breaks the app | the Dockerfile's default stage became `mcp` | every compose file must pass `target: runtime`; check `docker inspect plantpad --format '{{.Config.Cmd}}'` is `uvicorn app.main:app` |
 | Web login returns to the login page immediately | cookie rejected: `Secure` cookie over `http://`, `PLANTPAD_APP_URL` wrong, or a session minted before the 4 h migration | use the https URL; check `PLANTPAD_APP_URL`; sign in again (old 30-day cookies are invalid by design) |
 | `403 {"detail":"CSRF token missing or invalid"}` on mint/logout | posting with a cookie but no `X-CSRF-Token` | send `plantpad_csrf` from the GET `/api/auth/csrf` response as the header |
-| Token works in `curl` but not in the MCP client | client sends it as a query parameter or cookie, or adds its own `Host` | use `Authorization: Bearer <token>` against `https://mcp.dreamsasi.de/mcp` |
+| Token works in `curl` but not in the MCP client | client sends it as a query parameter or cookie, or adds its own `Host` | use `Authorization: Bearer <token>` against `https://plantpad-mcp.dreamsasi.de/mcp` |
 | Long renders fail at ~100 s | Cloudflare idle timeout | keep `PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS` (30 s) and the app's `PLANTPAD_MAX_RENDER_SECONDS` (20 s) below it |
 | Sessions vanish for everyone after a deploy | `PLANTPAD_SESSION_TTL_SECONDS` lowered, or the migration ran | expected: the cap is absolute, and pre-migration cookies are invalid; everyone signs in once |
 
@@ -242,5 +242,5 @@ bash deploy/mcp/verify.sh            # edge, no token
 
 # rollback
 docker compose -f docker-compose.host.yml stop plantpad-mcp
-dockflare unexpose 'mcp.dreamsasi.de|' --force
+dockflare unexpose 'plantpad-mcp.dreamsasi.de|' --force
 ```

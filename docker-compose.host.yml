@@ -29,7 +29,7 @@ services:
       - "dockflare.enable=true"
       - "dockflare.hostname=plantpad.dreamsasi.de"
       - "dockflare.service=http://plantpad:3000"
-      - "dockflare.access.group=personal"
+      - "dockflare.access.group=plantpad"
     networks:
       - cloudflare-net
 
@@ -41,7 +41,7 @@ services:
     volumes:
       - ./deploy/signal-relay/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
-  # MCP service (streamable HTTP) on https://mcp.dreamsasi.de/mcp.
+  # MCP service (streamable HTTP) on https://plantpad-mcp.dreamsasi.de/mcp.
   #
   # It has NO published port on purpose: the only route in is the Cloudflare
   # Tunnel (`dockflare.service=http://plantpad-mcp:3100`, container DNS on
@@ -69,14 +69,14 @@ services:
       - PLANTPAD_MCP_TRANSPORT=http
       - PLANTPAD_MCP_HOST=0.0.0.0
       - PLANTPAD_MCP_PORT=3100
-      - PLANTPAD_MCP_PUBLIC_URL=https://mcp.dreamsasi.de
+      - PLANTPAD_MCP_PUBLIC_URL=https://plantpad-mcp.dreamsasi.de
       - PLANTPAD_MCP_STORAGE_ROOT=/data
       - PLANTPAD_MCP_RENDER_OUTPUT_DIR=/data/renders
       - PLANTPAD_MCP_INTROSPECT_URL=http://plantpad:3000/api/auth/session
       # Must equal the web app's PLANTPAD_SESSION_TTL_SECONDS (14400 = 4 h).
       - PLANTPAD_MCP_SESSION_TTL_SECONDS=14400
       # DNS-rebinding protection: only these Host values are answered.
-      - PLANTPAD_MCP_ALLOWED_HOSTS=mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100
+      - PLANTPAD_MCP_ALLOWED_HOSTS=plantpad-mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100
       - PLANTPAD_MCP_LOG_LEVEL=INFO
       - PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS=30
       - PLANTPAD_MCP_MAX_SOURCE_BYTES=1048576
@@ -95,7 +95,7 @@ services:
       - no-new-privileges:true
     labels:
       - "dockflare.enable=true"
-      - "dockflare.hostname=mcp.dreamsasi.de"
+      - "dockflare.hostname=plantpad-mcp.dreamsasi.de"
       - "dockflare.service=http://plantpad-mcp:3100"
       # MCP clients (Claude Code, Cursor, agent bridges) cannot complete an
       # interactive Access SSO redirect, so the hostname carries an explicit
@@ -105,7 +105,13 @@ services:
       - "dockflare.access.group=public-default-bypass"
     networks:
       - cloudflare-net
+      # Also reachable from nginx-proxy-manager, which serves the nested
+      # hostname (mcp.plantpad.dreamsasi.de) with its own Let's Encrypt cert —
+      # Cloudflare's Universal SSL does not cover a third-level name.
+      - nginx_pm_default
 
 networks:
   cloudflare-net:
+    external: true
+  nginx_pm_default:
     external: true

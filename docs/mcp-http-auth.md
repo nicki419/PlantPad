@@ -1,6 +1,6 @@
 # PlantPad MCP over HTTP
 
-The streamable HTTP endpoint is `https://mcp.dreamsasi.de/mcp` (no trailing
+The streamable HTTP endpoint is `https://plantpad-mcp.dreamsasi.de/mcp` (no trailing
 slash). `GET /healthz` is unauthenticated and reports `ok`, `server` and
 `version`. It checks that the MCP process is serving requests, not that the
 web app is reachable.
@@ -13,12 +13,12 @@ Run `python -m plantpad_mcp --transport http` with this environment:
 export PLANTPAD_MCP_TRANSPORT=http
 export PLANTPAD_MCP_HOST=0.0.0.0
 export PLANTPAD_MCP_PORT=3100
-export PLANTPAD_MCP_PUBLIC_URL=https://mcp.dreamsasi.de
+export PLANTPAD_MCP_PUBLIC_URL=https://plantpad-mcp.dreamsasi.de
 export PLANTPAD_MCP_STORAGE_ROOT=/data
 export PLANTPAD_MCP_RENDER_OUTPUT_DIR=/data/renders
 export PLANTPAD_MCP_INTROSPECT_URL=http://plantpad:3000/api/auth/session
 export PLANTPAD_MCP_SESSION_TTL_SECONDS=14400
-export PLANTPAD_MCP_ALLOWED_HOSTS=mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100
+export PLANTPAD_MCP_ALLOWED_HOSTS=plantpad-mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100
 ```
 
 Leave `PLANTPAD_JWT_SECRET` and `PLANTPAD_MCP_USER_ID` out of the MCP service.
@@ -67,7 +67,7 @@ bearer token, such as the local published port on the host. For the last check,
 use a staging deployment and a disposable token, never the live database.
 
 ```bash
-MCP=https://mcp.dreamsasi.de
+MCP=https://plantpad-mcp.dreamsasi.de
 WEB=http://127.0.0.1:13000
 LIST='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'

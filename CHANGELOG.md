@@ -19,7 +19,7 @@ Newest first.
 - **MCP service container and public tunnel exposure** — the image now builds an
   `mcp` target and `docker-compose.host.yml` runs it as `plantpad-mcp`: streamable
   HTTP on port 3100, **no published port**, reachable only through the Cloudflare
-  Tunnel at `https://mcp.dreamsasi.de/mcp` (`/healthz` for liveness), sharing the
+  Tunnel at `https://plantpad-mcp.dreamsasi.de/mcp` (`/healthz` for liveness), sharing the
   live `/data` bind. The MCP container holds no application secrets — it validates
   PlantPad bearer tokens through `http://plantpad:3000/api/auth/session` — and the
   hostname carries an explicit Access *bypass* app because MCP clients cannot
@@ -104,7 +104,7 @@ Newest first.
   health route), what the live container and DockFlare tunnel expose, and the
   target shape for making it web-reachable: upstream
   `http://plantpad-mcp:3100` with `/mcp` and `/healthz`, public
-  `https://mcp.dreamsasi.de`, the env vars the service needs, and the Cloudflare
+  `https://plantpad-mcp.dreamsasi.de`, the env vars the service needs, and the Cloudflare
   Access constraints (interactive SSO is impossible for MCP clients; the 4 h
   session must stay application-level). Documentation only — no deployment
   change.

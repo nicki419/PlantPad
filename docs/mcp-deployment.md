@@ -62,8 +62,8 @@ person can use the HTTP endpoint.
 | Live rule | `plantpad.dreamsasi.de` → `http://plantpad:3000`, Access group `personal` (Google IdP, 4 h session, owner e-mail allowlist) |
 | Origin reachability | container publishes only `127.0.0.1:13000→3000`; public traffic arrives through `cloudflared-agent-DockFlare-Tunnel` |
 | New hostnames | DockFlare creates tunnel ingress + DNS + an Access app per `dockflare.hostname` label. Its fallback group is `public-default-bypass` (no IdP, no policy, 24 h) — never let an MCP host land on it by default |
-| Certificates | Universal SSL covers `dreamsasi.de` and `*.dreamsasi.de` (one label). `mcp.dreamsasi.de` is fine; a two-level name like `mcp.plantpad.dreamsasi.de` needs Total TLS |
-| Current MCP hostname | none — `mcp.dreamsasi.de` does not resolve |
+| Certificates | Universal SSL covers `dreamsasi.de` and `*.dreamsasi.de` (one label). `plantpad-mcp.dreamsasi.de` is fine; a two-level name like `mcp.plantpad.dreamsasi.de` needs Total TLS |
+| Current MCP hostname | `plantpad-mcp.dreamsasi.de` — proxied A/AAAA via DockFlare, Access app = bypass (see `docs/mcp-e2e-runbook.md`) |
 
 ## 4. Target routing shape
 
@@ -85,8 +85,8 @@ inside `cloudflare-net`. No published host port in production; add
   `mcp_server/requirements.txt` and copies `mcp_server/`, keeping the PlantUML
   jars and `backend/app` from the existing runtime stage.
 
-**Public shape: `https://mcp.dreamsasi.de/mcp`** (health:
-`https://mcp.dreamsasi.de/healthz`). A separate single-label hostname rather
+**Public shape: `https://plantpad-mcp.dreamsasi.de/mcp`** (health:
+`https://plantpad-mcp.dreamsasi.de/healthz`). A separate single-label hostname rather
 than a path on `plantpad.dreamsasi.de`, because DockFlare rules are host-based
 and a subpath would require the web app to reverse-proxy `/mcp` to another
 container. Resulting DockFlare labels on the new service:
@@ -94,7 +94,7 @@ container. Resulting DockFlare labels on the new service:
 ```yaml
 labels:
   - "dockflare.enable=true"
-  - "dockflare.hostname=mcp.dreamsasi.de"
+  - "dockflare.hostname=plantpad-mcp.dreamsasi.de"
   - "dockflare.service=http://plantpad-mcp:3100"
   # explicit group, never the public-default-bypass fallback
   - "dockflare.access.group=mcp"        # service-token-only, see §5
@@ -135,7 +135,7 @@ image target; runbook, verification commands and rollback are in
    is the simpler choice if no streaming is needed.
 5. **Host-header validation.** `mcp`'s `TransportSecuritySettings` enables DNS
    rebinding protection by default and rejects unknown `Host` values, so
-   `allowed_hosts` must include `mcp.dreamsasi.de` (and the internal
+   `allowed_hosts` must include `plantpad-mcp.dreamsasi.de` (and the internal
    `plantpad-mcp:3100` for container health checks) or every proxied call fails
    with `421`.
 6. **Body size.** Request limit is 1 MiB of PlantUML source, far under any
@@ -166,10 +166,10 @@ to be fixed by the two implementation cards):
 |---|---|
 | `PLANTPAD_MCP_TRANSPORT` | `http` (alongside `stdio`) |
 | `PLANTPAD_MCP_HOST` / `PLANTPAD_MCP_PORT` | `0.0.0.0` / `3100` |
-| `PLANTPAD_MCP_PUBLIC_URL` | `https://mcp.dreamsasi.de` — used for the OAuth/metadata URLs and Host allowlist |
+| `PLANTPAD_MCP_PUBLIC_URL` | `https://plantpad-mcp.dreamsasi.de` — used for the OAuth/metadata URLs and Host allowlist |
 | `PLANTPAD_MCP_SESSION_TTL_SECONDS` | `14400` — must equal `PLANTPAD_SESSION_TTL_SECONDS`, the value the web app actually enforces |
 | `PLANTPAD_MCP_INTROSPECT_URL` | `http://plantpad:3000/api/auth/session` — Bearer validation against the web app; no signing secret needed |
-| `PLANTPAD_ACCESS_TEAM_DOMAIN` / `PLANTPAD_ACCESS_AUD` | only if the Access assertion path is used; AUD is per-hostname, so `mcp.dreamsasi.de` gets its own |
+| `PLANTPAD_ACCESS_TEAM_DOMAIN` / `PLANTPAD_ACCESS_AUD` | only if the Access assertion path is used; AUD is per-hostname, so `plantpad-mcp.dreamsasi.de` gets its own |
 
 Secrets: the MCP service needs **no** Google/Microsoft/SMTP/Signal/R2
 credentials. Give it an explicit `environment:` list rather than
@@ -208,9 +208,9 @@ curl -sI https://plantpad.dreamsasi.de/ | head -1  # 302 -> cloudflareaccess.com
 ```
 
 After the exposure card lands, the expected results are
-`dockflare rules` showing `mcp.dreamsasi.de -> http://plantpad-mcp:3100`,
-`curl -s https://mcp.dreamsasi.de/healthz` returning `{"ok":true,...}`,
-`POST https://mcp.dreamsasi.de/mcp` without a token returning `401`, and
+`dockflare rules` showing `plantpad-mcp.dreamsasi.de -> http://plantpad-mcp:3100`,
+`curl -s https://plantpad-mcp.dreamsasi.de/healthz` returning `{"ok":true,...}`,
+`POST https://plantpad-mcp.dreamsasi.de/mcp` without a token returning `401`, and
 `curl -s http://127.0.0.1:13020/healthz` failing unless the temporary debug
 port mapping was added — the upstream is reachable through the tunnel and from
 other containers on `cloudflare-net`, not from the host or the LAN.

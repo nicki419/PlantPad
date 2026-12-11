@@ -37,11 +37,11 @@ have it), so it is not part of this setup.
 ## 2. Topology
 
 ```
-MCP client ──https──► Cloudflare edge (TLS, mcp.dreamsasi.de)
+MCP client ──https──► Cloudflare edge (TLS, plantpad-mcp.dreamsasi.de)
                        │  Access app: bypass (no IdP) — deliberate, see §1
                        ▼
              cloudflared-agent-DockFlare-Tunnel
-                       │  ingress: mcp.dreamsasi.de → http://plantpad-mcp:3100
+                       │  ingress: plantpad-mcp.dreamsasi.de → http://plantpad-mcp:3100
                        ▼
              plantpad-mcp container (cloudflare-net, no published port)
                /mcp      → 401 without a PlantPad bearer token
@@ -66,7 +66,7 @@ MCP client ──https──► Cloudflare edge (TLS, mcp.dreamsasi.de)
 | Image target `mcp` | `Dockerfile` (`FROM runtime AS mcp`) | Inherits the pinned PlantUML jars, JRE and `backend/requirements.txt`; adds `mcp_server/` + its requirements |
 | Dependency pin | `deploy/mcp/constraints.txt` | `mcp<1.28`, `starlette<0.42` — keeps the MCP image on the same ASGI stack as the web app (FastAPI 0.115.6 pins `starlette<0.42`; `mcp>=1.28` pulls `starlette 1.10`) |
 | Service `plantpad-mcp` | `docker-compose.host.yml` | No `ports:`, `no-new-privileges`, healthcheck on `/healthz`, `depends_on: plantpad`, `dockflare.*` labels |
-| Tunnel rule + Access app | DockFlare labels on that service | `mcp.dreamsasi.de → http://plantpad-mcp:3100`, group `public-default-bypass` (explicit) |
+| Tunnel rule + Access app | DockFlare labels on that service | `plantpad-mcp.dreamsasi.de → http://plantpad-mcp:3100`, group `public-default-bypass` (explicit) |
 
 Image contents worth knowing: `/app/mcp_server` (on `PYTHONPATH`) plus
 `/app/backend/app`, because `plantpad_mcp.plantpad.backend_dir()` looks for
@@ -82,12 +82,12 @@ so the service cannot see web-app secrets):
 |---|---|---|
 | `PLANTPAD_MCP_TRANSPORT` | `http` | Streamable HTTP instead of stdio |
 | `PLANTPAD_MCP_HOST` / `PLANTPAD_MCP_PORT` | `0.0.0.0` / `3100` | Listen inside the container only |
-| `PLANTPAD_MCP_PUBLIC_URL` | `https://mcp.dreamsasi.de` | Canonical URL in responses/metadata |
+| `PLANTPAD_MCP_PUBLIC_URL` | `https://plantpad-mcp.dreamsasi.de` | Canonical URL in responses/metadata |
 | `PLANTPAD_MCP_STORAGE_ROOT` | `/data` | Same bind as live |
 | `PLANTPAD_MCP_RENDER_OUTPUT_DIR` | `/data/renders` | Renders land where the app looks |
 | `PLANTPAD_MCP_INTROSPECT_URL` | `http://plantpad:3000/api/auth/session` | Bearer validation, no shared secret |
 | `PLANTPAD_MCP_SESSION_TTL_SECONDS` | `14400` | Must equal `PLANTPAD_SESSION_TTL_SECONDS`; the web app is the authority |
-| `PLANTPAD_MCP_ALLOWED_HOSTS` | `mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100` | DNS-rebinding protection; unknown `Host` → `421` |
+| `PLANTPAD_MCP_ALLOWED_HOSTS` | `plantpad-mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100` | DNS-rebinding protection; unknown `Host` → `421` |
 | `PLANTPAD_MCP_RENDER_TIMEOUT_SECONDS` | `30` | Stays well under the tunnel's ~100 s idle timeout |
 | `PLANTPAD_MCP_MAX_SOURCE_BYTES` | `1048576` | 1 MiB ceiling on submitted source |
 | `PLANTPAD_PLANTUML_JAR_PATH` / `_JAR_DIR` / `PLANTPAD_JAVA_BINARY` | image defaults | Same renderer as the app |
@@ -151,19 +151,19 @@ dockflare rules | grep mcp
 
 # 3. DNS + edge: probe the way an internet client does, not from the LAN
 IP=$(curl -s -H 'accept: application/dns-json' \
-  'https://cloudflare-dns.com/dns-query?name=mcp.dreamsasi.de&type=A' \
+  'https://cloudflare-dns.com/dns-query?name=plantpad-mcp.dreamsasi.de&type=A' \
   | python3 -c "import json,sys;print([a['data'] for a in json.load(sys.stdin)['Answer'] if a['type']==1][0])")
-curl -sS -o /dev/null -w '%{http_code}\n' --resolve "mcp.dreamsasi.de:443:$IP" \
-  https://mcp.dreamsasi.de/healthz          # 200 {"ok":true,...}
+curl -sS -o /dev/null -w '%{http_code}\n' --resolve "plantpad-mcp.dreamsasi.de:443:$IP" \
+  https://plantpad-mcp.dreamsasi.de/healthz          # 200 {"ok":true,...}
 
 # 4. the gate: no token → 401 + WWW-Authenticate, never a 200 or an Access 302
-curl -sS -D - -o /dev/null --resolve "mcp.dreamsasi.de:443:$IP" \
-  -X POST https://mcp.dreamsasi.de/mcp \
+curl -sS -D - -o /dev/null --resolve "plantpad-mcp.dreamsasi.de:443:$IP" \
+  -X POST https://plantpad-mcp.dreamsasi.de/mcp \
   -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | head -5
 
 # 5. the happy path: token minted at Settings → MCP access in the web UI
-curl -sS --resolve "mcp.dreamsasi.de:443:$IP" -X POST https://mcp.dreamsasi.de/mcp \
+curl -sS --resolve "plantpad-mcp.dreamsasi.de:443:$IP" -X POST https://plantpad-mcp.dreamsasi.de/mcp \
   -H "authorization: Bearer $PLANTPAD_MCP_TOKEN" \
   -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
@@ -183,9 +183,9 @@ checks) in one pass, with an optional token argument.
 
 | Check | Result |
 |---|---|
-| `dockflare rules` | `mcp.dreamsasi.de / active docker public-default-bypass http://plantpad-mcp:3100` |
-| Access app | `mcp.dreamsasi.de` `self_hosted`, only policy `DockFlare-Default-Public-Access-Bypass` (`bypass`, `everyone`) — scoped to this hostname; `plantpad.dreamsasi.de` still `personal` (allow `niklas.braun30419@gmail.com`) |
-| DNS (DoH via 1.1.1.1) | `mcp.dreamsasi.de → 104.21.3.16 / 172.67.130.8` |
+| `dockflare rules` | `plantpad-mcp.dreamsasi.de / active docker public-default-bypass http://plantpad-mcp:3100` |
+| Access app | `plantpad-mcp.dreamsasi.de` `self_hosted`, only policy `DockFlare-Default-Public-Access-Bypass` (`bypass`, `everyone`) — scoped to this hostname; `plantpad.dreamsasi.de` still `personal` (allow `niklas.braun30419@gmail.com`) |
+| DNS (DoH via 1.1.1.1) | `plantpad-mcp.dreamsasi.de → 104.21.3.16 / 172.67.130.8` |
 | `GET /healthz` through the edge | `200 {"ok":true,"server":"plantpad","version":"0.1.0"}` |
 | `POST /mcp` no token | `401`, `www-authenticate: Bearer`, `{"detail":"Invalid or expired session"}`, no Access redirect |
 | `POST /mcp` garbage token | `401` |
@@ -218,7 +218,7 @@ checks) in one pass, with an optional token argument.
 ```bash
 cd /home/hermes/projects/PlantPad
 docker compose -f docker-compose.host.yml stop plantpad-mcp
-dockflare unexpose 'mcp.dreamsasi.de|' --force   # removes ingress + DNS + Access app
+dockflare unexpose 'plantpad-mcp.dreamsasi.de|' --force   # removes ingress + DNS + Access app
 ```
 
 Stopping the container alone puts the rule in `pending_deletion` for its grace
