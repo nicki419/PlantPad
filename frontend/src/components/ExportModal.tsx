@@ -6,6 +6,7 @@ export const FORMATS: Array<{ format: ExportFormat; badge: string; label: string
   { format: 'svg', badge: 'SVG', label: 'SVG image', detail: 'Scalable vector diagram' },
   { format: 'png', badge: 'PNG', label: 'PNG image', detail: 'Raster image with 1x, 2x, or 4x scale' },
   { format: 'pdf', badge: 'PDF', label: 'PDF document', detail: 'Print-ready vector export' },
+  { format: 'pdf-1to1', badge: 'PDF', label: 'PDF (1:1 diagram size)', detail: 'Vector PDF whose page is exactly the diagram size' },
   { format: 'tex', badge: 'TEX', label: 'TikZ/LaTeX (.tex)', detail: 'LaTeX/TikZ workflow output' },
 ];
 

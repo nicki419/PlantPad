@@ -9,10 +9,11 @@ from pathlib import Path
 from fastapi import HTTPException
 import cairosvg
 
+from . import svg_pdf
 from .config import settings
 from .fonts import align_font_families
 from .models import ExportRequest
-from .renderer import _extract_error_line
+from .renderer import _extract_error_line, _extract_error_message, _is_error_svg
 from .svg_text import contain_text
 
 _SAFE_BASENAME_RE = re.compile(r'[^A-Za-z0-9._-]+')
@@ -36,6 +37,7 @@ EXPORT_FORMATS: dict[str, ExportFormat] = {
     'svg': ExportFormat('-tsvg', '.svg', 'image/svg+xml'),
     'png': ExportFormat('-tsvg', '.png', 'image/png'),
     'pdf': ExportFormat('-tsvg', '.pdf', 'application/pdf'),
+    'pdf-1to1': ExportFormat('-tsvg', '.pdf', 'application/pdf'),
     'tex': ExportFormat('-tlatex:nopreamble', '.tex', 'text/x-tex; charset=utf-8'),
 }
 
@@ -95,7 +97,7 @@ def export_diagram(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=503, detail=f'PlantUML runtime not available: {exc}')
 
-        plantuml_extension = '.svg' if export_kind in {'pdf', 'png'} else export_format.extension
+        plantuml_extension = '.svg' if export_kind in {'pdf', 'png', 'pdf-1to1'} else export_format.extension
         output_path = input_path.with_suffix(plantuml_extension)
         if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
             details = completed.stderr or completed.stdout or 'PlantUML did not produce a non-empty export file'
@@ -109,10 +111,29 @@ def export_diagram(
             )
 
         content = output_path.read_bytes()
-        if export_kind in {'png', 'pdf'}:
+        if export_kind == 'pdf-1to1':
+            svg = content.decode('utf-8', errors='replace')
+            if _is_error_svg(svg):
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        'error': 'PDF export failed',
+                        'line': None,
+                        'details': _extract_error_message(svg) or 'PlantUML returned an error diagram',
+                    },
+                )
+        if export_kind in {'png', 'pdf', 'pdf-1to1'}:
             # CairoSVG ignores textLength/lengthAdjust, so enforce the fit before painting.
             content = contain_text(content)
-        if export_kind == 'png':
+        if export_kind == 'pdf-1to1':
+            try:
+                content, _ = svg_pdf.svg_to_pdf(content)
+            except svg_pdf.SvgPdfError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={'error': 'PDF export failed', 'line': None, 'details': str(exc)},
+                ) from exc
+        elif export_kind == 'png':
             try:
                 content = cairosvg.svg2png(bytestring=content, scale=payload.options.scale or 1.0)
             except Exception as exc:

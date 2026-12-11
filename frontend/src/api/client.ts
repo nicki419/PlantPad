@@ -219,7 +219,7 @@ export async function renderSvg(
   });
 }
 
-export type ExportFormat = 'svg' | 'png' | 'pdf' | 'tex';
+export type ExportFormat = 'svg' | 'png' | 'pdf' | 'pdf-1to1' | 'tex';
 
 export interface ExportOptions {
   scale?: number;
