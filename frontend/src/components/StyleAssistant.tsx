@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  fetchStyles, createServerStyle, deleteServerStyle,
+  fetchStyles, createServerStyle, updateServerStyle, deleteServerStyle,
   fetchSharedStyle, generateShareToken, shareStyleWithUser,
   searchUsers,
   type ServerStyle, type AuthUser, type StyleClass,
@@ -10,7 +10,7 @@ import { StyleCreator } from './StyleCreator';
 // Import STYLE_PRESETS from the project's canonical location:
 import { STYLE_PRESETS, CATEGORY_LABELS, type StylePreset, type StyleCategory } from '../editor/styleBlocks';
 
-type Tab = 'library' | 'create' | 'shared';
+type Tab = 'library' | 'shared' | { kind: 'create'; source?: string } | { kind: 'edit'; style: ServerStyle };
 type CategoryFilter = 'all' | StyleCategory;
 
 interface Props {
@@ -33,7 +33,10 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   const [loadingStyles, setLoadingStyles] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
-  const [forkSource, setForkSource] = useState<string | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const editor = typeof tab === 'object' ? tab : null;
+  const editingStyle = editor?.kind === 'edit' ? editor.style : undefined;
   // Share panel state
   const [showSharePanel, setShowSharePanel] = useState(false);
   const [shareToken, setShareToken] = useState<string | null>(null);
@@ -88,15 +91,27 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
     load();
   }, []);
 
-  async function handleSaveNew(name: string, source: string, classes: StyleClass[]) {
+  function openTab(next: Tab) {
+    setSaveError('');
+    setTab(next);
+  }
+
+  async function handleSave(name: string, source: string, description: string, classes: StyleClass[]) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError('');
     try {
-      const saved = await createServerStyle(name, source, undefined, classes);
-      setServerStyles(s => [saved, ...s]);
+      const saved = editingStyle
+        ? await updateServerStyle(editingStyle.id, { name, source, description: description || null, classes })
+        : await createServerStyle(name, source, description || undefined, classes);
+      setServerStyles(styles => [saved, ...styles.filter(style => style.id !== saved.id)]);
+      if (editingStyle && globalStyleId === saved.id) onSetGlobal(saved.resolved_source, saved.id);
       setSelectedId(saved.id);
-      setForkSource(undefined);
       setTab('library');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to save style');
+      setSaveError(err instanceof Error ? err.message : 'Failed to save style');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -202,11 +217,6 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
     ? allLibraryStyles
     : allLibraryStyles.filter(s => s.category === categoryFilter);
 
-  async function handleForkBuiltin(style: StylePreset) {
-    setForkSource(style.block);
-    setTab('create');
-  }
-
   async function handleCopyShared(style: ServerStyle) {
     try {
       const saved = await createServerStyle(`${style.name} (copy)`, style.source, style.description ?? undefined, style.classes ?? []);
@@ -228,17 +238,19 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
   }
 
   return (
-    <div className="scrim" onMouseDown={onClose}>
+    <div className="scrim" onMouseDown={saving ? undefined : onClose}>
       <div className="modal style-studio" onMouseDown={e => e.stopPropagation()}>
         <div className="modal-hdr">
           <div className="ttl">Style Studio</div>
-          <button className="modal-close" onClick={onClose}>×</button>
+          <button className="modal-close" onClick={onClose} disabled={saving}>×</button>
         </div>
 
         <div className="style-studio-tabs">
-          <button className={tab === 'library' ? 'active' : ''} onClick={() => setTab('library')}>Library</button>
-          <button className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>+ Create</button>
-          <button className={tab === 'shared' ? 'active' : ''} onClick={() => setTab('shared')}>Import shared</button>
+          <button className={tab === 'library' ? 'active' : ''} disabled={saving} onClick={() => openTab('library')}>Library</button>
+          <button className={editor ? 'active' : ''} disabled={saving} onClick={() => { if (!editor) openTab({ kind: 'create' }); }}>
+            {editingStyle ? 'Edit style' : '+ Create'}
+          </button>
+          <button className={tab === 'shared' ? 'active' : ''} disabled={saving} onClick={() => openTab('shared')}>Import shared</button>
         </div>
 
         {tab === 'library' && (
@@ -361,7 +373,7 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
                         {isGlobal(selectedStyle) ? '✓ Global' : 'Set as global'}
                       </button>
                       {selectedStyle._builtin && (
-                        <button className="btn sm" onClick={() => handleForkBuiltin(selectedStyle)}>Fork to edit</button>
+                        <button className="btn sm" onClick={() => openTab({ kind: 'create', source: selectedStyle.block })}>Fork to edit</button>
                       )}
                       {selectedServerStyle && (
                         <>
@@ -370,6 +382,7 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
                             <button className="btn sm" onClick={() => handleCopyShared(selectedServerStyle)}>Copy to library</button>
                           ) : (
                             <>
+                              <button className="btn sm" onClick={() => openTab({ kind: 'edit', style: selectedServerStyle })}>Edit</button>
                               <button className="btn sm" onClick={() => { setShowSharePanel(p => !p); setShareToken(null); setShareMsg(''); }}>Share</button>
                               <button className="btn sm danger" onClick={() => handleDelete(selectedServerStyle.id)}>Delete</button>
                             </>
@@ -423,11 +436,14 @@ export function StyleAssistant({ onClose, onApply, onSetGlobal, globalStyleId }:
           </div>
         )}
 
-        {tab === 'create' && (
+        {editor && (
           <StyleCreator
-            initialSource={forkSource}
-            onSave={handleSaveNew}
-            onCancel={() => { setTab('library'); setForkSource(undefined); }}
+            initialStyle={editingStyle}
+            initialSource={editor.kind === 'create' ? editor.source : undefined}
+            saving={saving}
+            saveError={saveError}
+            onSave={handleSave}
+            onCancel={() => openTab('library')}
           />
         )}
 

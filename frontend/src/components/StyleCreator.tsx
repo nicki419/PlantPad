@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { StyleClass, StyleDeclaration } from '../api/client';
+import type { ServerStyle, StyleClass, StyleDeclaration } from '../api/client';
 import { makeId } from '../lib/ids';
 import {
   STYLE_CLASS_PROPERTIES, STYLE_CLASS_SCOPES, classDefinitionWarnings,
@@ -13,8 +13,10 @@ import { StylePreviewPane } from './StylePreviewPane';
 
 interface Props {
   initialSource?: string;
-  initialClasses?: StyleClass[];
-  onSave: (name: string, source: string, classes: StyleClass[]) => void | Promise<void>;
+  initialStyle?: Pick<ServerStyle, 'name' | 'description' | 'source' | 'classes'>;
+  saving: boolean;
+  saveError: string;
+  onSave: (name: string, source: string, description: string, classes: StyleClass[]) => void;
   onCancel: () => void;
 }
 
@@ -162,15 +164,16 @@ function ClassesEditor({ drafts, onChange, errors, warnings }: {
   );
 }
 
-export function StyleCreator({ initialSource, initialClasses, onSave, onCancel }: Props) {
+export function StyleCreator({ initialSource, initialStyle, saving, saveError, onSave, onCancel }: Props) {
   const [props, setProps] = useState<StyleProperties>(DEFAULT_PROPERTIES);
-  const [name, setName] = useState('');
-  const [drafts, setDrafts] = useState(() => (initialClasses ?? []).map(classDraft));
+  const [name, setName] = useState(initialStyle?.name ?? '');
+  const [description, setDescription] = useState(initialStyle?.description ?? '');
+  const [drafts, setDrafts] = useState(() => (initialStyle?.classes ?? []).map(classDraft));
   const [classesOpen, setClassesOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  // When initialSource is supplied (e.g. forking a built-in), start in Code mode so user can tweak.
-  const [rawMode, setRawMode] = useState(!!initialSource);
-  const [rawSource, setRawSource] = useState(initialSource ?? '');
+  const startingSource = initialStyle?.source ?? initialSource;
+  // A class-only style starts in Code mode with an intentionally empty source.
+  const [rawMode, setRawMode] = useState(startingSource !== undefined);
+  const [rawSource, setRawSource] = useState(startingSource ?? '');
   const [selectedTemplate, setSelectedTemplate] = useState('sequence');
   const [section, setSection] = useState<SectionKey>('global');
 
@@ -185,14 +188,9 @@ export function StyleCreator({ initialSource, initialClasses, onSave, onCancel }
     setProps(p => ({ ...p, [s]: { ...p[s], [key]: value } }));
   }
 
-  async function handleSave() {
+  function handleSave() {
     if (!name.trim() || errors.length || saving) return;
-    setSaving(true);
-    try {
-      await onSave(name.trim(), styleSource, classes);
-    } finally {
-      setSaving(false);
-    }
+    onSave(name.trim(), styleSource, description.trim(), classes);
   }
 
   const fontOptions = FONT_OPTIONS.map(f => ({ value: f, label: f }));
@@ -212,9 +210,12 @@ export function StyleCreator({ initialSource, initialClasses, onSave, onCancel }
 
   return (
     <div className="style-creator">
-      <div className="style-creator-left">
+      <div className="style-creator-left" inert={saving}>
         <div className="style-creator-mode-toggle">
-          <button className={!classesOpen && !rawMode ? 'active' : ''} onClick={() => { setClassesOpen(false); setRawMode(false); }}>Visual</button>
+          {/* Visual generates a fresh sheet; it cannot round-trip arbitrary saved source. */}
+          {!initialStyle && (
+            <button className={!classesOpen && !rawMode ? 'active' : ''} onClick={() => { setClassesOpen(false); setRawMode(false); }}>Visual</button>
+          )}
           <button className={classesOpen ? 'active' : ''} onClick={() => setClassesOpen(true)}>Classes</button>
           <button className={!classesOpen && rawMode ? 'active' : ''} onClick={() => {
             setClassesOpen(false);
@@ -387,10 +388,17 @@ export function StyleCreator({ initialSource, initialClasses, onSave, onCancel }
             Style name
             <input value={name} onChange={e => setName(e.target.value)} placeholder="My Team Style" />
           </label>
+          <label className="field-label">
+            Description (optional)
+            <input value={description} onChange={e => setDescription(e.target.value)} placeholder="Short note for the library" />
+          </label>
+          {saveError && <small className="error" role="alert">{saveError}</small>}
           <div className="style-creator-actions">
-            <button className="btn sm" onClick={() => setProps(DEFAULT_PROPERTIES)} title="Reset to defaults">Reset</button>
-            <button className="btn sm" onClick={onCancel}>Cancel</button>
-            <button className="btn primary sm" onClick={handleSave} disabled={!name.trim() || !!errors.length || saving}>Save style</button>
+            {!initialStyle && <button className="btn sm" onClick={() => setProps(DEFAULT_PROPERTIES)} title="Reset to defaults">Reset</button>}
+            <button className="btn sm" onClick={onCancel} disabled={saving}>Cancel</button>
+            <button className="btn primary sm" onClick={handleSave} disabled={!name.trim() || !!errors.length || saving}>
+              {saving ? 'Saving…' : initialStyle ? 'Save changes' : 'Save style'}
+            </button>
           </div>
         </div>
       </div>
