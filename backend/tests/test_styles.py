@@ -17,8 +17,52 @@ def test_create_and_list_styles(user_client):
     assert listed.json() == [record]
 
 
+def test_update_saved_style_in_place(user_client):
+    created = user_client.post('/api/styles', json={
+        'name': 'Original', 'description': 'Old note', 'source': GENERATED_SOURCE,
+        'classes': [class_payload()],
+    })
+    assert created.status_code == 201
+    original = created.json()
+    replacement = {'name': 'Renamed', 'description': 'New note', 'source': LEGACY_SOURCE}
+    updated = user_client.patch(f"/api/styles/{original['id']}", json=replacement)
+    assert updated.status_code == 200
+    record = updated.json()
+    assert {key: record[key] for key in replacement} == replacement
+    assert record['id'] == original['id']
+    assert record['classes'] == original['classes']
+    assert record['resolved_source'] != original['resolved_source']
+    assert user_client.get('/api/styles').json() == [record]
+
+
+def test_update_saved_style_can_clear_description(user_client):
+    created = user_client.post('/api/styles', json={
+        'name': 'Original', 'description': 'Old note', 'source': GENERATED_SOURCE,
+    })
+    assert created.status_code == 201
+    original = created.json()
+    url = f"/api/styles/{original['id']}"
+
+    unchanged = user_client.patch(url, json={'name': None, 'source': None})
+    assert unchanged.status_code == 200
+    assert unchanged.json()['description'] == 'Old note'
+
+    updated = user_client.patch(url, json={'description': None})
+    assert updated.status_code == 200
+    assert updated.json()['description'] is None
+    assert updated.json()['name'] == original['name']
+    assert updated.json()['source'] == original['source']
+    assert user_client.get(url).json() == updated.json()
+
+
+def test_update_missing_style_returns_404(user_client):
+    response = user_client.patch('/api/styles/does-not-exist', json={'name': 'Changed'})
+    assert response.status_code == 404
+
+
 def test_style_requires_auth(anonymous_client):
     assert anonymous_client.get('/api/styles').status_code == 401
+    assert anonymous_client.patch('/api/styles/whatever', json={'name': 'Changed'}).status_code == 401
 
 
 LEGACY_SOURCE = 'skinparam shadowing false\r\n\t'

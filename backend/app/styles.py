@@ -113,8 +113,10 @@ def update_style(style_id: str, payload: UpdateStyleRequest, user: dict = Depend
         ).fetchone()
     if not existing:
         raise HTTPException(status_code=404, detail='Style not found')
-    updates = payload.model_dump(exclude_none=True)
-    updates.pop('classes', None)
+    updates = payload.model_dump(exclude_none=True, exclude={'classes'})
+    # Unlike other nullable PATCH inputs, an explicitly cleared note is stored as NULL.
+    if 'description' in payload.model_fields_set:
+        updates['description'] = payload.description
     warnings: list[str] = []
     if payload.classes is not None:
         classes, warnings = _validate_request_classes(payload.classes)
