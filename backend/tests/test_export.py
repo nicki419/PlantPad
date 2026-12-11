@@ -1,6 +1,13 @@
+from contextlib import contextmanager
+import os
 from pathlib import Path
+import re
+import shutil
 from subprocess import CompletedProcess
+import tempfile
+from xml.etree import ElementTree
 import zipfile
+import zlib
 
 import pytest
 
@@ -222,4 +229,199 @@ def test_export_uses_project_default(admin_client, project_id, data_dir, monkeyp
     assert response.status_code == 200
     assert response.headers['x-plantuml-version'] == '1.2026.10'
     assert commands[0][3] == str(current)
+
+
+_PDF_TEST_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150" viewBox="0 0 300 150">'
+    b'<rect width="300" height="150" fill="white"/>'
+    b'<text x="20" y="40">hello</text></svg>'
+)
+
+
+def _pdf_bytes(response):
+    assert response.content
+    return response.content
+
+
+def _pdf_object_text(pdf):
+    assert pdf.startswith(b'%PDF-1.')
+    trailer = re.search(rb'startxref\s+(\d+)\s+%%EOF$', pdf.rstrip())
+    assert trailer is not None
+    xref = pdf[int(trailer[1]):]
+    assert re.match(rb'xref\s', xref) or re.match(
+        rb'\d+\s+\d+\s+obj\s*<<(?:(?!\bendobj\b|\bstream\b).)*?/Type\s*/XRef\b',
+        xref,
+        re.DOTALL,
+    )
+
+    # The page dictionaries can be inside Flate-compressed object streams.
+    objects = []
+    for stream in re.findall(rb'\bstream\r?\n(.*?)\r?\nendstream\b', pdf, re.DOTALL):
+        try:
+            objects.append(zlib.decompress(stream))
+        except zlib.error:
+            continue
+    return b'\n'.join(objects)
+
+
+def _pdf_page_boxes(pdf):
+    return [
+        tuple(float(value) for value in box.split())
+        for box in re.findall(rb'/MediaBox\s*\[([^\]]+)\]', _pdf_object_text(pdf))
+    ]
+
+
+def _pdf_page_count(pdf):
+    counts = re.findall(rb'/Type\s*/Pages\b[^>]*?/Count\s+(\d+)\b', _pdf_object_text(pdf))
+    assert len(counts) == 1
+    return int(counts[0])
+
+
+def _svg_dimensions(svg):
+    root = ElementTree.fromstring(svg)
+    return tuple(float(root.attrib[axis].removesuffix('px')) for axis in ('width', 'height'))
+
+
+def _pdf_page_dimensions(pdf):
+    [(x0, y0, x1, y1)] = _pdf_page_boxes(pdf)
+    return x1 - x0, y1 - y0
+
+
+def test_export_pdf_1to1_returns_diagram_sized_attachment(admin_client, project_id, monkeypatch):
+    monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', _PDF_TEST_SVG))
+    response = admin_client.post(
+        '/api/export/pdf-1to1',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo.puml'},
+    )
+
+    assert response.status_code == 200
+    assert response.headers['content-type'].startswith('application/pdf')
+    assert 'attachment; filename="demo.pdf"' in response.headers['content-disposition']
+    pdf = _pdf_bytes(response)
+    assert _pdf_page_count(pdf) == 1
+    assert _pdf_page_boxes(pdf) == [(0, 0, 300, 150)]
+
+
+def test_export_pdf_1to1_matches_svg_dimensions(admin_client, project_id, monkeypatch):
+    monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', _PDF_TEST_SVG))
+    params = {'project': project_id}
+    payload = {'source': '@startuml\n@enduml', 'filename': 'demo'}
+    svg = admin_client.post('/api/export/svg', params=params, json=payload)
+    assert svg.status_code == 200
+    expected = _svg_dimensions(svg.content)
+
+    response = admin_client.post('/api/export/pdf-1to1', params=params, json=payload)
+    assert response.status_code == 200
+    size = _pdf_page_dimensions(_pdf_bytes(response))
+    assert size == pytest.approx(expected, abs=0.05)
+    assert size != pytest.approx((595, 842), abs=0.05)
+    assert size != pytest.approx((612, 792), abs=0.05)
+
+
+@pytest.mark.parametrize(
+    ('attributes', 'box'),
+    [
+        (b'viewBox="0 0 400 200"', (0, 0, 400, 200)),
+        (b'width="100%" height="100%" viewBox="0 0 250 125"', (0, 0, 250, 125)),
+    ],
+    ids=['missing-dimensions', 'percentage-dimensions'],
+)
+def test_export_pdf_1to1_falls_back_to_viewbox(admin_client, project_id, monkeypatch, attributes, box):
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" ' + attributes + b'><rect width="20" height="10"/></svg>'
+    monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', svg))
+    response = admin_client.post(
+        '/api/export/pdf-1to1',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'demo'},
+    )
+
+    assert response.status_code == 200
+    pdf = _pdf_bytes(response)
+    assert _pdf_page_count(pdf) == 1
+    assert _pdf_page_boxes(pdf) == [box]
+
+
+@pytest.fixture
+def export_temp_contents(tmp_path, monkeypatch):
+    entries_at_exit = []
+    temporary_directory = tempfile.TemporaryDirectory
+
+    @contextmanager
+    def record_temp_contents(*args, **kwargs):
+        if kwargs.get('prefix') != 'plantpad-export-':
+            with temporary_directory(*args, **kwargs) as directory:
+                yield directory
+            return
+        with temporary_directory(*args, **kwargs, dir=tmp_path) as directory:
+            try:
+                yield directory
+            finally:
+                entries_at_exit.append(list(Path(directory).rglob('*')))
+
+    monkeypatch.setattr('app.export.tempfile.TemporaryDirectory', record_temp_contents)
+    return entries_at_exit
+
+
+@pytest.mark.parametrize(
+    ('svg', 'error', 'message'),
+    [
+        (
+            b'<svg width="100" height="50"><text fill="#33FF02">PlantUML</text>'
+            b'<text fill="#FF0000">Syntax Error?</text></svg>',
+            'PDF export failed',
+            'Syntax Error?',
+        ),
+        (b'<svg width="100" height="50"><oops', 'PDF export failed', 'Malformed'),
+        (b'', 'PlantUML export failed', 'non-empty export file'),
+        (b'<svg xmlns="http://www.w3.org/2000/svg"/>', 'PDF export failed', 'intrinsic size'),
+    ],
+    ids=['plantuml-error-svg', 'malformed-svg', 'empty-svg', 'sizeless-svg'],
+)
+def test_export_pdf_1to1_rejects_bad_svg_without_partial_output(
+    admin_client, project_id, monkeypatch, export_temp_contents, svg, error, message,
+):
+    monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', svg))
+    response = admin_client.post(
+        '/api/export/pdf-1to1',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'bad'},
+    )
+
+    assert response.status_code == 422
+    detail = response.json()['detail']
+    assert detail['error'] == error
+    assert detail['line'] is None
+    assert message in detail['details']
+    assert not response.content.startswith(b'%PDF')
+    [entries] = export_temp_contents
+    assert not any(path.suffix.lower() == '.pdf' for path in entries)
+
+
+def _resolve_jar() -> Path | None:
+    candidate = Path(os.environ.get('PLANTPAD_TEST_PLANTUML_JAR', settings.plantuml_jar_path))
+    if candidate.is_file() and shutil.which(settings.java_binary):
+        return candidate
+    return None
+
+
+_REAL_PLANTUML_JAR = _resolve_jar()
+
+
+@pytest.mark.skipif(_REAL_PLANTUML_JAR is None, reason='PlantUML jar (PLANTPAD_TEST_PLANTUML_JAR) not available')
+def test_export_pdf_1to1_matches_real_plantuml_svg(admin_client, project_id, monkeypatch, plantuml_jar):
+    # The registry prefers the dummy jar seeded at startup over the settings fallback.
+    plantuml_jar.unlink()
+    monkeypatch.setattr(settings, 'plantuml_jar_path', str(_REAL_PLANTUML_JAR))
+    params = {'project': project_id}
+    payload = {'source': '@startuml\nAlice -> Bob: hello\n@enduml', 'filename': 'demo'}
+    svg = admin_client.post('/api/export/svg', params=params, json=payload)
+    assert svg.status_code == 200, svg.text
+    expected = _svg_dimensions(svg.content)
+
+    response = admin_client.post('/api/export/pdf-1to1', params=params, json=payload)
+    assert response.status_code == 200, response.text
+    pdf = _pdf_bytes(response)
+    assert _pdf_page_count(pdf) == 1
+    assert _pdf_page_dimensions(pdf) == pytest.approx(expected, abs=0.05)
 
