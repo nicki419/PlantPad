@@ -1,6 +1,6 @@
 # PlantPad
 
-A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed styles, multi-user collaboration, and exports to SVG / PNG / PDF / LaTeX.
+A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed styles, multi-user collaboration, and exports to SVG / PNG / PDF / LaTeX, including a PDF mode whose page is exactly the diagram size.
 
 ![status](https://img.shields.io/badge/status-self--hosted-22c55e)
 ![python](https://img.shields.io/badge/backend-FastAPI-009688)
@@ -17,7 +17,7 @@ A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed 
 | **Styles** | Live Style Studio with ~90 controls across 8 sections (Global / Sequence / Class / Activity / Component / State / Use Case / Notes). Styles are PlantUML `<style>` sheets (CSS) plus the few settings only skinparams can express, generated from the visual form and editable as text. Color picker + hex input, swappable preview templates, optional auto-render. Built-in themes grouped by category (Serious / Stylish / Fun / Dark / Paper / Advanced). Fork any built-in into your own editable style. Per-file or **global** application, share via link or directly to a user. Named style classes can be applied per element. Guides: [style studio](docs/style-studio-guide.md) · [skinparam migration](docs/skinparam-migration.md) · [style classes](docs/style-classes-guide.md). |
 | **Multi-user** | Email/password and Google OAuth. Admin invites either as email-only (recipient picks Google or sets a password on accept) or with a starter password. Pending-invite manager: copy link, resend, cancel. Per-project member roles (owner / editor / viewer) with collab notification emails. Per-user storage with admin-side storage panel. |
 | **Profile** | Gravatar avatar with optional custom URL. Create-password (for Google-only accounts), change-password, forgot-password (signed reset link, 30 min TTL). Sign-in-method chips. |
-| **Exports** | SVG, PNG (Cairo), PDF (XeTeX), and PGF/TikZ `.tex`. Global style is bundled into the exported source. |
+| **Exports** | SVG, PNG (Cairo), PDF (XeTeX), **PDF (1:1 diagram size)** — a vector PDF whose page matches the diagram's own dimensions — and PGF/TikZ `.tex`. Global style is bundled into the exported source. Sizing and caveats: [docs/pdf-1to1-export.md](docs/pdf-1to1-export.md). |
 | **MCP server** | stdio [Model Context Protocol](https://modelcontextprotocol.io) server so agents can list/create/delete projects, files and folders and render diagrams. Python package in [`mcp_server/`](mcp_server/README.md). |
 
 ## Stack
@@ -72,7 +72,7 @@ plantpad/
 │       ├── workspace.py    per-project diagram tree, file CRUD, version history
 │       ├── renderer.py     PlantUML SVG rendering + sanitizer for deprecated skinparams
 │       ├── plantuml_versions.py  PlantUML jar registry, resolution and admin API
-│       ├── export.py       SVG/PNG/PDF/TikZ export pipeline
+│       ├── export.py       SVG/PNG/PDF/1:1-PDF/TikZ export pipeline
 │       ├── database.py     SQLite schema + idempotent migrations
 │       ├── config.py       Pydantic settings (env-driven)
 │       ├── security.py     workspace path resolution + extension allow-list

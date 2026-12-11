@@ -7,6 +7,15 @@ Newest first.
 
 ### Added
 
+- **PDF export at 1:1 diagram size** — the new `pdf-1to1` export mode
+  (**PDF (1:1 diagram size)** in Export Studio, `POST /api/export/pdf-1to1`)
+  takes PlantUML's SVG output and paints it into a vector PDF whose page is
+  exactly the diagram's size: 1 SVG px = 1 PDF pt, with `pt`/`pc`/`in`/`cm`/`mm`
+  honoured and the `viewBox` used when `width`/`height` are missing or
+  percentage-based. A 115 × 122 px diagram becomes a single 115 × 122 pt page
+  with embedded fonts and no raster images. The existing `pdf` mode keeps its
+  historical page size. Sizing, validation and caveats:
+  [docs/pdf-1to1-export.md](docs/pdf-1to1-export.md).
 - **MCP service container and public tunnel exposure** — the image now builds an
   `mcp` target and `docker-compose.host.yml` runs it as `plantpad-mcp`: streamable
   HTTP on port 3100, **no published port**, reachable only through the Cloudflare
