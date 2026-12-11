@@ -27,6 +27,7 @@ import { ProjectsLanding } from './components/projects/ProjectsLanding';
 import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
+import { isDownloadableSource } from './lib/download';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
 import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
 import { loadSettings, saveSettings, loadPlantumlChoice, savePlantumlChoice, type PlantPadSettings } from './settings';
@@ -801,8 +802,11 @@ export function App() {
     }
   };
 
+  const activeFileDownloadable = !!activeTab && isDownloadableSource(activeTab.name);
+
   const handleDownloadNode = (node: FileNode) => {
     if (!activeProject || downloadingKey) return;
+    if (node.type === 'file' && !isDownloadableSource(node.name)) return;
     const fallbackName = node.type === 'folder' ? `${downloadSafeName(node.name)}.zip` : downloadSafeName(node.name);
     void runDownload(
       `${node.type}:${node.path}`,
@@ -813,7 +817,7 @@ export function App() {
 
   const handleDownloadFile = () => {
     const visit = workspaceVisitRef.current;
-    if (!activeProject || !activeTab || downloadingKey || visit?.projectId !== activeProject.id) return;
+    if (!activeProject || !activeTab || !activeFileDownloadable || downloadingKey || visit?.projectId !== activeProject.id) return;
     const path = activeTab.path;
     const content = documents[path] ?? '';
     void runDownload(
@@ -1020,7 +1024,9 @@ export function App() {
     { id: 'new-folder', label: 'New Folder', onRun: handleNewFolder },
     { id: 'save', label: 'Save', kbd: '⌘S', onRun: handleSave },
     { id: 'export', label: 'Export…', kbd: '⌘E', onRun: () => openExport() },
-    { id: 'download-file', label: 'Download current file', onRun: handleDownloadFile },
+    ...(activeFileDownloadable
+      ? [{ id: 'download-file', label: 'Download current file', onRun: handleDownloadFile }]
+      : []),
     { id: 'download-project', label: 'Download project (.zip)', onRun: () => handleDownloadProject() },
     { id: 'templates', label: 'Browse Templates', onRun: () => setShowTemplates(true) },
     { id: 'style', label: 'Style Assistant', onRun: () => setShowStyle(true) },
@@ -1052,6 +1058,7 @@ export function App() {
         onDownloadProject={() => handleDownloadProject()}
         downloadBusy={!!downloadingKey}
         hasActiveFile={!!activeTab}
+        canDownloadFile={activeFileDownloadable}
         hasProject={!!activeProject}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode(d => !d)}

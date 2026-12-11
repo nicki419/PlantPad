@@ -181,6 +181,7 @@ interface HeaderProps {
   /** True while any download request is in flight. */
   downloadBusy?: boolean;
   hasActiveFile: boolean;
+  canDownloadFile: boolean;
   hasProject?: boolean;
   darkMode: boolean;
   onToggleDark: () => void;
@@ -192,7 +193,7 @@ interface HeaderProps {
 export function Header({
   renderMode, onRenderModeChange, onOpenExport, onExportFormat, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenProjectSettings, onOpenAdminStorage,
   sidebarVisible, onToggleSidebar,
-  onNewFile, onNewFolder, onSave, onFormat, onDownloadFile, onDownloadProject, downloadBusy, hasActiveFile, hasProject,
+  onNewFile, onNewFolder, onSave, onFormat, onDownloadFile, onDownloadProject, downloadBusy, hasActiveFile, canDownloadFile, hasProject,
   darkMode, onToggleDark, onQuickAction,
   onOpenProfile, currentUser,
 }: HeaderProps) {
@@ -248,7 +249,7 @@ export function Header({
     { sep: true },
     { label: 'Export', kbd: '⌘E', submenu: exportItems, disabled: !hasActiveFile },
     { sep: true },
-    { label: 'Download file', onClick: onDownloadFile, disabled: !hasActiveFile || !!downloadBusy },
+    { label: 'Download file', onClick: onDownloadFile, disabled: !canDownloadFile || !!downloadBusy },
     { label: 'Download project (.zip)', onClick: onDownloadProject, disabled: !hasProject || !!downloadBusy },
   ];
 

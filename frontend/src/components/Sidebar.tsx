@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { isDownloadableSource } from '../lib/download';
 import type { FileNode } from '../types';
 import { Icon } from './Icon';
 
@@ -112,7 +113,9 @@ function TreeNode({ node, activePath, downloadingKey, onPick, onRename, onDuplic
         <Icon name="fileText" size={13} /> {node.name}
       </button>
       <span className="tree-actions">
-        <DownloadButton node={node} downloading={downloading} onDownload={onDownload} />
+        {isDownloadableSource(node.name) && (
+          <DownloadButton node={node} downloading={downloading} onDownload={onDownload} />
+        )}
         <button className="tree-action" title="Rename" onClick={() => onRename(node)}><Icon name="edit" size={11} /></button>
         <button className="tree-action" title="Duplicate" onClick={() => onDuplicate(node)}><Icon name="copy" size={11} /></button>
         <button className="tree-action danger" title="Delete" onClick={() => onDelete(node)}><Icon name="trash" size={11} /></button>
