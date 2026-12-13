@@ -58,6 +58,8 @@ Newest first.
 
 ### Fixed
 
+- **PDF export at 1:1 diagram size** now keeps the highlight backgrounds on
+  added and removed text.
 - **`docker compose build plantpad` built the MCP image instead of the web app** —
   the MCP stage was added as the Dockerfile's last stage, and a `build: .` block
   without `target:` builds the last stage, so the next `up` replaced the live web
