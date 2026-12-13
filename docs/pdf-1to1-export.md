@@ -70,10 +70,10 @@ unchanged as PDF points.
 - **72 DPI unit assumption.** A 115 px wide diagram is 115 pt (about 40.6 mm)
   wide here. A browser drawing the same SVG at CSS 96 DPI renders it 1/3
   larger physically; use the regular export modes if that is what you need.
-- **CairoSVG is the renderer, not a browser.** SVG features CairoSVG does not
-  implement (for example SVG filters) are ignored or approximated. PlantUML's
-  normal diagram output — rectangles, paths, text and embedded fonts — is fully
-  vector.
+- **CairoSVG is the renderer, not a browser.** PlantUML draws creole
+  `<back:#rrggbb>` text highlights as an SVG filter that CairoSVG cannot paint.
+  PlantPad first turns that filter into a background rectangle, so the
+  highlights survive in PNG, PDF and 1:1 PDF exports.
 - **Text fitting is the same pass as PNG and the regular PDF mode.**
   CairoSVG ignores SVG `textLength`/`lengthAdjust`, so PlantPad rewrites labels
   that are wider than the width PlantUML reserved: slight overflow is
@@ -89,5 +89,5 @@ unchanged as PDF points.
 - **`options.scale` does not apply.** It is a PNG-only option; the 1:1 mode is
   fixed at the diagram's intrinsic size.
 
-The historical **PDF document** mode is unchanged: it still paints the SVG at
-its previous size (SVG pixels × 0.75) rather than at 1:1.
+The historical **PDF document** mode keeps its previous page size (SVG pixels
+× 0.75) rather than painting at 1:1.

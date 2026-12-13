@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException
 import cairosvg
 
-from . import svg_pdf
+from . import svg_highlight, svg_pdf
 from .config import settings
 from .fonts import align_font_families
 from .models import ExportRequest
@@ -125,6 +125,7 @@ def export_diagram(
         if export_kind in {'png', 'pdf', 'pdf-1to1'}:
             # CairoSVG ignores textLength/lengthAdjust, so enforce the fit before painting.
             content = contain_text(content)
+            content = svg_highlight.bake_highlight_backgrounds(content)
         if export_kind == 'pdf-1to1':
             try:
                 content, _ = svg_pdf.svg_to_pdf(content)

@@ -303,6 +303,29 @@ def test_export_pdf_1to1_returns_diagram_sized_attachment(admin_client, project_
     assert _pdf_page_boxes(pdf) == [(0, 0, 300, 150)]
 
 
+def test_export_pdf_1to1_keeps_creole_text_highlights(admin_client, project_id, monkeypatch):
+    svg = (Path(__file__).parent / 'fixtures/svg_highlight/creole-back-mixed.svg').read_bytes()
+    monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', svg))
+    response = admin_client.post(
+        '/api/export/pdf-1to1',
+        params={'project': project_id},
+        json={'source': '@startuml\n@enduml', 'filename': 'highlights'},
+    )
+
+    assert response.status_code == 200, response.text
+    pdf = _pdf_bytes(response)
+    assert _pdf_page_count(pdf) == 1
+    assert _pdf_page_boxes(pdf) == [(0, 0, *_svg_dimensions(svg))]
+
+    streams = _pdf_object_text(pdf)
+    floods = ElementTree.fromstring(svg).findall('.//{*}feFlood')
+    assert len(floods) == 2
+    for flood in floods:
+        rgb = bytes.fromhex(flood.attrib['flood-color'].removeprefix('#'))
+        operands = ' '.join(f'{channel / 255:.6f}'.rstrip('0').rstrip('.') for channel in rgb)
+        assert re.search(rb'(?<!\S)' + re.escape(operands.encode()) + rb' rg\b', streams)
+
+
 def test_export_pdf_1to1_matches_svg_dimensions(admin_client, project_id, monkeypatch):
     monkeypatch.setattr('subprocess.run', _fake_run_writing('.svg', _PDF_TEST_SVG))
     params = {'project': project_id}
