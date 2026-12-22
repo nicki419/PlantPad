@@ -9,6 +9,9 @@ interface Props {
   onToggleDark: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
+  onOpenDocs?: () => void;
+  onOpenProjects?: () => void;
+  subtitle?: string;
   children?: ReactNode;
 }
 
@@ -17,7 +20,10 @@ interface Props {
  * File / Edit / Templates menus are workspace-scoped and stay out of here.
  * Settings lives inside the account menu, like it does in the workspace header.
  */
-export function OverviewHeader({ user, darkMode, onToggleDark, onOpenProfile, onOpenSettings }: Props) {
+export function OverviewHeader({
+  user, darkMode, onToggleDark, onOpenProfile, onOpenSettings,
+  onOpenDocs, onOpenProjects, subtitle,
+}: Props) {
   const [accountOpen, setAccountOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -52,9 +58,15 @@ export function OverviewHeader({ user, darkMode, onToggleDark, onOpenProfile, on
     <header className="hdr projects-hdr">
       <div className="hdr-brand">
         <div className="hdr-logo">P</div>
-        <div className="hdr-name">PlantPad<small>projects</small></div>
+        <div className="hdr-name">PlantPad<small>{subtitle ?? 'projects'}</small></div>
       </div>
       <div className="hdr-spacer" />
+      {onOpenProjects && (
+        <button className="btn sm" onClick={onOpenProjects}>Projects</button>
+      )}
+      {onOpenDocs && (
+        <button className="btn sm" onClick={onOpenDocs}>Docs</button>
+      )}
       <button
         className={`btn sm icon${darkMode ? ' active' : ''}`}
         title="Toggle dark mode"

@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 export type Route =
   | { kind: 'overview' }
   | { kind: 'workspace'; id: number }
+  | { kind: 'docs'; slug: string | null }
   | { kind: 'invite' }
   | { kind: 'reset' }
   | { kind: 'notfound' };
@@ -28,6 +29,9 @@ export function parseRoute(pathname: string): Route {
   if (path === '/' || path === '/projects') return { kind: 'overview' };
   const workspace = /^\/projects\/(\d+)$/.exec(path);
   if (workspace) return { kind: 'workspace', id: Number(workspace[1]) };
+  if (path === '/docs') return { kind: 'docs', slug: null };
+  const docs = /^\/docs\/([a-z0-9][a-z0-9-]*)$/.exec(path);
+  if (docs) return { kind: 'docs', slug: docs[1] };
   if (path === '/accept-invite') return { kind: 'invite' };
   if (path === '/reset-password') return { kind: 'reset' };
   return { kind: 'notfound' };
@@ -37,7 +41,12 @@ export function projectPath(id: number): string {
   return `/projects/${id}`;
 }
 
+export function docsPath(slug?: string | null): string {
+  return slug ? `${DOCS_PATH}/${encodeURIComponent(slug)}` : DOCS_PATH;
+}
+
 export const OVERVIEW_PATH = '/projects';
+export const DOCS_PATH = '/docs';
 
 /**
  * Push (or replace) a client route and notify the router hook. No server

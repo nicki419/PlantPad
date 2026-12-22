@@ -80,7 +80,7 @@ export function NewItemDialog({ mode, tree, initialFolder, onConfirm, onCancel }
                 autoComplete="off"
                 spellCheck={false}
               />
-              {isFile && <span className="new-item-ext">.puml</span>}
+              {isFile && !/\.[^/.]+$/.test(name.trim()) && <span className="new-item-ext">.puml</span>}
             </div>
           </label>
 

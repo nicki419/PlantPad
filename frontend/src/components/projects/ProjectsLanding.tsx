@@ -22,12 +22,13 @@ interface Props {
   onRename: (id: number, name: string) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
   onArchive: (id: number, archived: boolean) => Promise<void>;
+  onOpenDocs?: () => void;
 }
 
 /** Full-page landing view: slim header + projects overview + account/settings modals. */
 export function ProjectsLanding({
   projects, status, error, notice, settings, darkMode, onToggleDark, onSettingsChange,
-  onRetry, onOpen, onCreate, onRename, onDelete, onArchive,
+  onRetry, onOpen, onCreate, onRename, onDelete, onArchive, onOpenDocs,
 }: Props) {
   const { user } = useAuth();
   const [showSettings, setShowSettings] = useState(false);
@@ -41,6 +42,7 @@ export function ProjectsLanding({
         onToggleDark={onToggleDark}
         onOpenProfile={() => setShowProfile(true)}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenDocs={onOpenDocs}
       />
       <ProjectsOverviewPage
         projects={projects}

@@ -14,6 +14,8 @@ import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { EditorPane, type EditorPaneHandle } from './components/EditorPane';
 import { PreviewPane } from './components/PreviewPane';
+import { MarkdownPane } from './components/MarkdownPane';
+import { DocsPage } from './components/DocsPage';
 import { ExportModal } from './components/ExportModal';
 import { StyleAssistant } from './components/StyleAssistant';
 import { TemplateGallery } from './components/TemplateGallery';
@@ -28,8 +30,9 @@ import { Toast, type Notice } from './components/Toast';
 import { applyStylePreset, type StylePreset } from './editor/styleBlocks';
 import { formatPlantUml } from './lib/plantumlFormatter';
 import { isDownloadableSource } from './lib/download';
+import { isMarkdownPath } from './lib/markdown';
 import { isFindShortcut, isNativeFindTarget } from './lib/findShortcut';
-import { useRoute, navigate, projectPath, OVERVIEW_PATH } from './lib/router';
+import { useRoute, navigate, projectPath, OVERVIEW_PATH, DOCS_PATH } from './lib/router';
 import { loadSettings, saveSettings, loadPlantumlChoice, savePlantumlChoice, type PlantPadSettings } from './settings';
 import type { DiagramTemplate } from './editor/templates';
 import type { DialogProps, FileNode, OpenTab, PaneMode, Project, RenderMode } from './types';
@@ -38,6 +41,13 @@ import type { ExportFormat, ExportOptions, PlantumlVersionsResponse, WorkspaceDo
 function minimalPlantUml(path: string): string {
   const title = path.split('/').pop()?.replace(/\.[^.]+$/, '') || 'diagram';
   return `@startuml ${title}\ntitle ${title}\n\nAlice -> Bob: hello\n\n@enduml`;
+}
+
+function minimalMarkdown(path: string): string {
+  const stem = path.split('/').pop()?.replace(/\.(?:md|markdown)$/i, '') ?? '';
+  const words = stem.replace(/[-_]+/g, ' ').trim();
+  const heading = words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Document';
+  return `# ${heading}\n\n`;
 }
 
 function normalizeDiagramPath(rawPath: string): string {
@@ -116,6 +126,7 @@ export function App() {
   const activeTab = workspaceProjectId === activeProject?.id
     ? openTabs.find(t => t.id === activeTabId) ?? null
     : null;
+  const activeMarkdown = !!activeTab && isMarkdownPath(activeTab.path);
   const tabStripRef = useRef<HTMLDivElement | null>(null);
 
   // The tab strip scrolls horizontally once the tabs outgrow the pane; keep the
@@ -644,7 +655,7 @@ export function App() {
     setNewItemMode(null);
     if (!activeProject) return;
     if (mode === 'file') {
-      const content = minimalPlantUml(path);
+      const content = isMarkdownPath(path) ? minimalMarkdown(path) : minimalPlantUml(path);
       try {
         await createFile(path, content, activeProject.id);
         setSavedDocuments(s => ({ ...s, [path]: content }));
@@ -850,6 +861,11 @@ export function App() {
   const renderPath = activeTab?.path;
   useEffect(() => {
     if (!renderPath || projectId === undefined) return;
+    // Markdown files are rendered by MarkdownViewer, never sent to PlantUML.
+    if (isMarkdownPath(renderPath)) {
+      setRendering(false);
+      return;
+    }
     const path = renderPath;
     const filename = path.split('/').pop() ?? 'diagram.puml';
 
@@ -986,6 +1002,18 @@ export function App() {
   if (authEnabled && authLoading) return <div className="app-loading">Loading…</div>;
   if (authEnabled && !user) return <LoginPage />;
 
+  if (route.kind === 'docs') {
+    return (
+      <DocsPage
+        slug={route.slug}
+        settings={settings}
+        darkMode={darkMode}
+        onToggleDark={() => setDarkMode(d => !d)}
+        onSettingsChange={handleSettingsChange}
+      />
+    );
+  }
+
   if (route.kind !== 'workspace') {
     return (
       <ProjectsLanding
@@ -1003,6 +1031,7 @@ export function App() {
         onRename={handleRenameProjectById}
         onDelete={handleDeleteProjectById}
         onArchive={handleArchiveProject}
+        onOpenDocs={() => navigate(DOCS_PATH)}
       />
     );
   }
@@ -1048,6 +1077,7 @@ export function App() {
         onOpenSettings={() => setShowSettings(true)}
         onOpenProjectSettings={activeProject ? () => setShowProjectSettings(true) : undefined}
         onOpenAdminStorage={user?.role === 'admin' ? () => setShowAdminStorage(true) : undefined}
+        onOpenDocs={() => navigate(DOCS_PATH)}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={() => setSidebarVisible(v => !v)}
         onNewFile={handleNewFile}
@@ -1120,18 +1150,27 @@ export function App() {
               onMaximize={() => setPaneMode(m => m === 'editor' ? 'split' : 'editor')}
             />
             <div className="split-handle" onMouseDown={handleSplitMouseDown} onDoubleClick={() => setSplitPercent(50)} />
-            <PreviewPane
-              result={renderResult}
-              rendering={rendering}
-              onOpenExport={() => openExport()}
-              maximized={paneMode === 'preview'}
-              onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
-              renderMode={renderMode}
-              onManualRender={handleManualRender}
-              {...plantumlSelectProps}
-              plantumlVersion={plantumlChoice}
-              onPlantumlVersionChange={handlePlantumlChoice}
-            />
+            {activeMarkdown ? (
+              <MarkdownPane
+                source={source}
+                path={activeTab?.path ?? ''}
+                maximized={paneMode === 'preview'}
+                onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
+              />
+            ) : (
+              <PreviewPane
+                result={renderResult}
+                rendering={rendering}
+                onOpenExport={() => openExport()}
+                maximized={paneMode === 'preview'}
+                onMaximize={() => setPaneMode(m => m === 'preview' ? 'split' : 'preview')}
+                renderMode={renderMode}
+                onManualRender={handleManualRender}
+                {...plantumlSelectProps}
+                plantumlVersion={plantumlChoice}
+                onPlantumlVersionChange={handlePlantumlChoice}
+              />
+            )}
           </div>
         </main>
       </div>

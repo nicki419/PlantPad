@@ -170,6 +170,7 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onOpenProjectSettings?: () => void;
   onOpenAdminStorage?: () => void;
+  onOpenDocs?: () => void;
   sidebarVisible: boolean;
   onToggleSidebar: () => void;
   onNewFile: () => void;
@@ -191,7 +192,7 @@ interface HeaderProps {
 }
 
 export function Header({
-  renderMode, onRenderModeChange, onOpenExport, onExportFormat, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenProjectSettings, onOpenAdminStorage,
+  renderMode, onRenderModeChange, onOpenExport, onExportFormat, onOpenStyle, onOpenTemplates, onOpenSettings, onOpenProjectSettings, onOpenAdminStorage, onOpenDocs,
   sidebarVisible, onToggleSidebar,
   onNewFile, onNewFolder, onSave, onFormat, onDownloadFile, onDownloadProject, downloadBusy, hasActiveFile, canDownloadFile, hasProject,
   darkMode, onToggleDark, onQuickAction,
@@ -265,6 +266,7 @@ export function Header({
   ];
 
   const helpItems: MenuItemDef[] = [
+    ...(onOpenDocs ? [{ label: 'Documentation', onClick: onOpenDocs } as MenuItemDef] : []),
     { label: 'PlantUML Language Guide', onClick: () => window.open('https://plantuml.com/guide', '_blank') },
     { label: 'PlantUML Cheat Sheet', onClick: () => window.open('https://plantuml.com/sitemap-language-specification', '_blank') },
   ];
