@@ -110,6 +110,13 @@ commercial candidates (Aspose.PDF/Words/Slides, Spire.PDF/Doc/Presentation)
 are absent from `backend/requirements.txt` and must not be introduced by format
 implementations.
 
+The ODP mapping, theme and failure modes built on odfdo are documented in
+`docs/odp-export.md`.  Implementation note: odfdo's presentation template is
+used for the package skeleton; paragraph, text, list and graphic styles must be
+inserted as automatic styles (into `content.xml`) because LibreOffice Impress
+ignores common paragraph/text/list styles in `styles.xml` for presentation
+text.
+
 ## Runtime and packaging notes
 
 - Project runtime: Python 3.13 in `Dockerfile`/CI (`backend/requirements.txt`),

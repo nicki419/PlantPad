@@ -11,7 +11,6 @@ from app.document_export import (
     MIME_TYPES,
     Document,
     DocumentExportError,
-    ExportNotImplementedError,
     ExportResult,
     InvalidDocumentError,
     UnsupportedFormatError,
@@ -75,15 +74,6 @@ def test_registered_formats_and_mime_types():
     spec = format_spec(" PDF ")
     assert (spec.name, spec.extension, spec.media_type) == ("pdf", ".pdf", "application/pdf")
     assert format_spec(".docx").name == "docx"
-
-
-@pytest.mark.parametrize("fmt", ["odp"])
-def test_stubs_raise_not_implemented(fmt):
-    with pytest.raises(ExportNotImplementedError) as excinfo:
-        exportDocument("# Hello", fmt)
-    assert isinstance(excinfo.value, NotImplementedError)
-    assert excinfo.value.format == fmt
-    assert fmt.upper() in str(excinfo.value)
 
 
 def test_stub_modules_expose_contract():
