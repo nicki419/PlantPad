@@ -74,7 +74,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           <Avatar
             email={user.email}
             nickname={user.display_name}
-            gravatarUrl={user.avatar_url ?? undefined}
+            avatarUrl={user.avatar_url ?? undefined}
             size={64}
             className="profile-avatar-img"
             inline

@@ -1,66 +1,45 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { resolveAvatar } from '../lib/gravatar';
 
 interface AvatarProps {
   email: string;
-  gravatarUrl?: string;
+  /** Optional custom avatar URL; when blank, Gravatar is used for the email. */
+  avatarUrl?: string;
   nickname?: string | null;
   size?: number;
   onClick?: () => void;
   title?: string;
   className?: string;
-  /** Render as a non-interactive div (for embedding inside a parent button) */
+  /** Render as a non-interactive span (for embedding inside a parent button) */
   inline?: boolean;
 }
 
-const gravatarCache = new Map<string, string>();
-
-async function computeGravatarUrl(email: string, size: number): Promise<string> {
-  const key = email.trim().toLowerCase();
-  const cached = gravatarCache.get(key);
-  if (cached) return `${cached}?d=mp&s=${size * 2}`;
-  const bytes = new TextEncoder().encode(key);
-  const hashBuf = await crypto.subtle.digest('SHA-256', bytes);
-  const hash = Array.from(new Uint8Array(hashBuf))
-    .map(b => b.toString(16).padStart(2, '0')).join('');
-  const url = `https://www.gravatar.com/avatar/${hash}`;
-  gravatarCache.set(key, url);
-  return `${url}?d=mp&s=${size * 2}`;
-}
-
 export function Avatar({
-  email, gravatarUrl, nickname, size = 30,
+  email, avatarUrl, nickname, size = 30,
   onClick, title, className = 'avatar-img', inline = false,
 }: AvatarProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const [computedUrl, setComputedUrl] = useState<string | null>(null);
-  const initial = ((nickname?.trim() || email) || '?').charAt(0).toUpperCase();
+  // Track the URL that failed so a new email/avatar URL automatically retries.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const model = resolveAvatar({ email, avatarUrl, nickname, size });
+  const src = model.src && model.src !== failedUrl ? model.src : null;
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!gravatarUrl && email) {
-      computeGravatarUrl(email, size).then(url => {
-        if (!cancelled) setComputedUrl(url);
-      }).catch(() => {});
-    }
-    return () => { cancelled = true; };
-  }, [email, size, gravatarUrl]);
-
-  const effectiveUrl = gravatarUrl ?? computedUrl;
-  const content = effectiveUrl && !imgFailed ? (
+  const content = src ? (
     <img
-      src={effectiveUrl}
-      alt={initial}
+      src={src}
+      alt={model.initial}
+      referrerPolicy="no-referrer"
+      decoding="async"
       style={{ width: '100%', height: '100%', borderRadius: '50%', display: 'block', objectFit: 'cover' }}
-      onError={() => setImgFailed(true)}
+      onError={() => setFailedUrl(src)}
     />
-  ) : initial;
+  ) : model.initial;
 
   if (inline) {
     return (
       <span
         className={className}
         style={{ width: size, height: size, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: '50%', flexShrink: 0 }}
-        title={title ?? email}
+        title={title ?? model.title}
         aria-hidden="true"
       >
         {content}
@@ -73,7 +52,7 @@ export function Avatar({
       className={className}
       style={{ width: size, height: size, padding: 0, overflow: 'hidden' }}
       onClick={onClick}
-      title={title ?? email}
+      title={title ?? model.title}
     >
       {content}
     </button>

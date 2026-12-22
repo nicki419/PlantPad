@@ -262,7 +262,7 @@ function UsersTab() {
             <tr key={u.id}>
               <td>
                 <div className="user-cell">
-                  <Avatar email={u.email} nickname={u.display_name} gravatarUrl={u.avatar_url ?? undefined} size={28} inline className="user-avatar-img" />
+                  <Avatar email={u.email} nickname={u.display_name} avatarUrl={u.avatar_url ?? undefined} size={28} inline className="user-avatar-img" />
                   <div className="user-cell-text">
                     <strong>{u.display_name || u.email}</strong>
                     {u.display_name && <small>{u.email}</small>}
@@ -352,7 +352,7 @@ function StorageTab() {
                 <td>
                   <div className="user-cell">
                     {u.email
-                      ? <Avatar email={u.email} nickname={u.display_name} gravatarUrl={undefined} size={28} inline className="user-avatar-img" />
+                      ? <Avatar email={u.email} nickname={u.display_name} avatarUrl={undefined} size={28} inline className="user-avatar-img" />
                       : <span className="user-avatar-fallback">?</span>}
                     <div className="user-cell-text">
                       <strong>{u.display_name || u.email || `User ${u.user_id}`}</strong>

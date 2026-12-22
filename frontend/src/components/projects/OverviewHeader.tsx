@@ -87,7 +87,7 @@ export function OverviewHeader({
             <Avatar
               email={user.email}
               nickname={user.display_name}
-              gravatarUrl={user.avatar_url ?? undefined}
+              avatarUrl={user.avatar_url ?? undefined}
               size={24}
               inline
             />

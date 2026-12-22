@@ -354,7 +354,7 @@ export function Header({
             <Avatar
               email={currentUser.email}
               nickname={currentUser.display_name}
-              gravatarUrl={currentUser.avatar_url ?? undefined}
+              avatarUrl={currentUser.avatar_url ?? undefined}
               size={24}
               inline
             />

@@ -70,6 +70,15 @@ Newest first.
 
 ### Fixed
 
+- **Gravatar avatars now resolve** — the avatar component hashed the email with
+  SHA-256 (via async `crypto.subtle`), so every Gravatar URL pointed at a
+  non-existent hash and registered users always got the default silhouette.
+  Avatars now compute the required MD5 of the trimmed, lowercased email
+  synchronously (no secure-context dependency), request
+  `https://secure.gravatar.com/avatar/<hash>?d=mp&s=<2×size>` with
+  `referrerPolicy="no-referrer"`, and fall back to the local initial when the
+  email is blank or the image fails to load. Tests cover RFC 1321 MD5 vectors,
+  Gravatar URL generation/normalization, and the local fallback.
 - **PDF export at 1:1 diagram size** now keeps the highlight backgrounds on
   added and removed text.
 - **`docker compose build plantpad` built the MCP image instead of the web app** —
