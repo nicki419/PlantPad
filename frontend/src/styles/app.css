@@ -813,3 +813,36 @@ body.dark :is(.project-menu-item.danger, .project-dialog-error, .project-setting
 .preview-version-control { display: flex; align-items: center; gap: 4px; }
 .project-settings-hint { color: var(--text-3); font-size: 11px; }
 .project-plantuml-field .field-label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.markdown-viewer {
+  min-width: 0;
+  padding: 1rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+.markdown-viewer :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.25em 0 .5em;
+  line-height: 1.25;
+}
+.markdown-viewer :is(h1, h2) { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+.markdown-viewer :is(p, ul, ol, blockquote, pre, table, hr) { margin: 0 0 1em; }
+.markdown-viewer > :first-child { margin-top: 0; }
+.markdown-viewer > :last-child { margin-bottom: 0; }
+.markdown-viewer :is(ul, ol) { padding-inline-start: 1.75em; }
+.markdown-viewer li > :is(ul, ol) { margin-bottom: 0; }
+.markdown-viewer a[href] { color: var(--accent); text-underline-offset: .15em; }
+.markdown-viewer blockquote { padding-inline: 1em; border-inline-start: 3px solid var(--border); color: var(--text-2); }
+.markdown-viewer blockquote > :last-child { margin-bottom: 0; }
+.markdown-viewer code { padding: .15em .35em; border-radius: 4px; background: var(--bg); font: .9em var(--font-mono); }
+.markdown-viewer pre { overflow: auto; padding: .8em 1em; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.markdown-viewer pre code { padding: 0; background: none; line-height: 1.5; }
+.markdown-viewer table { border-collapse: collapse; }
+.markdown-viewer :is(th, td) { padding: .4em .75em; border: 1px solid var(--border); }
+.markdown-viewer th { background: var(--bg); }
+.markdown-viewer img { max-width: 100%; height: auto; }
+.markdown-viewer hr { border: 0; border-top: 1px solid var(--border); }
+.markdown-viewer .markdown-viewer-fallback { color: var(--text-2); }
