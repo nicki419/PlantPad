@@ -77,7 +77,7 @@ def test_registered_formats_and_mime_types():
     assert format_spec(".docx").name == "docx"
 
 
-@pytest.mark.parametrize("fmt", ["docx", "odp"])
+@pytest.mark.parametrize("fmt", ["odp"])
 def test_stubs_raise_not_implemented(fmt):
     with pytest.raises(ExportNotImplementedError) as excinfo:
         exportDocument("# Hello", fmt)
