@@ -13,6 +13,7 @@ from .auth import COOKIE_NAME, CSRF_COOKIE_NAME, CSRF_HEADER, get_current_user
 from .auth import router as auth_router
 from .config import settings
 from .database import ensure_default_project, init_db
+from .document_export_api import router as document_export_router
 from .plantuml_versions import (
     admin_router as plantuml_admin_router,
     public_router as plantuml_public_router,
@@ -51,6 +52,7 @@ app = FastAPI(
 )
 app.include_router(admin_router)
 app.include_router(auth_router)
+app.include_router(document_export_router)
 app.include_router(plantuml_admin_router)
 app.include_router(plantuml_public_router)
 app.include_router(projects_router)

@@ -1,3 +1,5 @@
+import { documentTitle } from '../lib/documentExport';
+import { DocumentDownloadControl } from './DocumentDownloadControl';
 import { MarkdownViewer } from './MarkdownViewer';
 
 interface MarkdownPaneProps {
@@ -15,6 +17,7 @@ export function MarkdownPane({ source, path, maximized, onMaximize }: MarkdownPa
         <span className="status-pill"><span className="dot" /> Markdown preview</span>
         <span className="preview-meta markdown-pane-path" title={path}>{path}</span>
         <span className="spacer" />
+        <DocumentDownloadControl source={source} title={documentTitle(source, path)} filename={path} />
         <button
           className="btn sm icon"
           title={maximized ? 'Restore split' : 'Maximize preview'}

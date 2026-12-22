@@ -607,6 +607,12 @@ body.dark .google-btn, body.dark .microsoft-btn { background: #f8f9fa; }
 .sc-preview-svg svg { display: block; max-width: 100%; height: auto; background: #fff; border: 1px solid var(--border); padding: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
 
 /* ===== Download actions ===== */
+.doc-download { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.doc-download label { font-size: 11px; }
+.doc-download select { max-width: 100%; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+.doc-download select:focus-visible, .doc-download-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.doc-download-error { flex: 0 0 100%; font-size: 11px; color: #b91c1c; overflow-wrap: anywhere; }
+body.dark .doc-download-error { color: #fca5a5; }
 .download-spinner {
   width: 10px; height: 10px; display: inline-block;
   border: 1.5px solid currentColor; border-top-color: transparent;
