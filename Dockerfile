@@ -39,6 +39,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openjdk-21-jre-headless graphviz curl ca-certificates texlive-xetex \
+       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /opt/plantuml/jars /data/diagrams /data/includes /data/themes /data/exports \
     && curl -fsSL -o /opt/plantuml/jars/plantuml-pdf-${PLANTUML_LEGACY_VERSION}.jar \

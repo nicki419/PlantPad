@@ -8,3 +8,10 @@ python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 bcrypt==3.2.2
 aiosmtplib==3.0.1
+# Document export (markdown -> PDF / DOCX / ODP). Licence audit and rejected
+# candidates: docs/document-export-libraries.md. WeasyPrint also needs the
+# Pango/HarfBuzz system packages installed in the Dockerfile runtime stage.
+markdown-it-py==4.4.0
+weasyprint==70.0
+python-docx==1.2.0
+odfdo==3.28.0
