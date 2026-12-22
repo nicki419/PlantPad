@@ -2,6 +2,15 @@ import { useState } from 'react';
 import { createMcpSessionToken, type McpSessionToken } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 
+const TOKEN_LIFETIMES = [
+  { label: '4 hours', seconds: 14400 },
+  { label: '1 day', seconds: 86400 },
+  { label: '7 days', seconds: 604800 },
+  { label: '30 days', seconds: 2592000 },
+  { label: '90 days', seconds: 7776000 },
+  { label: '1 year', seconds: 31536000 },
+];
+
 export function McpAccessPanel() {
   const { authEnabled, user } = useAuth();
   if (!authEnabled || !user) return null;
@@ -12,13 +21,14 @@ function McpAccessForm() {
   const [result, setResult] = useState<McpSessionToken | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
+  const [ttlSeconds, setTtlSeconds] = useState(14400);
 
   async function createToken() {
     setCreating(true);
     setError('');
     setResult(null);
     try {
-      setResult(await createMcpSessionToken());
+      setResult(await createMcpSessionToken(ttlSeconds));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create an MCP session token.');
     } finally {
@@ -29,7 +39,19 @@ function McpAccessForm() {
   return (
     <section className="setting-row mcp-access-panel" aria-label="MCP access">
       <h2>MCP access</h2>
-      <p>PlantPad sessions last 4 hours. Create a bearer token to connect an MCP client.</p>
+      <p>PlantPad web sessions last 4 hours. Choose how long an MCP token stays valid.</p>
+      <label className="field-label">
+        Token lifetime
+        <select
+          value={ttlSeconds}
+          onChange={event => setTtlSeconds(Number(event.target.value))}
+          disabled={creating}
+        >
+          {TOKEN_LIFETIMES.map(option => (
+            <option key={option.seconds} value={option.seconds}>{option.label}</option>
+          ))}
+        </select>
+      </label>
       <button type="button" className="btn" onClick={createToken} disabled={creating}>
         {creating ? 'Creating token…' : 'Create MCP session token'}
       </button>

@@ -19,8 +19,8 @@ from .config import settings
 from .database import find_user_by_email, get_db
 from .email import send_google_linked, send_google_welcome, send_password_reset
 from .models import (
-    AcceptInviteRequest, LoginRequest, LoginResponse, PasswordResetComplete, PasswordResetRequest,
-    ProfileUpdateRequest, UserResponse
+    AcceptInviteRequest, LoginRequest, LoginResponse, McpTokenRequest, PasswordResetComplete,
+    PasswordResetRequest, ProfileUpdateRequest, UserResponse
 )
 
 router = APIRouter(prefix='/api/auth', tags=['auth'])
@@ -38,37 +38,47 @@ def _hash_token(token: str) -> str:
 
 def create_session(
     conn: Connection, user_id: int, kind: SessionKind, user_agent: str | None = None,
+    ttl_seconds: int | None = None,
 ) -> tuple[str, datetime, int]:
     secret = settings.jwt_secret
     if not secret:
         raise HTTPException(status_code=503, detail='Session authentication is not configured')
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    ttl = settings.session_ttl_seconds
+    ttl = settings.session_ttl_seconds if ttl_seconds is None else ttl_seconds
     expires_at = now + timedelta(seconds=ttl)
     token = jwt.encode(
         {'sub': str(user_id), 'iat': now, 'exp': expires_at, 'jti': secrets.token_urlsafe(16), 'kind': kind},
         secret, algorithm='HS256',
     )
     conn.execute('''
-        INSERT INTO sessions (user_id, token_hash, created_at, expires_at, kind, user_agent)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ''', (user_id, _hash_token(token), now.isoformat(), expires_at.isoformat(), kind, user_agent))
+        INSERT INTO sessions (user_id, token_hash, created_at, expires_at, kind, user_agent, ttl_seconds)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''', (user_id, _hash_token(token), now.isoformat(), expires_at.isoformat(), kind, user_agent, ttl))
     return token, expires_at, ttl
 
 
 def _prune_sessions(conn: Connection, user_id: int) -> None:
     now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(seconds=settings.session_ttl_seconds)
     conn.execute('''
         DELETE FROM sessions WHERE user_id = ? AND (
             revoked_at IS NOT NULL OR julianday(expires_at) <= julianday(?)
-            OR julianday(created_at) <= julianday(?)
+            OR julianday(created_at) + COALESCE(ttl_seconds, ?) / 86400.0 <= julianday(?)
         )
-    ''', (user_id, now.isoformat(), cutoff.isoformat()))
+    ''', (user_id, now.isoformat(), settings.session_ttl_seconds, now.isoformat()))
 
 
 def _session_error(detail: str = 'Invalid session') -> HTTPException:
     return HTTPException(status_code=401, detail=detail, headers={'WWW-Authenticate': 'Bearer'})
+
+
+def _row_ttl(row: Row, default: int) -> int:
+    try:
+        stored = row['ttl_seconds']
+    except (IndexError, KeyError):
+        return default
+    if type(stored) is int and stored > 0:
+        return stored
+    return default
 
 
 def _session_times(row: Row, ttl: int) -> tuple[datetime, datetime]:
@@ -78,7 +88,8 @@ def _session_times(row: Row, ttl: int) -> tuple[datetime, datetime]:
         issued_at = issued_at.replace(tzinfo=timezone.utc)
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
-    return issued_at, min(expires_at, issued_at + timedelta(seconds=ttl))
+    effective_ttl = _row_ttl(row, ttl)
+    return issued_at, min(expires_at, issued_at + timedelta(seconds=effective_ttl))
 
 
 def _user_data(row: Row) -> dict:
@@ -108,7 +119,7 @@ def resolve_session(raw_token: str, auth_via: Literal['cookie', 'bearer']) -> tu
                 or payload.get('kind') not in ('web', 'mcp') or payload['kind'] != row['kind']):
             raise _session_error()
         now = datetime.now(timezone.utc)
-        ttl = settings.session_ttl_seconds
+        ttl = _row_ttl(row, settings.session_ttl_seconds)
         try:
             issued_at, expires_at = _session_times(row, ttl)
         except (TypeError, ValueError, OverflowError):
@@ -222,9 +233,23 @@ def introspect_session(request: Request, response: Response, user: dict = Depend
 
 
 @router.post('/session/mcp-token')
-def create_mcp_token(request: Request, response: Response, user: dict = Depends(get_current_user)) -> dict:
+def create_mcp_token(
+    request: Request, response: Response, user: dict = Depends(get_current_user),
+    payload: McpTokenRequest | None = None,
+) -> dict:
+    ttl_seconds = payload.ttl_seconds if payload is not None else None
+    if ttl_seconds is not None:
+        if ttl_seconds <= 0:
+            raise HTTPException(status_code=400, detail='ttl_seconds must be a positive integer')
+        if ttl_seconds > settings.mcp_token_max_ttl_seconds:
+            raise HTTPException(
+                status_code=400,
+                detail=f'ttl_seconds must not exceed {settings.mcp_token_max_ttl_seconds} seconds (366 days)',
+            )
     with get_db() as conn:
-        token, expires_at, ttl = create_session(conn, user['id'], 'mcp', request.headers.get('User-Agent'))
+        token, expires_at, ttl = create_session(
+            conn, user['id'], 'mcp', request.headers.get('User-Agent'), ttl_seconds,
+        )
     response.headers['Cache-Control'] = 'no-store'
     return {
         'token': token, 'token_type': 'Bearer', 'audience': 'plantpad-mcp',
@@ -236,16 +261,15 @@ def create_mcp_token(request: Request, response: Response, user: dict = Depends(
 def list_sessions(request: Request, response: Response, user: dict = Depends(get_current_user)) -> list[dict]:
     response.headers['Cache-Control'] = 'no-store'
     now = datetime.now(timezone.utc)
-    ttl = settings.session_ttl_seconds
     with get_db() as conn:
         rows = conn.execute('''
-            SELECT id, kind, created_at, expires_at FROM sessions
+            SELECT id, kind, created_at, expires_at, ttl_seconds FROM sessions
             WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC
         ''', (user['id'],)).fetchall()
     active = []
     for row in rows:
         try:
-            _, expires_at = _session_times(row, ttl)
+            _, expires_at = _session_times(row, settings.session_ttl_seconds)
         except (TypeError, ValueError, OverflowError):
             continue
         if expires_at > now:

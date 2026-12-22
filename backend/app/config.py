@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     static_dir: Path = Path('/app/static')
     jwt_secret: str | None = None
     session_ttl_seconds: int = 14400
+    # Ceiling for a per-mint MCP token lifetime (366 days); see create_mcp_token().
+    mcp_token_max_ttl_seconds: int = 366 * 24 * 3600
     session_cookie_secure: bool | None = None
     admin_email: str | None = None
     admin_password: str | None = None

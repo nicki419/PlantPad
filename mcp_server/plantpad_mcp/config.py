@@ -35,7 +35,10 @@ Environment variables
 ``PLANTPAD_MCP_INTROSPECT_TIMEOUT_SECONDS``
     Introspection request timeout, default ``5``.
 ``PLANTPAD_MCP_SESSION_TTL_SECONDS``
-    Absolute session age cap, default ``14400``.
+    Default session age cap and upper guard, default ``14400``. A session
+    introspected with an explicit positive ``ttl_seconds`` larger than this
+    value is honoured up to that reported lifetime; forged ``expires_at``
+    values beyond ``max(env, reported ttl)`` are still capped.
 ``PLANTPAD_MCP_ALLOWED_HOSTS``
     Comma-separated HTTP Host allowlist, empty by default.
 ``PLANTPAD_MCP_JSON_RESPONSE``

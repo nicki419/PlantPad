@@ -28,9 +28,14 @@ read the sessions table. `PLANTPAD_MCP_INTROSPECT_TIMEOUT_SECONDS` defaults to
 POSTs). The Host allowlist is used by the MCP transport, not `/healthz`.
 
 Keep `PLANTPAD_MCP_SESSION_TTL_SECONDS` equal to the web app's
-`PLANTPAD_SESSION_TTL_SECONDS` (both `14400`). The MCP service applies its own
-cap independently, so a smaller value rejects sessions earlier than the web app
-would — even while the token still works there.
+`PLANTPAD_SESSION_TTL_SECONDS` (both `14400`) as the default lifetime. On each
+introspection the MCP service reads `session.ttl_seconds`: when it is a positive
+integer larger than the env value (for example a 1-year MCP token), the larger
+reported lifetime is honoured instead of shortening the token; a payload
+without `ttl_seconds` (or with an invalid one) still uses the env value. The
+service caps the deadline at `issued_at + max(env, reported ttl)`, so a forged
+`expires_at` beyond that is still rejected — a smaller env value alone only
+shortens sessions that lack a longer reported ttl.
 
 ## Request flow
 
@@ -41,7 +46,10 @@ would — even while the token still works there.
 3. The MCP service forwards the bearer to `GET /api/auth/session`. The web app
    verifies the token and checks its DB-backed session for expiry or revocation.
 4. The MCP service requires `session.kind == "mcp"` and enforces the earlier
-   of `expires_at` and `issued_at + PLANTPAD_MCP_SESSION_TTL_SECONDS`.
+   of `expires_at` and `issued_at + max(PLANTPAD_MCP_SESSION_TTL_SECONDS,
+   session.ttl_seconds)`. The env value remains the default/upper guard for
+   payloads without a reported `ttl_seconds`; an explicitly longer minted
+   lifetime reported in `session.ttl_seconds` is honoured.
 5. Each tool call uses the user returned by introspection for that request,
    including for project ACL checks. Decisions are not cached.
 

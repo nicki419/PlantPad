@@ -1,9 +1,10 @@
 # Web sessions and MCP tokens
 
-PlantPad's web login now issues **server-side sessions that last exactly four
-hours** and can be revoked. The same session table backs the bearer tokens an
-MCP client uses, so `plantpad-mcp.dreamsasi.de` can authenticate callers without sharing
-a signing secret with the web app.
+PlantPad's web sessions last **four hours** and can be revoked. The same
+`sessions` table backs the bearer tokens an MCP client uses, so
+`plantpad-mcp.dreamsasi.de` can authenticate callers without sharing a signing
+secret with the web app. MCP tokens default to the same four hours, but the
+user can choose a lifetime at mint time (up to 366 days).
 
 Everything below is implemented in `backend/app/auth.py`, `config.py`,
 `database.py` and the CSRF middleware in `main.py`; the browser side lives in
@@ -13,11 +14,11 @@ Everything below is implemented in `backend/app/auth.py`, `config.py`,
 
 | Property | Value |
 |---|---|
-| Lifetime | `PLANTPAD_SESSION_TTL_SECONDS`, default **14400** (4 h) — same TTL for web and MCP sessions |
+| Lifetime | `PLANTPAD_SESSION_TTL_SECONDS`, default **14400** (4 h). Web sessions always use this; MCP tokens default to it and may pick an explicit `ttl_seconds` at mint time up to `PLANTPAD_MCP_TOKEN_MAX_TTL_SECONDS` (default 366 days = 31622400 s) |
 | Browser credential | `plantpad_session` cookie: JWT (HS256, `PLANTPAD_JWT_SECRET`), `HttpOnly`, `SameSite=Lax`, `Secure` when `PLANTPAD_APP_URL` is `https://` (override with `PLANTPAD_SESSION_COOKIE_SECURE`) |
 | API credential | `Authorization: Bearer <token>` — the same JWT, accepted with no cookie |
 | MCP credential | a `kind='mcp'` session minted from the web UI; identical format, so MCP clients need only the header |
-| Server-side record | a `sessions` row: `user_id`, `token_hash` (SHA-256 of the token), `created_at`, `expires_at`, `kind`, `revoked_at`, `last_seen_at`, `user_agent` |
+| Server-side record | a `sessions` row: `user_id`, `token_hash` (SHA-256 of the token), `created_at`, `expires_at`, `kind`, `revoked_at`, `last_seen_at`, `user_agent`, `ttl_seconds` (the lifetime this row was minted with; NULL falls back to `PLANTPAD_SESSION_TTL_SECONDS`) |
 | CSRF | `plantpad_csrf` cookie (readable by JS) + `X-CSRF-Token` header on cookie-authenticated unsafe requests |
 
 The JWT carries `sub`, `iat`, `exp`, `jti` and `kind`. **The JWT expiry is not
@@ -28,8 +29,10 @@ true:
 2. no `sessions` row matches `sha256(token)` (covers logout and revocation);
 3. the row's `revoked_at` is set;
 4. the row's `expires_at` has passed;
-5. `created_at + PLANTPAD_SESSION_TTL_SECONDS` has passed — an absolute cap, so
-   lowering the TTL immediately expires sessions minted under the old one;
+5. `created_at + row ttl_seconds` has passed (falling back to
+   `PLANTPAD_SESSION_TTL_SECONDS` for legacy rows) — an absolute cap per row, so
+   lowering the default TTL affects new/default-lifetime sessions immediately
+   while an explicitly longer MCP token keeps its own lifetime;
 6. the JWT's `kind` does not match the row's `kind`.
 
 Rejections are `401` with `WWW-Authenticate: Bearer` and either
@@ -45,7 +48,7 @@ Expired and revoked rows are pruned opportunistically on login.
 | `POST` | `/api/auth/login` | email + password → sets the session cookie, returns the user plus `csrf_token`, `expires_at`, `session_ttl_seconds` |
 | `GET` | `/api/auth/csrf` | returns (and sets, if missing) the CSRF token for an existing session |
 | `GET` | `/api/auth/session` | **session validation**: `200 {authenticated, user, session:{id, kind, auth_via, issued_at, expires_at, ttl_seconds, remaining_seconds}}` or `401` |
-| `POST` | `/api/auth/session/mcp-token` | mints a new `kind='mcp'` bearer token valid for the same 4 h and returns it once (`Cache-Control: no-store`) |
+| `POST` | `/api/auth/session/mcp-token` | mints a new `kind='mcp'` bearer token. Optional JSON body `{"ttl_seconds": N}` with `1 <= N <= PLANTPAD_MCP_TOKEN_MAX_TTL_SECONDS` (default 4 h / 14400; ceiling 366 days = 31622400, env `PLANTPAD_MCP_TOKEN_MAX_TTL_SECONDS`). Bodyless POST keeps the default. Non-integer values return `422`; out-of-range values return `400`. Returns the token once (`Cache-Control: no-store`) with `ttl_seconds` / `expires_at` reflecting the chosen lifetime; does not change `PLANTPAD_SESSION_TTL_SECONDS` |
 | `GET` | `/api/auth/sessions` | the caller's active sessions (web and MCP) |
 | `DELETE` | `/api/auth/sessions/{id}` | revoke one of the caller's own sessions (`404` for someone else's) |
 | `POST` | `/api/auth/logout` | revokes the *current* session row, then clears both cookies |
@@ -89,21 +92,23 @@ Authorization: Bearer <token>
   `WWW-Authenticate: Bearer` and do not leak the reason.
 
 The MCP server now introspects every `/mcp` request without caching, requires a
-bearer session of kind `mcp`, caps its lifetime at `issued_at + TTL` and uses
-its user for tool calls. See [PlantPad MCP over HTTP](mcp-http-auth.md) for
+bearer session of kind `mcp`, caps its lifetime at `issued_at + max(PLANTPAD_MCP_SESSION_TTL_SECONDS, session.ttl_seconds)` (the introspected per-row lifetime, when larger, is honoured; `PLANTPAD_MCP_SESSION_TTL_SECONDS` remains the default/guard) and uses its user for tool calls. See [PlantPad MCP over HTTP](mcp-http-auth.md) for
 the configuration, error responses and manual checks.
 
 The token is minted by a signed-in user in **Settings → MCP access**, which
-calls `POST /api/auth/session/mcp-token` and shows the token exactly once. Four
-hours later (or after the user revokes it under `/api/auth/sessions`) the MCP
-endpoint starts answering `401`.
+calls `POST /api/auth/session/mcp-token` (with the chosen lifetime from the
+"Token lifetime" selector: 4 hours, 1 day, 7 days, 30 days, 90 days or 1 year)
+and shows the token exactly once. When the chosen lifetime ends (or after the
+user revokes it under `/api/auth/sessions`) the MCP endpoint starts answering
+`401`.
 
 ## 5. Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PLANTPAD_JWT_SECRET` | unset | signs session tokens; auth is off without it |
-| `PLANTPAD_SESSION_TTL_SECONDS` | `14400` | absolute session lifetime, web and MCP |
+| `PLANTPAD_SESSION_TTL_SECONDS` | `14400` | default/absolute lifetime for web sessions and bodyless MCP mints; fallback for legacy rows without `ttl_seconds` |
+| `PLANTPAD_MCP_TOKEN_MAX_TTL_SECONDS` | `31622400` | ceiling for a per-mint MCP token lifetime (366 days) |
 | `PLANTPAD_SESSION_COOKIE_SECURE` | unset | force/disable the `Secure` flag; unset derives it from `PLANTPAD_APP_URL` |
 | `PLANTPAD_APP_URL` | `http://localhost:3000` | must be the public `https://` URL in production, or cookies lose `Secure` |
 
@@ -114,14 +119,18 @@ switches.
 ## 6. Deployment notes
 
 - The `sessions` table gains `kind`, `revoked_at`, `last_seen_at`,
-  `user_agent` on startup (`_ensure_columns`), so an existing `auth.db` is
-  migrated in place. Nothing is dropped.
+  `user_agent`, `ttl_seconds` on startup (`_ensure_columns`), so an existing
+  `auth.db` is migrated in place. Nothing is dropped.
 - Sessions issued before this change do not carry `jti`/`iat`/`kind`, so they
   are rejected and everyone signs in once after the deploy. That is intended:
   the old cookies had a 30-day lifetime.
-- Because the cap is `created_at + TTL`, a session cannot outlive a TTL
-  reduction. There is no sliding renewal; re-login (or minting a new MCP token)
-  is the refresh path.
+- Because the cap is `created_at + row ttl_seconds` (COALESCE to
+  `PLANTPAD_SESSION_TTL_SECONDS`), a web or default MCP session cannot outlive
+  a default TTL reduction, while an explicitly longer MCP token expires only
+  after its own lifetime. Login pruning uses the same per-row TTL
+  (`julianday(created_at) + COALESCE(ttl_seconds, ?) / 86400.0 <= julianday(now)`),
+  so a year-long token is not deleted by a later login. There is no sliding
+  renewal; re-login (or minting a new MCP token) is the refresh path.
 
 ## 7. Manual test checklist
 

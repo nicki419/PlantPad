@@ -222,17 +222,20 @@ def test_tool_context_copies_the_actor(context):
     assert context.user["id"] == context.config.user_id
 
 
-def _payload(issued_hours=0, expiry_hours=1, kind="mcp", authenticated=True):
+def _payload(issued_hours=0, expiry_hours=1, kind="mcp", authenticated=True, ttl_seconds=None):
     now = datetime.now(timezone.utc)
+    session = {
+        "id": 123,
+        "kind": kind,
+        "issued_at": (now + timedelta(hours=issued_hours)).isoformat().replace("+00:00", "Z"),
+        "expires_at": (now + timedelta(hours=expiry_hours)).isoformat(),
+    }
+    if ttl_seconds is not None:
+        session["ttl_seconds"] = ttl_seconds
     return {
         "authenticated": authenticated,
         "user": {"id": "7", "email": "caller@example.test", "role": "user"},
-        "session": {
-            "id": 123,
-            "kind": kind,
-            "issued_at": (now + timedelta(hours=issued_hours)).isoformat().replace("+00:00", "Z"),
-            "expires_at": (now + timedelta(hours=expiry_hours)).isoformat(),
-        },
+        "session": session,
     }
 
 
@@ -282,6 +285,45 @@ def test_introspector_caps_deadline_and_normalizes_identity():
         session_id=123,
         expires_at=datetime.fromisoformat(payload["session"]["issued_at"]) + timedelta(hours=4),
     )
+
+
+def test_introspector_honours_longer_explicit_ttl():
+    ttl = 366 * 24 * 3600
+    payload = _payload(expiry_hours=ttl // 3600, ttl_seconds=ttl)
+    identity = _verify_response(httpx.Response(200, json=payload))
+    assert identity is not None
+    assert identity.expires_at == datetime.fromisoformat(payload["session"]["expires_at"])
+
+
+def test_introspector_caps_forged_expiry_above_reported_ttl():
+    payload = _payload(expiry_hours=24 * 400, ttl_seconds=86400)
+    identity = _verify_response(httpx.Response(200, json=payload))
+    assert identity is not None
+    assert identity.expires_at == (
+        datetime.fromisoformat(payload["session"]["issued_at"]) + timedelta(seconds=86400)
+    )
+
+
+@pytest.mark.parametrize("ttl_seconds", [True, "31536000", -1, 0, 1.5, "bad"])
+def test_introspector_ignores_invalid_reported_ttl(ttl_seconds):
+    payload = _payload(expiry_hours=6)
+    payload["session"]["ttl_seconds"] = ttl_seconds
+    identity = _verify_response(httpx.Response(200, json=payload))
+    assert identity is not None
+    assert identity.expires_at == (
+        datetime.fromisoformat(payload["session"]["issued_at"]) + timedelta(hours=4)
+    )
+
+
+def test_http_allows_long_lived_mcp_token(http_config):
+    ttl = 366 * 24 * 3600
+    payload = _payload(expiry_hours=ttl // 3600, ttl_seconds=ttl)
+    response = httpx.Response(200, json=payload)
+    verifier = Introspector(INTROSPECT_URL, transport=httpx.MockTransport(lambda request: response))
+    with TestClient(create_http_app(http_config, verifier=verifier), base_url=BASE_URL) as client:
+        result = client.post("/mcp", headers=_headers(), json=LIST_TOOLS)
+    assert result.status_code == 200
+    assert isinstance(result.json()["result"]["tools"], list)
 
 
 @pytest.mark.parametrize("status", [401, 403])

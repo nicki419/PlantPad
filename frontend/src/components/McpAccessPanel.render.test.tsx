@@ -18,10 +18,16 @@ describe('MCP access panel', () => {
     expect(renderToStaticMarkup(<McpAccessPanel />)).toBe('');
   });
 
-  it('renders the create button only, before a token has been issued', () => {
+  it('renders the lifetime preset controls and create button before a token has been issued', () => {
     const markup = renderToStaticMarkup(<McpAccessPanel />);
     expect(markup).toContain('Create MCP session token');
     expect(markup).toContain('4 hours');
+    expect(markup).toContain('Token lifetime');
+    expect(markup).toMatch(/<select[^>]*>/);
+    for (const label of ['1 day', '7 days', '30 days', '90 days', '1 year']) {
+      expect(markup).toContain(label);
+    }
+    expect(markup).toContain('<option value="14400" selected="">4 hours</option>');
     expect(markup).not.toContain('Authorization: Bearer');
   });
 

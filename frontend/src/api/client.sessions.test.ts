@@ -27,7 +27,21 @@ describe('session API', () => {
     const [url, init] = nativeFetch.mock.calls[0];
     expect(url).toBe('/api/auth/session/mcp-token');
     expect(init?.method).toBe('POST');
+    expect(init?.body).toBeUndefined();
     expect(new Headers(init?.headers).get(CSRF_HEADER)).toBe('fixture-csrf');
+  });
+
+  it('sends the chosen lifetime as a JSON body when provided', async () => {
+    const longToken = { ...mcpToken, ttl_seconds: 31536000 };
+    nativeFetch.mockResolvedValueOnce(Response.json(longToken));
+    await expect(createMcpSessionToken(31536000)).resolves.toEqual(longToken);
+    expect(nativeFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = nativeFetch.mock.calls[0];
+    expect(url).toBe('/api/auth/session/mcp-token');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect(new Headers(init?.headers).get(CSRF_HEADER)).toBe('fixture-csrf');
+    expect(JSON.parse(String(init?.body))).toEqual({ ttl_seconds: 31536000 });
   });
 
   it('fetches session information and lists sessions without a CSRF header', async () => {

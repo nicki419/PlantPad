@@ -40,6 +40,13 @@ def _mint(client: TestClient) -> dict:
     return response.json()
 
 
+def _mint_with_ttl(client: TestClient, ttl_seconds: int) -> dict:
+    response = client.post(MCP_TOKEN, json={'ttl_seconds': ttl_seconds})
+    assert response.status_code == 200, response.text
+    assert response.headers['Cache-Control'] == 'no-store'
+    return response.json()
+
+
 def _bearer(token: str) -> dict[str, str]:
     return {'Authorization': f'Bearer {token}'}
 
@@ -303,9 +310,138 @@ def test_session_columns_and_index_migrate_existing_database(data_dir) -> None:
     init_db()
     init_db()
     with get_db() as conn:
-        row = conn.execute('SELECT kind, revoked_at, last_seen_at, user_agent FROM sessions WHERE id = 1').fetchone()
-        assert tuple(row) == ('web', None, None, None)
+        row = conn.execute(
+            'SELECT kind, revoked_at, last_seen_at, user_agent, ttl_seconds FROM sessions WHERE id = 1'
+        ).fetchone()
+        assert tuple(row) == ('web', None, None, None, None)
         assert [row['name'] for row in conn.execute('PRAGMA index_info(idx_sessions_user)')] == ['user_id']
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute('INSERT INTO sessions (user_id, token_hash, created_at, expires_at) VALUES (1, ?, ?, ?)',
                          ('legacy-hash', now, now))
+
+
+def test_mcp_token_default_lifetime_is_stored_on_the_row(admin_client: TestClient) -> None:
+    before = datetime.now(UTC)
+    body = _mint(admin_client)
+    after = datetime.now(UTC)
+    assert body['ttl_seconds'] == TTL
+    expires_at = datetime.fromisoformat(body['expires_at'])
+    assert before + timedelta(seconds=TTL) - timedelta(seconds=2) <= expires_at
+    assert expires_at <= after + timedelta(seconds=TTL) + timedelta(seconds=2)
+    assert settings.session_ttl_seconds == TTL
+    with get_db() as conn:
+        row = conn.execute(
+            'SELECT ttl_seconds FROM sessions WHERE token_hash = ?',
+            (hashlib.sha256(body['token'].encode()).hexdigest(),),
+        ).fetchone()
+    assert row is not None and row['ttl_seconds'] == TTL
+
+
+def test_mcp_token_accepts_explicit_one_year_lifetime(
+    admin_client: TestClient, anonymous_client: TestClient,
+) -> None:
+    ttl = 31_536_000
+    before = datetime.now(UTC)
+    body = _mint_with_ttl(admin_client, ttl)
+    after = datetime.now(UTC)
+    assert body['ttl_seconds'] == ttl
+    expires_at = datetime.fromisoformat(body['expires_at'])
+    assert before + timedelta(seconds=ttl) - timedelta(seconds=2) <= expires_at
+    assert expires_at <= after + timedelta(seconds=ttl) + timedelta(seconds=2)
+    assert settings.session_ttl_seconds == TTL
+    assert settings.jwt_secret is not None
+    claims = jwt.decode(body['token'], settings.jwt_secret, algorithms=['HS256'])
+    assert datetime.fromtimestamp(claims['exp'], UTC) == expires_at
+    introspected = anonymous_client.get(SESSION, headers=_bearer(body['token']))
+    assert introspected.status_code == 200
+    session = introspected.json()['session']
+    assert session['kind'] == 'mcp'
+    assert session['ttl_seconds'] == ttl
+    assert datetime.fromisoformat(session['expires_at']) == expires_at
+    assert ttl - 5 < session['remaining_seconds'] <= ttl
+
+
+def test_mcp_token_accepts_the_ceiling_lifetime(admin_client: TestClient) -> None:
+    ceiling = 366 * 24 * 3600
+    assert settings.mcp_token_max_ttl_seconds == ceiling == 31_622_400
+    body = _mint_with_ttl(admin_client, ceiling)
+    assert body['ttl_seconds'] == ceiling
+    assert settings.session_ttl_seconds == TTL
+
+
+@pytest.mark.parametrize('ttl_seconds', [0, -1, 31_622_401, 10**12])
+def test_mcp_token_rejects_out_of_range_lifetime(admin_client: TestClient, ttl_seconds: int) -> None:
+    response = admin_client.post(MCP_TOKEN, json={'ttl_seconds': ttl_seconds})
+    assert response.status_code == 400
+    assert 'ttl_seconds' in response.json()['detail']
+
+
+@pytest.mark.parametrize('ttl_seconds', ['abc', '14400', 1.5, True])
+def test_mcp_token_rejects_non_integer_lifetime(admin_client: TestClient, ttl_seconds) -> None:
+    response = admin_client.post(MCP_TOKEN, json={'ttl_seconds': ttl_seconds})
+    assert response.status_code == 422
+
+
+def test_bodyless_mcp_token_post_with_json_content_type_uses_default(admin_client: TestClient) -> None:
+    response = admin_client.post(MCP_TOKEN, headers={'Content-Type': 'application/json'})
+    assert response.status_code == 200, response.text
+    assert response.json()['ttl_seconds'] == TTL
+
+
+def test_long_lived_mcp_token_survives_login_prune_and_expires_at_its_own_ttl(
+    admin_client: TestClient, anonymous_client: TestClient,
+) -> None:
+    ttl = 31_536_000
+    body = _mint_with_ttl(admin_client, ttl)
+    headers = _bearer(body['token'])
+    mcp_id = admin_client.get(SESSION, headers=headers).json()['session']['id']
+    assert _login(anonymous_client).status_code == 200
+    with get_db() as conn:
+        row = conn.execute('SELECT ttl_seconds FROM sessions WHERE id = ?', (mcp_id,)).fetchone()
+    assert row is not None and row['ttl_seconds'] == ttl
+    assert anonymous_client.get(SESSION, headers=headers).status_code == 200
+
+    _replace_session_timestamp(mcp_id, 'created_at', datetime.now(UTC) - timedelta(seconds=ttl - 60))
+    assert _login(anonymous_client).status_code == 200
+    assert anonymous_client.get(SESSION, headers=headers).status_code == 200
+
+    _replace_session_timestamp(mcp_id, 'created_at', datetime.now(UTC) - timedelta(seconds=ttl + 1))
+    _assert_unauthorized(anonymous_client.get(SESSION, headers=headers), 'Session expired')
+    assert _login(anonymous_client).status_code == 200
+    with get_db() as conn:
+        assert conn.execute('SELECT id FROM sessions WHERE id = ?', (mcp_id,)).fetchone() is None
+
+
+def test_long_lived_mcp_token_can_still_be_revoked(admin_client: TestClient, anonymous_client: TestClient) -> None:
+    body = _mint_with_ttl(admin_client, 31_536_000)
+    headers = _bearer(body['token'])
+    session_id = admin_client.get(SESSION, headers=headers).json()['session']['id']
+    assert admin_client.delete(f'{SESSIONS}/{session_id}').status_code == 200
+    _assert_unauthorized(anonymous_client.get(SESSION, headers=headers))
+
+
+def test_session_listing_uses_each_rows_stored_lifetime(admin_client: TestClient) -> None:
+    long_body = _mint_with_ttl(admin_client, 31_536_000)
+    short_body = _mint(admin_client)
+    long_id = admin_client.get(SESSION, headers=_bearer(long_body['token'])).json()['session']['id']
+    short_id = admin_client.get(SESSION, headers=_bearer(short_body['token'])).json()['session']['id']
+    age = datetime.now(UTC) - timedelta(seconds=TTL + 60)
+    _replace_session_timestamp(long_id, 'created_at', age)
+    _replace_session_timestamp(short_id, 'created_at', age)
+    listed = admin_client.get(SESSIONS).json()
+    ids = {row['id'] for row in listed}
+    assert long_id in ids
+    assert short_id not in ids
+    long_row = next(row for row in listed if row['id'] == long_id)
+    assert datetime.fromisoformat(long_row['expires_at']) == age + timedelta(seconds=31_536_000)
+
+
+def test_legacy_session_without_stored_ttl_falls_back_to_settings_default(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = admin_client.get(SESSION).json()['session']
+    with get_db() as conn:
+        conn.execute('UPDATE sessions SET ttl_seconds = NULL WHERE id = ?', (session['id'],))
+    monkeypatch.setattr(settings, 'session_ttl_seconds', 900)
+    body = admin_client.get(SESSION).json()['session']
+    assert body['ttl_seconds'] == 900

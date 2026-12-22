@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator
 
 
 class FileContent(BaseModel):
@@ -149,6 +149,10 @@ class LoginResponse(UserResponse):
     csrf_token: str
     expires_at: str
     session_ttl_seconds: int
+
+
+class McpTokenRequest(BaseModel):
+    ttl_seconds: StrictInt | None = None
 
 
 class UserEmailRequest(BaseModel):

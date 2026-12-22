@@ -515,8 +515,10 @@ export interface McpSessionToken {
   usage: string;
 }
 
-export function createMcpSessionToken(): Promise<McpSessionToken> {
-  return request('/api/auth/session/mcp-token', { method: 'POST' });
+export function createMcpSessionToken(ttlSeconds?: number): Promise<McpSessionToken> {
+  return request('/api/auth/session/mcp-token', ttlSeconds === undefined
+    ? { method: 'POST' }
+    : { method: 'POST', body: JSON.stringify({ ttl_seconds: ttlSeconds }) });
 }
 
 export function fetchSessionInfo(): Promise<SessionInfo> {

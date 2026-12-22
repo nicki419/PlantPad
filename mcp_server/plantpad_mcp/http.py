@@ -117,8 +117,14 @@ class Introspector:
         except (KeyError, TypeError, ValueError, OverflowError):
             return None
         deadline = expires_at
-        if (expires_at - issued_at).total_seconds() > self._session_ttl_seconds:
-            deadline = issued_at + timedelta(seconds=self._session_ttl_seconds)
+        reported_ttl = session.get("ttl_seconds")
+        if type(reported_ttl) is int and reported_ttl > 0:
+            # Never shorten an explicitly longer mint from the web app.
+            cap = max(self._session_ttl_seconds, reported_ttl)
+        else:
+            cap = self._session_ttl_seconds
+        if (expires_at - issued_at).total_seconds() > cap:
+            deadline = issued_at + timedelta(seconds=cap)
         if deadline <= datetime.now(timezone.utc):
             return None
 

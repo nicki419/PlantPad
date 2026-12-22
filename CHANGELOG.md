@@ -7,6 +7,20 @@ Newest first.
 
 ### Added
 
+- **User-chosen MCP token lifetime (up to 366 days)** — `POST /api/auth/session/mcp-token`
+  accepts an optional JSON body `{"ttl_seconds": N}`; a bodyless POST keeps the
+  default (`PLANTPAD_SESSION_TTL_SECONDS`, 4 h). Non-integers return `422`;
+  values `<= 0` or above `PLANTPAD_MCP_TOKEN_MAX_TTL_SECONDS` (default
+  `31622400` = 366 days) return `400`. Each `sessions` row stores the lifetime
+  it was minted with in `ttl_seconds` (migration adds the column; legacy NULL
+  rows fall back to the default), and introspection, session listing,
+  expiry checks and login pruning all use the row's lifetime, so a year-long
+  token is not deleted after four hours. Settings → MCP access gains a
+  "Token lifetime" selector (4 hours, 1 day, 7 days, 30 days, 90 days, 1 year).
+  The MCP service honours an introspected `ttl_seconds` larger than
+  `PLANTPAD_MCP_SESSION_TTL_SECONDS` instead of clipping it at 4 hours, while
+  still capping forged deadlines at `max(env, reported ttl)`. Docs:
+  `docs/web-sessions.md`, `docs/mcp-http-auth.md`, `docs/mcp-e2e-runbook.md`.
 - **PDF export at 1:1 diagram size** — the new `pdf-1to1` export mode
   (**PDF (1:1 diagram size)** in Export Studio, `POST /api/export/pdf-1to1`)
   takes PlantUML's SVG output and paints it into a vector PDF whose page is

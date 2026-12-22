@@ -18,8 +18,9 @@ internet, and what to do when it does not. Written from the live deployment on
 
 An MCP client only ever needs the first URL and a token. The token is minted in
 the web UI: **Settings → MCP access → Create MCP session token**. It is shown
-once, is valid for **4 hours**, and is revoked by logout or by
-`DELETE /api/auth/sessions/{id}`.
+once, valid for **4 hours by default** (or the lifetime chosen in the
+**Token lifetime** selector / `{"ttl_seconds": N}` body, up to 366 days), and
+revoked by logout or by `DELETE /api/auth/sessions/{id}`.
 
 ## 2. Topology
 
@@ -59,12 +60,13 @@ deliberately **no** `env_file`, so it never sees OAuth/SMTP/Signal/JWT secrets).
 | `PLANTPAD_MCP_HOST` / `_PORT` | MCP | `0.0.0.0` / `3100` | listens inside the container only |
 | `PLANTPAD_MCP_PUBLIC_URL` | MCP | `https://plantpad-mcp.dreamsasi.de` | canonical URL in metadata |
 | `PLANTPAD_MCP_INTROSPECT_URL` | MCP | `http://plantpad:3000/api/auth/session` | where tokens are validated |
-| `PLANTPAD_MCP_SESSION_TTL_SECONDS` | MCP | `14400` | server-side cap on a token's lifetime |
+| `PLANTPAD_MCP_SESSION_TTL_SECONDS` | MCP | `14400` | default session age cap / guard; an introspected `ttl_seconds` larger than this is honoured |
 | `PLANTPAD_MCP_ALLOWED_HOSTS` | MCP | `plantpad-mcp.dreamsasi.de,plantpad-mcp:3100,127.0.0.1:3100` | DNS-rebinding guard; unknown `Host` → `421` |
 | `PLANTPAD_MCP_MAX_SOURCE_BYTES` | MCP | `1048576` | request body ceiling |
 | `PLANTPAD_APP_URL` | web | `https://plantpad.dreamsasi.de` | derives the cookie `Secure` flag |
 | `PLANTPAD_JWT_SECRET` | web | in `.env` | signs web **and** MCP tokens |
-| `PLANTPAD_SESSION_TTL_SECONDS` | web | unset → `14400` | absolute session lifetime; must equal the MCP value |
+| `PLANTPAD_SESSION_TTL_SECONDS` | web | unset → `14400` | default session lifetime (web and bodyless MCP mints); fallback for legacy rows |
+| `PLANTPAD_MCP_TOKEN_MAX_TTL_SECONDS` | web | unset → `31622400` | ceiling for a chosen MCP token lifetime (366 days) |
 | `PLANTPAD_SESSION_COOKIE_SECURE` | web | unset → derived from `PLANTPAD_APP_URL` | override only for plain-http debugging |
 
 Quick checks:
@@ -104,15 +106,15 @@ protected at the edge on purpose.
 
 | Thing | Behaviour |
 |---|---|
-| Lifetime | exactly 4 h: `created_at + PLANTPAD_SESSION_TTL_SECONDS` (14400 s). No sliding renewal. |
-| Authority | the `sessions` row, not the JWT `exp`. Every request re-checks `sha256(token)`, `revoked_at`, `expires_at` and the absolute cap. |
+| Lifetime | web sessions: exactly 4 h: `created_at + PLANTPAD_SESSION_TTL_SECONDS` (14400 s). MCP tokens: chosen at mint (`ttl_seconds`, default 4 h, up to 366 days); `sessions.ttl_seconds` stores the row's lifetime. No sliding renewal. |
+| Authority | the `sessions` row, not the JWT `exp`. Every request re-checks `sha256(token)`, `revoked_at`, `expires_at` and `created_at + COALESCE(ttl_seconds, PLANTPAD_SESSION_TTL_SECONDS)`. |
 | Web cookie | `plantpad_session`, `HttpOnly; SameSite=Lax; Secure`, `Max-Age=14400`; `plantpad_csrf` is the only JS-readable cookie. |
 | MCP token | same JWT format with `kind='mcp'`; accepted only as `Authorization: Bearer`, never as a cookie; `kind='web'` is rejected on `/mcp`. |
 | CSRF | cookie-authenticated `POST/PUT/PATCH/DELETE /api/*` need `X-CSRF-Token` = `plantpad_csrf`; bearer requests and pre-auth endpoints are exempt. |
 | Logout | revokes the row (`revoked_at`) and clears cookies; the old cookie/token gets `401` on the next request. |
 | Expiry | `401 {"detail":"Session expired"}` on `/api/auth/session`; `/mcp` returns the generic `401 {"detail":"Invalid or expired session"}` so a caller cannot tell expired from revoked. |
 | Introspection outage | `/mcp` returns `503 {"detail":"Authentication service unavailable"}` instead of 401, so an outage is not reported as a bad credential. |
-| Pruning | expired/revoked rows are pruned opportunistically at login; you do not need to clean them by hand. |
+| Pruning | expired/revoked rows are pruned opportunistically at login using each row's own `ttl_seconds` (COALESCE `PLANTPAD_SESSION_TTL_SECONDS`); a year-long MCP row survives later logins until its own lifetime ends. |
 
 ## 6. End-to-end checklist
 
@@ -202,7 +204,7 @@ Useful commands:
 docker logs --tail=100 plantpad-mcp
 docker exec plantpad-mcp curl -sS http://127.0.0.1:3100/healthz
 docker exec plantpad  curl -sS http://127.0.0.1:3000/api/health
-docker exec plantpad  python -c 'import sqlite3;print(*sqlite3.connect("/data/auth.db").execute("select id,kind,created_at,expires_at,revoked_at from sessions order by id desc limit 10").fetchall(),sep="\n")'
+docker exec plantpad  python -c 'import sqlite3;print(*sqlite3.connect("/data/auth.db").execute("select id,kind,created_at,expires_at,ttl_seconds,revoked_at from sessions order by id desc limit 10").fetchall(),sep="\n")'
 dockflare rules | grep -E '^(mcp|plantpad)\.'
 bash deploy/mcp/verify.sh <token>
 ```

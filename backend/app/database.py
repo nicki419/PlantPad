@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     kind         TEXT NOT NULL DEFAULT 'web',
     revoked_at   TEXT,
     last_seen_at TEXT,
-    user_agent   TEXT
+    user_agent   TEXT,
+    ttl_seconds  INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS projects (
@@ -249,6 +250,8 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         conn.execute('ALTER TABLE sessions ADD COLUMN last_seen_at TEXT')
     if 'user_agent' not in session_cols:
         conn.execute('ALTER TABLE sessions ADD COLUMN user_agent TEXT')
+    if 'ttl_seconds' not in session_cols:
+        conn.execute('ALTER TABLE sessions ADD COLUMN ttl_seconds INTEGER')
 
     project_cols = {row['name'] for row in conn.execute('PRAGMA table_info(projects)').fetchall()}
     if 'archived_at' not in project_cols:
