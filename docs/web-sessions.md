@@ -31,8 +31,9 @@ true:
 4. the row's `expires_at` has passed;
 5. `created_at + row ttl_seconds` has passed (falling back to
    `PLANTPAD_SESSION_TTL_SECONDS` for legacy rows) — an absolute cap per row, so
-   lowering the default TTL affects new/default-lifetime sessions immediately
-   while an explicitly longer MCP token keeps its own lifetime;
+   each session expires after the lifetime it was minted with; changing the
+   default TTL affects new mints (and legacy rows without a stored value)
+   rather than retroactively shortening existing rows;
 6. the JWT's `kind` does not match the row's `kind`.
 
 Rejections are `401` with `WWW-Authenticate: Bearer` and either
@@ -125,9 +126,10 @@ switches.
   are rejected and everyone signs in once after the deploy. That is intended:
   the old cookies had a 30-day lifetime.
 - Because the cap is `created_at + row ttl_seconds` (COALESCE to
-  `PLANTPAD_SESSION_TTL_SECONDS`), a web or default MCP session cannot outlive
-  a default TTL reduction, while an explicitly longer MCP token expires only
-  after its own lifetime. Login pruning uses the same per-row TTL
+  `PLANTPAD_SESSION_TTL_SECONDS`), each session expires after the lifetime it
+  was minted with (4 h by default for web sessions, or the chosen lifetime for
+  an MCP token); changing the default TTL affects new mints and legacy rows
+  without a stored value. Login pruning uses the same per-row TTL
   (`julianday(created_at) + COALESCE(ttl_seconds, ?) / 86400.0 <= julianday(now)`),
   so a year-long token is not deleted by a later login. There is no sliding
   renewal; re-login (or minting a new MCP token) is the refresh path.
