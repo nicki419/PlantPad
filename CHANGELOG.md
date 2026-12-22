@@ -7,6 +7,18 @@ Newest first.
 
 ### Added
 
+- **Built-in Markdown viewer and documentation browser** — the workspace now
+  previews `.md` and `.markdown` files with a scrollable Markdown pane instead
+  of the PlantUML preview, and the new `/docs` page (plus `/docs/<slug>`)
+  browses the bundled documentation in `frontend/src/content/docs/*.md`.
+  Rendering uses `react-markdown` 10.1.0 with `remark-gfm` 4.0.1: raw HTML is
+  dropped (`skipHtml`, no `rehype-raw`), unsafe URL schemes such as
+  `javascript:` and `data:` are blanked, and external links open with
+  `rel="noopener noreferrer"`. Input is capped at 200,000 characters, with
+  fallback text for empty, oversized or unloadable documents. FastAPI's
+  interactive API reference moved off `/docs` to `/api/docs` (Swagger UI) and
+  `/api/redoc` (ReDoc) so the SPA owns `/docs`. See the README
+  [Markdown viewer](README.md#markdown-viewer) section.
 - **PDF export at 1:1 diagram size** — the new `pdf-1to1` export mode
   (**PDF (1:1 diagram size)** in Export Studio, `POST /api/export/pdf-1to1`)
   takes PlantUML's SVG output and paints it into a vector PDF whose page is

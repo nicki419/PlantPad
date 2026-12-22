@@ -41,7 +41,14 @@ def _configure_app_logging() -> None:
 
 _configure_app_logging()
 
-app = FastAPI(title='PlantPad API', version=settings.app_version)
+# Keep /docs for the SPA documentation browser; expose the interactive API
+# references under /api so they are not shadowed by the SPA fallback route.
+app = FastAPI(
+    title='PlantPad API',
+    version=settings.app_version,
+    docs_url='/api/docs',
+    redoc_url='/api/redoc',
+)
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(plantuml_admin_router)
