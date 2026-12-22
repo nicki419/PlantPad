@@ -17,7 +17,7 @@ A self-hosted PlantUML workspace. Live preview, multi-project file tree, themed 
 | **Styles** | Live Style Studio with ~90 controls across 8 sections (Global / Sequence / Class / Activity / Component / State / Use Case / Notes). Styles are PlantUML `<style>` sheets (CSS) plus the few settings only skinparams can express, generated from the visual form and editable as text. Color picker + hex input, swappable preview templates, optional auto-render. Built-in themes grouped by category (Serious / Stylish / Fun / Dark / Paper / Advanced). Fork any built-in into your own editable style. Per-file or **global** application, share via link or directly to a user. Named style classes can be applied per element. Guides: [style studio](docs/style-studio-guide.md) · [skinparam migration](docs/skinparam-migration.md) · [style classes](docs/style-classes-guide.md). |
 | **Multi-user** | Email/password and Google OAuth. Admin invites either as email-only (recipient picks Google or sets a password on accept) or with a starter password. Pending-invite manager: copy link, resend, cancel. Per-project member roles (owner / editor / viewer) with collab notification emails. Per-user storage with admin-side storage panel. |
 | **Profile** | Gravatar avatar with optional custom URL. Create-password (for Google-only accounts), change-password, forgot-password (signed reset link, 30 min TTL). Sign-in-method chips. |
-| **Exports** | SVG, PNG (Cairo), PDF (XeTeX), **PDF (1:1 diagram size)** — a vector PDF whose page matches the diagram's own dimensions — and PGF/TikZ `.tex`. Global style is bundled into the exported source. Sizing and caveats: [docs/pdf-1to1-export.md](docs/pdf-1to1-export.md). |
+| **Exports** | SVG, PNG (Cairo), PDF (XeTeX), **PDF (1:1 diagram size)** — a vector PDF whose page matches the diagram's own dimensions — and PGF/TikZ `.tex`. Global style is bundled into the exported source. Sizing and caveats: [docs/pdf-1to1-export.md](docs/pdf-1to1-export.md). Markdown documents can be downloaded as PDF, DOCX or ODP from the workspace preview (see below). |
 | **MCP server** | stdio [Model Context Protocol](https://modelcontextprotocol.io) server so agents can list/create/delete projects, files and folders and render diagrams. Python package in [`mcp_server/`](mcp_server/README.md). |
 
 ## Stack
@@ -117,6 +117,40 @@ The viewer renders React elements, never raw HTML or `dangerouslySetInnerHTML`. 
 Empty, oversized (over 200,000 characters) and unloadable documents show a fallback status message. An error boundary also shows a fallback status if rendering fails.
 
 Tests live in `frontend/src/components/` and `frontend/src/lib/`. Run `cd frontend && npm test`.
+
+## Exporting markdown documents
+
+Open a `.md` or `.markdown` file in the workspace. In the Markdown preview toolbar, choose a format in the **Format** selector (`PDF`, `DOCX`, `ODP`) and click **Download**.
+
+1. Pick the format.
+2. Click **Download**. The button shows `Exporting PDF…` (or `DOCX…` / `ODP…`) while the server renders the current document.
+3. The browser saves the file named from the document title, e.g. `Quarterly-Report.pdf`. The stem comes from the document's first heading (or the file name when there is no heading), with characters unsafe for file names replaced by `-`.
+
+Only one export runs at a time; while it is in flight the selector and button are disabled. If the export fails, an inline `Export failed: …` message appears and the preview stays usable.
+
+The control posts `{source, format, title, filename}` to `POST /api/documents/export` (signed-in session required). The response is the rendered file with its MIME type and `Content-Disposition`. Errors return 400 (invalid input or format), 413 (document too large) or 501/500.
+
+| Format | What you get |
+| --- | --- |
+| **PDF** | A4 pages rendered with WeasyPrint: headings, nested lists, tables, code blocks, blockquotes, links (with the URL printed) and images (`data:` URIs and reachable `http(s)` images are embedded; unavailable images are skipped). |
+| **DOCX** | A Word document with A4 page setup, native heading/list/quote/code styles, tables, clickable hyperlinks and embedded images (`data:` URIs or files under the export `base_dir`; remote image URLs show an unavailable placeholder). |
+| **ODP** | A 16:9 OpenDocument presentation: one slide per top-level heading, following the mapping below. Images become `[image: alt]` placeholders and tables become text rows. |
+
+Every export library is open-source and free for personal use; the full licence list is in [docs/document-export-dependencies.md](docs/document-export-dependencies.md) and the choice record in [docs/document-export-libraries.md](docs/document-export-libraries.md).
+
+### ODP slide mapping
+
+The complete rules, theme and failure modes are in [docs/odp-export.md](docs/odp-export.md). In short:
+
+- **Title slide:** added when a title is supplied. The workspace button passes the first heading (or the file name), so a deck exported from the UI starts with a title slide; a title with no markdown content gives a one-slide deck.
+- **`#` headings:** each starts a new slide and becomes the slide title (inline markup stripped to plain text). Consecutive headings still produce title-only slides.
+- **`##` and deeper headings:** bold group labels on the current slide, not new slides; a label is moved to the next slide rather than left alone at the bottom.
+- **Lists:** unordered items become real ODF bullets with three nesting levels (`•`, `–`, `·`; deeper nesting is capped at level three). Ordered items keep their literal `1.`, `2.`, … prefixes and get deeper indents when nested.
+- **Paragraphs, quotes, code:** plain paragraphs become top-level bullets (task markers become `☐` / `☑`); blockquotes become indented italic paragraphs; fenced and indented code blocks become monospace lines with leading spaces kept (lines over 100 characters are wrapped).
+- **Inline formatting:** bold, italic, inline code, strikethrough and `[label](url)` links are kept; only `http:`, `https:` and `mailto:` targets stay links, anything else renders as plain label text. Raw HTML is stripped to its text.
+- **Unsupported constructs degrade instead of failing:** tables become one bullet per row with cells joined by ` | `, images become `[image: alt]` placeholders, horizontal rules are ignored and raw HTML blocks are treated as plain text.
+- **Implicit slides:** content before the first `#` heading goes on an `Overview` slide; a document with no headings at all and no title uses a single `Slide 1`.
+- **Overflow:** when the next block would overflow a slide (16 body-line units of capacity), a continuation slide titled `<title> (continued)` is started; oversized single blocks are split across continuation slides too. More than 500 slides, or more than 200,000 characters of markdown, is rejected with a clear size error. An empty document with no title raises `Cannot export an empty document: add a title or some markdown content.`
 
 ## License
 

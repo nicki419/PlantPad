@@ -110,6 +110,11 @@ commercial candidates (Aspose.PDF/Words/Slides, Spire.PDF/Doc/Presentation)
 are absent from `backend/requirements.txt` and must not be introduced by format
 implementations.
 
+The final manifest list with each direct and transitive dependency's licence is
+in [document-export-dependencies.md](document-export-dependencies.md); the
+end-to-end verification results are in
+[document-export-verification.md](document-export-verification.md).
+
 The ODP mapping, theme and failure modes built on odfdo are documented in
 `docs/odp-export.md`.  Implementation note: odfdo's presentation template is
 used for the package skeleton; paragraph, text, list and graphic styles must be
