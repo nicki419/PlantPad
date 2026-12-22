@@ -55,6 +55,7 @@ _ALIGNMENTS = {
     "right": WD_ALIGN_PARAGRAPH.RIGHT,
 }
 _CELL_ALIGN = re.compile(r"(?:^|;)\s*text-align\s*:\s*(left|center|right)\b", re.IGNORECASE)
+_CELL_MARGINS = (("top", "40"), ("left", "108"), ("bottom", "40"), ("right", "108"))
 _XML_INVALID = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
@@ -67,6 +68,14 @@ def _word_element(tag: str, **attrs: str) -> BaseOxmlElement:
     for key, value in attrs.items():
         element.set(qn(f"w:{key}"), value)
     return element
+
+
+def _cell_margins_element() -> BaseOxmlElement:
+    """Word's usual 0.19 cm left/right cell padding plus a little vertical room."""
+    margins = _word_element("tblCellMar")
+    for edge, width in _CELL_MARGINS:
+        margins.append(_word_element(edge, w=width, type="dxa"))
+    return margins
 
 
 @dataclass
@@ -157,6 +166,7 @@ class _Renderer:
                 for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
                     borders.append(_word_element(edge, val="single", sz="4", color="auto"))
                 properties.append(borders)
+                properties.append(_cell_margins_element())
                 style._element.append(properties)
             return style
 
@@ -261,6 +271,9 @@ class _Renderer:
         self._flush_list_marker()
         table = self.word.add_table(rows=len(rows), cols=cols)
         table.style = self._style("Table Grid", WD_STYLE_TYPE.TABLE)
+        table._tbl.tblPr.insert_element_before(
+            _cell_margins_element(), "w:tblLook", "w:tblCaption", "w:tblDescription"
+        )
         if self.quote_depth or self.lists:
             indent = _word_element("tblInd", w=str(self._left_indent.twips), type="dxa")
             table._tbl.tblPr.insert_element_before(indent, "w:tblBorders", "w:tblLayout", "w:tblLook")

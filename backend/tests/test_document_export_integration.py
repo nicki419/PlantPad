@@ -276,6 +276,10 @@ def test_docx_export_end_to_end():
     assert table.cell(1, 0).text == "Æble"
     assert table.cell(1, 1).text == "Grøn"
     assert len(document.inline_shapes) == 1
+    # Explicit cell padding keeps text off the table borders in Word and Writer.
+    table_xml = table._tbl.xml
+    assert "<w:tblCellMar>" in table_xml
+    assert '<w:left w:w="108" w:type="dxa"/>' in table_xml
 
 
 def test_odp_export_end_to_end():
