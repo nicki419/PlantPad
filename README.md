@@ -106,6 +106,18 @@ plantpad/
 - **PlantUML versions**: the image ships 1.2026.3 `-pdf` (the default) and 1.2026.10. Admins register, enable and pick the global default under `/admin → PlantUML versions`; project owners can pin a project default in project settings; the preview toolbar and Export Studio can override per render. Resolution is request → project → global → legacy row → `PLANTPAD_PLANTUML_JAR_PATH`. The default stays on the `-pdf` build because 1.2026.10 does not bundle Batik, so `<latex>` labels are not typeset there (the UI marks it). See [docs/plantuml-jar-versions.md](docs/plantuml-jar-versions.md).
 - **Storage**: each user gets a `My Diagrams` project on first login; admins can browse all users' file trees from `/admin → Storage`.
 
+## Markdown viewer
+
+The workspace preview renders `.md` and `.markdown` files automatically, with no registration needed. The built-in docs at `/docs` use the same CommonMark and GitHub-flavored Markdown renderer: `react-markdown` 10.1.0 with `remark-gfm` 4.0.1.
+
+To add a bundled doc, drop a `<name>.md` file into `frontend/src/content/docs/`. Use ASCII letters, digits and hyphens, starting with a letter or digit. The lowercased filename without `.md` becomes the slug at `/docs/<slug>`. The sidebar turns hyphens into spaces and capitalizes the words; `index.md` is **Overview**.
+
+The viewer renders React elements, never raw HTML or `dangerouslySetInnerHTML`. It drops raw HTML with `skipHtml` and does not register `rehype-raw`. `react-markdown`'s `defaultUrlTransform` blanks unsafe schemes such as `javascript:`, `vbscript:` and `data:`. External HTTP(S) and protocol-relative links open in a new tab with `rel="noopener noreferrer"`. Images use lazy loading and `referrerPolicy="no-referrer"`.
+
+Empty, oversized (over 200,000 characters) and unloadable documents show a fallback status message. An error boundary also shows a fallback status if rendering fails.
+
+Tests live in `frontend/src/components/` and `frontend/src/lib/`. Run `cd frontend && npm test`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
