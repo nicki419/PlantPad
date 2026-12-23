@@ -409,7 +409,11 @@ export interface AuthUser {
   role: string;
   has_password?: boolean;
   has_google?: boolean;
+  /** Resolved display avatar (custom URL, else Gravatar, else null). */
   avatar_url?: string | null;
+  /** Custom avatar URL stored on the account; blank when using Gravatar. */
+  custom_avatar_url?: string | null;
+  has_custom_avatar?: boolean;
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {

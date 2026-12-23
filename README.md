@@ -104,6 +104,7 @@ plantpad/
 - **Deprecated skinparams**: `skinparam handwritten` is rewritten to `!option handwritten`, `skinparam padding` is dropped server-side, so user-imported styles render cleanly.
 - **Block unknown Google accounts**: OAuth callback only accepts emails that match an existing user or an unaccepted invite — random Google users can't create accounts.
 - **PlantUML versions**: the image ships 1.2026.3 `-pdf` (the default) and 1.2026.10. Admins register, enable and pick the global default under `/admin → PlantUML versions`; project owners can pin a project default in project settings; the preview toolbar and Export Studio can override per render. Resolution is request → project → global → legacy row → `PLANTPAD_PLANTUML_JAR_PATH`. The default stays on the `-pdf` build because 1.2026.10 does not bundle Batik, so `<latex>` labels are not typeset there (the UI marks it). See [docs/plantuml-jar-versions.md](docs/plantuml-jar-versions.md).
+- **Avatars**: a custom avatar URL wins; otherwise avatars resolve at read time to Gravatar from the trimmed, lowercased email (MD5), including for existing users, with `d=mp&s=…` so missing accounts still render. Configurable via `PLANTPAD_GRAVATAR_BASE_URL` / `_DEFAULT_IMAGE` / `_SIZE` and the Vite `VITE_GRAVATAR_*` build args.
 - **Storage**: each user gets a `My Diagrams` project on first login; admins can browse all users' file trees from `/admin → Storage`.
 
 ## Markdown viewer

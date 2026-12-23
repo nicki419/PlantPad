@@ -15,6 +15,7 @@ from passlib.context import CryptContext
 
 from . import alerts
 from . import microsoft_auth
+from .avatars import user_response_fields
 from .config import settings
 from .database import find_user_by_email, get_db
 from .email import send_google_linked, send_google_welcome, send_password_reset
@@ -82,7 +83,7 @@ def _session_times(row: Row, ttl: int) -> tuple[datetime, datetime]:
 
 
 def _user_data(row: Row) -> dict:
-    data = dict(row)
+    data = user_response_fields(row)
     data['has_password'] = bool(data['password_hash'])
     data['has_google'] = bool(data['google_id'])
     return data
@@ -309,11 +310,14 @@ def _user_response_from_id(user_id: int) -> UserResponse:
         ).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail='User not found')
+    data = user_response_fields(row)
     return UserResponse(
         id=row['id'], email=row['email'], display_name=row['display_name'], role=row['role'],
         has_password=bool(row['password_hash']),
         has_google=bool(row['google_id']),
-        avatar_url=row['avatar_url'],
+        avatar_url=data['avatar_url'],
+        custom_avatar_url=data['custom_avatar_url'],
+        has_custom_avatar=data['has_custom_avatar'],
     )
 
 @router.post('/password-reset/request')

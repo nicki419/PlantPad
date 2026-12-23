@@ -70,6 +70,7 @@ def test_login_sets_four_hour_cookies_without_exposing_credentials(admin_client:
     assert datetime.fromisoformat(body['expires_at']) > datetime.now(UTC)
     assert set(body) == {
         'id', 'email', 'display_name', 'role', 'has_password', 'has_google', 'avatar_url',
+        'custom_avatar_url', 'has_custom_avatar',
         'csrf_token', 'expires_at', 'session_ttl_seconds',
     }
     with get_db() as conn:

@@ -143,7 +143,12 @@ class UserResponse(BaseModel):
     role: str
     has_password: bool = False
     has_google: bool = False
+    # Display URL: the custom avatar when set, otherwise Gravatar from the email.
     avatar_url: str | None = None
+    # Stored custom avatar URL, kept separate so the profile editor can tell a
+    # blank field from the computed Gravatar fallback.
+    custom_avatar_url: str | None = None
+    has_custom_avatar: bool = False
 
 class LoginResponse(UserResponse):
     csrf_token: str

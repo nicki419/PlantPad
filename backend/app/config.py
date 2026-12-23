@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     smtp_from: str = 'noreply@localhost'
     app_url: str = 'http://localhost:3000'
+    gravatar_base_url: str = 'https://secure.gravatar.com/avatar/'
+    gravatar_default_image: str = 'mp'
+    gravatar_size: int = 128
     google_client_id: str | None = None
     google_client_secret: str | None = None
     microsoft_client_id: str | None = None

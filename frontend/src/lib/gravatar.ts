@@ -1,7 +1,16 @@
 import { md5Hex } from './md5';
 
-export const GRAVATAR_BASE_URL = 'https://secure.gravatar.com/avatar/';
-export const GRAVATAR_DEFAULT_IMAGE = 'mp';
+export const DEFAULT_GRAVATAR_BASE_URL = 'https://secure.gravatar.com/avatar/';
+export const DEFAULT_GRAVATAR_DEFAULT_IMAGE = 'mp';
+
+function configuredBaseUrl(): string {
+  const base = (import.meta.env.VITE_GRAVATAR_BASE_URL ?? '').trim() || DEFAULT_GRAVATAR_BASE_URL;
+  return base.endsWith('/') ? base : `${base}/`;
+}
+
+export const GRAVATAR_BASE_URL = configuredBaseUrl();
+export const GRAVATAR_DEFAULT_IMAGE =
+  (import.meta.env.VITE_GRAVATAR_DEFAULT_IMAGE ?? '').trim() || DEFAULT_GRAVATAR_DEFAULT_IMAGE;
 
 /**
  * Normalize an email the way Gravatar expects: trim surrounding whitespace and

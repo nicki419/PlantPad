@@ -70,15 +70,24 @@ Newest first.
 
 ### Fixed
 
-- **Gravatar avatars now resolve** — the avatar component hashed the email with
-  SHA-256 (via async `crypto.subtle`), so every Gravatar URL pointed at a
-  non-existent hash and registered users always got the default silhouette.
-  Avatars now compute the required MD5 of the trimmed, lowercased email
-  synchronously (no secure-context dependency), request
-  `https://secure.gravatar.com/avatar/<hash>?d=mp&s=<2×size>` with
-  `referrerPolicy="no-referrer"`, and fall back to the local initial when the
-  email is blank or the image fails to load. Tests cover RFC 1321 MD5 vectors,
-  Gravatar URL generation/normalization, and the local fallback.
+- **Gravatar avatars now resolve, including for existing users** — the avatar
+  component hashed the email with SHA-256 (via async `crypto.subtle`), so every
+  Gravatar URL pointed at a non-existent hash and registered users always got
+  the default silhouette. Avatar resolution is now a pure function of the
+  trimmed, lowercased email and whether a custom avatar exists: the frontend
+  computes the required MD5 synchronously (no secure-context dependency) and
+  requests `https://secure.gravatar.com/avatar/<hash>?d=mp&s=<2×size>` with
+  `referrerPolicy="no-referrer"`, falling back to the local initial when the
+  email is blank or the image fails to load. The API now resolves the same way
+  at read time: `avatar_url` is the custom URL when set, otherwise the MD5
+  Gravatar URL for the user's email (no stored state, so pre-existing accounts
+  update without a migration); `custom_avatar_url` and `has_custom_avatar`
+  keep the profile editor blank when Gravatar is in use. The endpoint, default
+  image (`mp`) and size (`128`) are configurable with
+  `PLANTPAD_GRAVATAR_BASE_URL`, `PLANTPAD_GRAVATAR_DEFAULT_IMAGE` and
+  `PLANTPAD_GRAVATAR_SIZE` (frontend build: `VITE_GRAVATAR_BASE_URL`,
+  `VITE_GRAVATAR_DEFAULT_IMAGE`). Tests cover RFC 1321 MD5 vectors, Gravatar
+  URL generation/normalization, and the local fallback.
 - **PDF export at 1:1 diagram size** now keeps the highlight backgrounds on
   added and removed text.
 - **`docker compose build plantpad` built the MCP image instead of the web app** —

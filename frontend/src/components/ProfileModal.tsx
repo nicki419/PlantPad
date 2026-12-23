@@ -8,7 +8,7 @@ type PwMode = 'none' | 'create' | 'change';
 export function ProfileModal({ onClose }: { onClose: () => void }) {
   const { user, refresh, logout } = useAuth();
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.custom_avatar_url ?? '');
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [pwMode, setPwMode] = useState<PwMode>('none');
@@ -26,7 +26,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
     try {
       const payload: Parameters<typeof updateProfile>[0] = {
         display_name: displayName || undefined,
-        avatar_url: avatarUrl !== (user!.avatar_url ?? '') ? avatarUrl : undefined,
+        avatar_url: avatarUrl !== (user!.custom_avatar_url ?? '') ? avatarUrl : undefined,
       };
       if (pwMode !== 'none' && newPw) {
         payload.new_password = newPw;

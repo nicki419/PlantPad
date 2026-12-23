@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from passlib.context import CryptContext
 
 from .auth import require_admin, get_current_user
+from .avatars import user_response_fields
 from .config import settings
 from .database import find_user_by_email, get_db
 from .email import send_welcome_password, send_welcome_google_only
@@ -86,9 +87,12 @@ def list_users(admin: dict = Depends(require_admin)) -> list[UserResponse]:
             email=r['email'],
             display_name=r['display_name'],
             role=r['role'],
-            avatar_url=r['avatar_url'],
+            avatar_url=data['avatar_url'],
+            custom_avatar_url=data['custom_avatar_url'],
+            has_custom_avatar=data['has_custom_avatar'],
         )
         for r in rows
+        for data in (user_response_fields(r),)
     ]
 
 
@@ -244,4 +248,4 @@ def search_users(q: str = '', user: dict = Depends(get_current_user)) -> list[Us
             'SELECT id, email, display_name, role, avatar_url FROM users WHERE lower(email) LIKE ? OR lower(coalesce(display_name,"")) LIKE ? ORDER BY display_name, email LIMIT 20',
             (pattern, pattern)
         ).fetchall()
-    return [UserResponse(**dict(r)) for r in rows]
+    return [UserResponse(**user_response_fields(r)) for r in rows]

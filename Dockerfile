@@ -1,4 +1,9 @@
 FROM node:20-bookworm-slim AS frontend-build
+# Build-time defaults; override with --build-arg to point at a Gravatar proxy.
+ARG VITE_GRAVATAR_BASE_URL=https://secure.gravatar.com/avatar/
+ARG VITE_GRAVATAR_DEFAULT_IMAGE=mp
+ENV VITE_GRAVATAR_BASE_URL=${VITE_GRAVATAR_BASE_URL} \
+    VITE_GRAVATAR_DEFAULT_IMAGE=${VITE_GRAVATAR_DEFAULT_IMAGE}
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm install
