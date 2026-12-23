@@ -87,6 +87,23 @@ def user_client(api_app, data_dir):
 
 
 @pytest.fixture
+def existing_user_without_avatar(anonymous_client):
+    """An already-registered user with no stored custom avatar URL.
+
+    Starts the app (and therefore the database schema) through the shared
+    anonymous client, then inserts a legacy-style account with a blank avatar
+    column. Tests can reuse this state to verify read-time Gravatar fallback.
+    """
+    credentials = {'email': 'existing.user@example.test', 'password': token_urlsafe(24)}
+    with get_db() as conn:
+        user_id = conn.execute(
+            'INSERT INTO users (email, password_hash, role, created_at) VALUES (?, ?, ?, ?)',
+            (credentials['email'], pwd_ctx.hash(credentials['password']), 'user', datetime.now(UTC).isoformat()),
+        ).lastrowid
+    return {'id': user_id, **credentials}
+
+
+@pytest.fixture
 def project_id(admin_client):
     response = admin_client.post('/api/projects', json={'name': 'Test workspace'})
     assert response.status_code == 201, response.text
